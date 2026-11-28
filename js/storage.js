@@ -20,10 +20,6 @@
       poblarSelectsPropiedades();
       poblarSelectAnios();
       renderDashboard();
-      renderReservas();
-      renderGastos();
-      renderPropiedades();
-      renderReporte();
     });
 
     // LOCAL STORAGE HANDLERS

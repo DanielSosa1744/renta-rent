@@ -11,9 +11,20 @@
         return;
       }
 
+      const propMap = new Map(properties.map(p => [p.id, p]));
+      const bookMap = new Map();
+      const expByBooking = new Map();
+      expenses.forEach(e => {
+        if (!e.bookingId) return;
+        let arr = expByBooking.get(e.bookingId);
+        if (!arr) { arr = []; expByBooking.set(e.bookingId, arr); }
+        arr.push(e);
+      });
+
       listEl.innerHTML = list.sort((a, b) => a.fechaEntrada.localeCompare(b.fechaEntrada)).map(b => {
-        const prop = properties.find(p => p.id === b.propertyId);
-        const rent = calcularRentabilidadReserva(b.id);
+        bookMap.set(b.id, b);
+        const prop = propMap.get(b.propertyId);
+        const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
         const canalClass = `channel-${b.canal.toLowerCase()}`;
         const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
 

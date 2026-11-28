@@ -57,7 +57,7 @@
             </div>
             <div class="giftcard-stats">
               <span>${propBookings.length} reserva${propBookings.length === 1 ? '' : 's'}</span>
-              <span class="giftcard-amount">$${totalIng.toLocaleString('es-AR')}</span>
+              <span class="giftcard-amount">${fmtMonto(totalIng)}</span>
             </div>
           `;
         }
@@ -155,7 +155,7 @@
               <div style="font-weight:700;font-size:0.88rem;color:var(--text-main);">${b.huesped || 'Reserva sin nombre'}</div>
               <div style="font-size:0.75rem;color:var(--text-muted);">${formatFechaAR(b.fechaEntrada)} → ${formatFechaAR(b.fechaSalida)} (${noches}n) • ${b.canal}</div>
             </div>
-            <div style="font-weight:800;color:var(--accent-primary);font-size:0.9rem;">$${(b.importeCobrado || 0).toLocaleString('es-AR')}</div>
+            <div style="font-weight:800;color:var(--accent-primary);font-size:0.9rem;">${fmtMonto(b.importeCobrado)}</div>
           </div>
         `;
       }).join('');
@@ -169,11 +169,24 @@
         return;
       }
 
+      const hoyG = new Date().toISOString().substring(0, 10);
+      const bookStats = new Map();
+      bookings.forEach(b => {
+        if (b.fechaSalida < hoyG) return;
+        const st = bookStats.get(b.propertyId) || { count: 0, ing: 0 };
+        st.count++;
+        st.ing += (b.importeCobrado || 0);
+        bookStats.set(b.propertyId, st);
+      });
+      const expStats = new Map();
+      expenses.forEach(e => {
+        expStats.set(e.propertyId, (expStats.get(e.propertyId) || 0) + (e.importe || 0));
+      });
+
       listEl.innerHTML = properties.map(p => {
-        const hoyG = new Date().toISOString().substring(0, 10); const propBookings = bookings.filter(b => b.propertyId === p.id && b.fechaSalida >= hoyG);
-        const propExpenses = expenses.filter(e => e.propertyId === p.id);
-        const totalIng = propBookings.reduce((s, b) => s + b.importeCobrado, 0);
-        const totalGas = propExpenses.reduce((s, e) => s + e.importe, 0);
+        const bs = bookStats.get(p.id) || { count: 0, ing: 0 };
+        const totalIng = bs.ing;
+        const totalGas = expStats.get(p.id) || 0;
         const neto = totalIng - totalGas;
 
         return `
@@ -187,7 +200,7 @@
             </div>
 
             <div class="profit-breakdown">
-              <div class="profit-row"><span>Reservas Totales:</span> <span>${propBookings.length}</span></div>
+              <div class="profit-row"><span>Reservas Totales:</span> <span>${bs.count}</span></div>
               <div class="profit-row"><span>Ingresos Totales:</span> <span>${fmtMonto(totalIng)}</span></div>
               <div class="profit-row"><span>Gastos Acumulados:</span> <span style="color:#f87171;">-${fmtMonto(totalGas)}</span></div>
               <div class="profit-row net"><span>Ganancia Histórica Neta:</span> <span>${fmtMonto(neto)}</span></div>

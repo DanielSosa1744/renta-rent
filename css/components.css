@@ -33,7 +33,7 @@
       align-items: center;
       justify-content: center;
       gap: 0.5rem;
-      transition: all 0.2s;
+      transition: transform 0.2s ease, opacity 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
     }
 
     .btn-primary {
@@ -265,7 +265,7 @@
       padding: 0.5rem 0.75rem;
       border-radius: 999px;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: transform 0.2s ease, opacity 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
     }
 
     .segmented-btn.active {

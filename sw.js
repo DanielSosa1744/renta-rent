@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'rentarent-v2.04';
+﻿const CACHE_NAME = 'rentarent-v2.06';
 const ASSETS = [
   '/',
   '/index.html',
@@ -40,7 +40,24 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin === self.location.origin) {
+    // Stale-while-revalidate for local static assets: instant response from cache + background update
+    e.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(e.request).then((cached) => {
+          const fetched = fetch(e.request).then((res) => {
+            if (res && res.ok) cache.put(e.request, res.clone());
+            return res;
+          }).catch(() => cached);
+          return cached || fetched;
+        })
+      )
+    );
+  } else {
+    e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  }
 });
 
 

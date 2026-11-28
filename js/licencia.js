@@ -125,40 +125,6 @@
         alert('Para instalar en tu teléfono:\n\n• En Android (Chrome): Toca el menú ⋮ → "Instalar aplicación".\n• En iPhone (Safari): Toca Compartir → "Agregar a pantalla de inicio".');
       }
     }
-    // ---- TECLA ATRAS DEL TELEFONO ----
-    (function initBackHandler() {
-      const origOpen = window.abrirModalPropDetalle;
-      document.addEventListener('click', (e) => {
-        if (e.target.closest('.giftcard') || e.target.closest('[onclick*="abrirModal"]')) {
-          history.pushState({ modal: true }, '');
-        }
-      });
-      window.addEventListener('popstate', () => {
-        const openModals = Array.from(document.querySelectorAll('.modal-overlay.open'));
-        if (openModals.length > 0) {
-          openModals[openModals.length - 1].classList.remove('open');
-        } else {
-          const activeTab = document.querySelector('.tab-content.active');
-          if (activeTab && activeTab.id !== 'tab-dashboard') {
-            switchTab('dashboard');
-          }
-        }
-      });
-    })();
-  
-
-
-
-
-
-
-
-
-
-
-
-
-
 window.RentaRent.licencia = { instalarPWA: typeof instalarPWA === 'function' ? instalarPWA : function(){} };
 
 

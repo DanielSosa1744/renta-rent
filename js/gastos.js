@@ -12,9 +12,12 @@
         return;
       }
 
+      const propMap = new Map(properties.map(p => [p.id, p]));
+      const bookMap = new Map(bookings.map(b => [b.id, b]));
+
       listEl.innerHTML = list.reverse().map(e => {
-        const prop = properties.find(p => p.id === e.propertyId);
-        const res = bookings.find(b => b.id === e.bookingId);
+        const prop = propMap.get(e.propertyId);
+        const res = e.bookingId ? bookMap.get(e.bookingId) : null;
         return `
           <div class="list-card">
             <div class="list-card-header">

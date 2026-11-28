@@ -7,8 +7,10 @@ let globalFilter = {
   propertyId: ''
 };
 
+const ARS_FMT = new Intl.NumberFormat('es-AR');
+
 function fmtMonto(amount) {
-  return '$' + Math.round(amount || 0).toLocaleString('es-AR');
+  return '$' + ARS_FMT.format(Math.round(amount || 0));
 }
 
 function calcularNoches(f1, f2) {

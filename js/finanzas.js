@@ -4,12 +4,12 @@
 let excelSortCol = 'fecha';
 let excelSortDir = 'desc';
 
-function calcularRentabilidadReserva(reservaId) {
-  const b = bookings.find(x => x.id === reservaId);
+function calcularRentabilidadReserva(reservaId, bookingMap, expByBookingMap) {
+  const b = bookingMap ? bookingMap.get(reservaId) : bookings.find(x => x.id === reservaId);
   if (!b) return { bruto: 0, comisiones: 0, limpieza: 0, otrosGastos: 0, totalGastos: 0, neto: 0, margen: 0 };
 
   const bruto = b.importeCobrado || 0;
-  const relExpenses = expenses.filter(e => e.bookingId === reservaId);
+  const relExpenses = expByBookingMap ? (expByBookingMap.get(reservaId) || []) : expenses.filter(e => e.bookingId === reservaId);
 
   let comisiones = 0, limpieza = 0, otrosGastos = 0;
   relExpenses.forEach(e => {
@@ -147,13 +147,24 @@ function renderGrillaExcel() {
   const q = (document.getElementById('fin-excel-search')?.value || '').trim().toLowerCase();
   const canalFiltro = document.getElementById('fin-canal-filtro')?.value || '';
 
+  const propMap = new Map(properties.map(x => [x.id, x]));
+  const bookMap = new Map();
+  const expByBooking = new Map();
+  expenses.forEach(e => {
+    if (!e.bookingId) return;
+    let arr = expByBooking.get(e.bookingId);
+    if (!arr) { arr = []; expByBooking.set(e.bookingId, arr); }
+    arr.push(e);
+  });
+
   let rows = bookings
     .filter(b => b.fechaEntrada >= rango.desde && b.fechaEntrada <= rango.hasta)
     .filter(b => !propFiltro || b.propertyId === propFiltro)
     .filter(b => !canalFiltro || b.canal === canalFiltro)
     .map(b => {
-      const p = properties.find(x => x.id === b.propertyId);
-      const rent = calcularRentabilidadReserva(b.id);
+      bookMap.set(b.id, b);
+      const p = propMap.get(b.propertyId);
+      const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
       const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
       const total = b.costoTotal || b.importeCobrado || 0;
       const pagado = b.importeCobrado || 0;
