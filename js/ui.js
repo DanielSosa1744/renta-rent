@@ -13,6 +13,7 @@
         if (idx !== -1 && navBtns[idx]) navBtns[idx].classList.add('active');
       }
 
+      if (tabRenderedVersion[tabId] === dataVersion) return;
       if (tabId === 'dashboard') renderDashboard();
       if (tabId === 'reservas') renderReservas();
       if (tabId === 'gastos') renderGastos();
@@ -20,6 +21,7 @@
       if (tabId === 'reportes' && typeof renderReporte === 'function') renderReporte();
       if (tabId === 'graficos' && typeof renderGraficoDashboard === 'function') renderGraficoDashboard();
       if (tabId === 'finanzas' && typeof renderFinanzasModulo === 'function') renderFinanzasModulo();
+      tabRenderedVersion[tabId] = dataVersion;
     }
 
 
@@ -96,7 +98,7 @@ function mostrarConfirmacion(mensaje, onConfirm, titulo = 'Confirmar acción') {
 
 function renderIfActive(tabId, fn) {
   const el = document.getElementById('tab-' + tabId);
-  if (el && el.classList.contains('active') && typeof fn === 'function') fn();
+  if (el && el.classList.contains('active') && typeof fn === 'function') { fn(); tabRenderedVersion[tabId] = dataVersion; }
 }
 
 window.RentaRent.ui = { switchTab, cerrarModal, mostrarAlerta, mostrarConfirmacion, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios };

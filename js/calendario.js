@@ -11,12 +11,12 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const hoyStr = new Date().toISOString().substring(0, 10);
 
-  grid.innerHTML = '';
-  for (let i = 0; i < offset; i++) {
-    const empty = document.createElement('div');
-    empty.className = 'cal-day empty';
-    grid.appendChild(empty);
-  }
+  const frag = document.createDocumentFragment();
+      for (let i = 0; i < offset; i++) {
+        const empty = document.createElement('div');
+        empty.className = 'cal-day empty';
+        frag.appendChild(empty);
+      }
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
     grid.appendChild(renderDiaFn(d, dateStr, hoyStr));
@@ -93,11 +93,11 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
       const propBookings = bookings.filter(b => b.propertyId === propId && b.id !== editId);
       const hoyStr = new Date().toISOString().substring(0, 10);
 
-      grid.innerHTML = '';
+      const frag = document.createDocumentFragment();
       for (let i = 0; i < offset; i++) {
         const empty = document.createElement('div');
         empty.className = 'cal-day empty';
-        grid.appendChild(empty);
+        frag.appendChild(empty);
       }
 
       for (let d = 1; d <= daysInMonth; d++) {
@@ -131,8 +131,10 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
         if (existingBook) cell.title = `Ocupado: ${existingBook.huesped} (${existingBook.canal})`;
         cell.textContent = d;
         if (dateStr >= hoyStr) cell.onclick = () => seleccionarFechaRes(dateStr);
-        grid.appendChild(cell);
+        frag.appendChild(cell);
       }
+      grid.innerHTML = '';
+      grid.appendChild(frag);
     }
 
     function renderCalendarioPropiedad() {
@@ -152,11 +154,11 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
       const propBookings = bookings.filter(b => b.propertyId === propDetalleActualId);
       const hoyStr = new Date().toISOString().substring(0, 10);
 
-      grid.innerHTML = '';
+      const frag = document.createDocumentFragment();
       for (let i = 0; i < offset; i++) {
         const empty = document.createElement('div');
         empty.className = 'cal-day empty';
-        grid.appendChild(empty);
+        frag.appendChild(empty);
       }
 
       for (let d = 1; d <= daysInMonth; d++) {
@@ -193,8 +195,10 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
         }
 
         cell.textContent = d;
-        grid.appendChild(cell);
+        frag.appendChild(cell);
       }
+      grid.innerHTML = '';
+      grid.appendChild(frag);
     }
 
 

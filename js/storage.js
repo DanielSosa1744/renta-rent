@@ -10,6 +10,8 @@
     let expenses = [];
     let periodoFiltro = 'mes'; // 'mes', 'trimestre', 'anio'
     let chartDashInstance = null;
+    let dataVersion = 1;
+    const tabRenderedVersion = {};
 
     // INITIALIZATION
     window.addEventListener('DOMContentLoaded', () => {
@@ -20,6 +22,7 @@
       poblarSelectsPropiedades();
       poblarSelectAnios();
       renderDashboard();
+      tabRenderedVersion.dashboard = dataVersion;
     });
 
     // LOCAL STORAGE HANDLERS
@@ -34,6 +37,7 @@
     }
 
     function guardarDatos() {
+      dataVersion++;
       localStorage.setItem(KEYS.PROPERTIES, JSON.stringify(properties));
       localStorage.setItem(KEYS.BOOKINGS, JSON.stringify(bookings));
       localStorage.setItem(KEYS.EXPENSES, JSON.stringify(expenses));
