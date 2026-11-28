@@ -2,13 +2,13 @@
       periodoFiltro = periodo;
       document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
       el.classList.add('active');
-      renderDashboard();
+      renderDashboard({ skipGiftcards: true });
     }
 
     // HELPER MONEDA & FECHAS
 
-    function renderDashboard() {
-      renderGiftcards();
+    function renderDashboard(opts) {
+      if (!(opts && opts.skipGiftcards)) renderGiftcards();
       const hoy = new Date();
       const mesActual = hoy.toISOString().substring(0, 7);
       const anioActual = hoy.getFullYear();

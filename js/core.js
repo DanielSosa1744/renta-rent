@@ -128,3 +128,11 @@ window.RentaRent.core = { fmtMonto, calcularNoches, formatFechaAR, getRangoFecha
     history.pushState({ app: true }, '');
   });
 })();
+
+function debounce(fn, delay = 150) {
+  let t;
+  return function(...args) {
+    clearTimeout(t);
+    t = setTimeout(() => fn.apply(this, args), delay);
+  };
+}

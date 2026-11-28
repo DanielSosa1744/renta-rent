@@ -94,5 +94,10 @@ function mostrarConfirmacion(mensaje, onConfirm, titulo = 'Confirmar acción') {
   document.getElementById('modal-app-dialog').classList.add('open');
 }
 
+function renderIfActive(tabId, fn) {
+  const el = document.getElementById('tab-' + tabId);
+  if (el && el.classList.contains('active') && typeof fn === 'function') fn();
+}
+
 window.RentaRent.ui = { switchTab, cerrarModal, mostrarAlerta, mostrarConfirmacion, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios };
 

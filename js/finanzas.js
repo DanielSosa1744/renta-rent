@@ -259,3 +259,5 @@ function exportarExcelCSV() {
 }
 
 window.RentaRent.finanzas = { calcularRentabilidadReserva, calcularResumenPropiedad, aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo, renderGrillaExcel, exportarExcelCSV };
+
+const debouncedRenderGrillaExcel = debounce(() => { if (typeof renderGrillaExcel === 'function') renderGrillaExcel(); }, 150);

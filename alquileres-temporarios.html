@@ -10,8 +10,6 @@
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0A1931" />
   <title>RentaRent - Gestión de Alquileres Temporarios</title>
-  <!-- Chart.js CDN con fallback -->
-  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <style>
     @keyframes introFadeIn {
       from { opacity: 0; transform: scale(0.92); }
@@ -59,7 +57,7 @@
       el.style.opacity = '0';
       setTimeout(() => el.remove(), 250);
     }
-    setTimeout(cerrarIntro, 500);
+    if (sessionStorage.getItem('rr_splash_seen')) { const el = document.getElementById('app-intro-overlay'); if (el) el.remove(); } else { sessionStorage.setItem('rr_splash_seen', '1'); setTimeout(cerrarIntro, 450); }
   </script>
 
   <!-- APP HEADER -->
@@ -326,7 +324,7 @@
       <div class="card-title" style="margin-top:1rem;">
         <span>Historial Consolidado (Tipo Excel)</span>
       </div>
-      <input type="text" id="fin-excel-search" class="form-control" placeholder="Buscar por propiedad, huésped, canal o fecha..." oninput="renderGrillaExcel()" style="margin-bottom:0.65rem;" />
+      <input type="text" id="fin-excel-search" class="form-control" placeholder="Buscar por propiedad, huésped, canal o fecha..." oninput="debouncedRenderGrillaExcel()" style="margin-bottom:0.65rem;" />
       <div id="fin-consolidado-totales" style="font-size:0.82rem;margin-bottom:0.65rem;color:var(--text-muted);"></div>
       <div class="excel-table-wrap">
         <table class="excel-table">
@@ -448,7 +446,7 @@
         <button class="modal-close" onclick="cerrarModal('modal-archivo-tickets')">&times;</button>
       </div>
       <div class="form-group" style="margin-bottom: 0.75rem;">
-        <input type="text" class="form-control" id="buscar-ticket-input" placeholder="Buscar por N° comprobante, huésped, alojamiento o fecha..." oninput="renderArchivoTickets()" />
+        <input type="text" class="form-control" id="buscar-ticket-input" placeholder="Buscar por N° comprobante, huésped, alojamiento o fecha..." oninput="debouncedRenderArchivoTickets()" />
       </div>
       <div id="archivo-tickets-list" class="item-list" style="max-height: 340px; overflow-y: auto;"></div>
       <div class="modal-footer-back">

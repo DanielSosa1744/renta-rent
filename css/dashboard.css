@@ -88,6 +88,7 @@
 
     .giftcard {
       position: relative;
+      contain: layout style paint;
       border-radius: 18px;
       padding: 1rem;
       color: #fff;
@@ -138,7 +139,6 @@
       background: rgba(0, 0, 0, 0.25);
       padding: 0.2rem 0.5rem;
       border-radius: 999px;
-      backdrop-filter: blur(4px);
     }
 
     .giftcard-title {

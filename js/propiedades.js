@@ -345,8 +345,8 @@ function guardarPropiedad(e) {
   guardarDatos();
   cerrarModal('modal-propiedad');
   poblarSelectsPropiedades();
-  renderDashboard();
-  renderPropiedades();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('propiedades', renderPropiedades);
 }
 
 function editarPropiedad(id) {
@@ -571,8 +571,8 @@ function eliminarPropiedad(id) { mostrarConfirmacion('¿Eliminar esta propiedad?
   expenses = expenses.filter(e => e.propertyId !== id);
   guardarDatos();
   poblarSelectsPropiedades();
-  renderDashboard();
-  renderPropiedades();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('propiedades', renderPropiedades);
 }, 'Eliminar Alojamiento'); }
 
 function duplicarPropiedad(id) {
@@ -582,8 +582,8 @@ function duplicarPropiedad(id) {
   properties.push(copia);
   guardarDatos();
   poblarSelectsPropiedades();
-  renderDashboard();
-  renderPropiedades();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('propiedades', renderPropiedades);
 }
 
 function toggleEstadoPropiedad(id) {
@@ -592,8 +592,8 @@ function toggleEstadoPropiedad(id) {
   p.activa = (p.activa === false);
   guardarDatos();
   poblarSelectsPropiedades();
-  renderDashboard();
-  renderPropiedades();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('propiedades', renderPropiedades);
   abrirModalPropDetalle(id);
 }
 

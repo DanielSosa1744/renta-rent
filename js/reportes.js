@@ -1,4 +1,19 @@
-﻿    function renderGraficoDashboard() {
+﻿let _chartJsPromise = null;
+function cargarChartJS() {
+  if (typeof Chart !== 'undefined') return Promise.resolve();
+  if (_chartJsPromise) return _chartJsPromise;
+  _chartJsPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+  return _chartJsPromise;
+}
+
+    function renderGraficoDashboard() {
+      if (typeof Chart === "undefined") { cargarChartJS().then(() => renderGraficoDashboard()).catch(() => {}); return; }
       const ctx = document.getElementById('chartDashboard');
       if (!ctx) return;
 
@@ -42,6 +57,7 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            animation: false,
             plugins: {
               legend: { labels: { color: '#94a3b8', font: { size: 11 } } }
             },

@@ -178,8 +178,9 @@ function guardarReserva(e) {
       guardarDatos();
       cerrarModal('modal-reserva');
       poblarSelectsPropiedades();
-      renderDashboard();
-      renderReservas(); if (typeof renderFinanzasModulo === 'function') renderFinanzasModulo();
+      renderIfActive('dashboard', renderDashboard);
+      renderIfActive('reservas', renderReservas);
+      if (typeof renderFinanzasModulo === 'function') renderIfActive('finanzas', renderFinanzasModulo);
     }
 
     const TICKETS_KEY = 'rentarent_tickets_v1';
@@ -290,8 +291,9 @@ function copiarTicketArchivo(id, btnEl) {
         else bookings.push(data);
         guardarDatos();
         poblarSelectsPropiedades();
-        renderDashboard();
-        renderReservas(); if (typeof renderFinanzasModulo === 'function') renderFinanzasModulo();
+        renderIfActive('dashboard', renderDashboard);
+      renderIfActive('reservas', renderReservas);
+      if (typeof renderFinanzasModulo === 'function') renderIfActive('finanzas', renderFinanzasModulo);
       }
       cerrarModal('modal-reserva');
 
@@ -397,8 +399,9 @@ function copiarTicketArchivo(id, btnEl) {
       expenses.forEach(e => { if (e.bookingId === id) e.bookingId = ''; }, 'Eliminar Reserva'); });
       guardarDatos();
       poblarSelectsPropiedades();
-      renderDashboard();
-      renderReservas(); if (typeof renderFinanzasModulo === 'function') renderFinanzasModulo();
+      renderIfActive('dashboard', renderDashboard);
+      renderIfActive('reservas', renderReservas);
+      if (typeof renderFinanzasModulo === 'function') renderIfActive('finanzas', renderFinanzasModulo);
     }
 
     // ==========================================
@@ -602,3 +605,5 @@ window.RentaRent.reservas = { renderReservas, abrirModalReserva, guardarReserva,
 
 
 
+
+const debouncedRenderArchivoTickets = debounce(() => { if (typeof renderArchivoTickets === 'function') renderArchivoTickets(); }, 150);

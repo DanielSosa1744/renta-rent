@@ -77,17 +77,17 @@
 
       guardarDatos();
       cerrarModal('modal-gasto');
-      renderDashboard();
-      renderGastos();
-      renderReservas();
+      renderIfActive('dashboard', renderDashboard);
+      renderIfActive('gastos', renderGastos);
+      renderIfActive('reservas', renderReservas);
     }
 
     function eliminarGasto(id) { mostrarConfirmacion('¿Eliminar este gasto?', () => {
       expenses = expenses.filter(e => e.id !== id);
       guardarDatos();
-      renderDashboard();
-      renderGastos();
-      renderReservas();
+      renderIfActive('dashboard', renderDashboard);
+      renderIfActive('gastos', renderGastos);
+      renderIfActive('reservas', renderReservas);
     }, 'Eliminar Gasto'); }
 
 window.RentaRent.gastos = { renderGastos, abrirModalGasto, asociarGastoReserva, guardarGasto, eliminarGasto };
