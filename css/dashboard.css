@@ -219,3 +219,29 @@
     .giftcard-lp-btn:hover {
       background: rgba(255, 198, 79, 0.32);
     }
+
+/* ---- DESKTOP RESPONSIVE (>=1024px) ---- */
+@media (min-width: 1024px) {
+  .giftcards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+  }
+  .period-selector {
+    max-width: 420px;
+  }
+  .metrics-grid {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.9rem;
+  }
+  .metric-value {
+    font-size: 1.32rem;
+  }
+  #dash-reservas-list.item-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+  }
+  #dash-reservas-list .empty-state {
+    grid-column: 1 / -1;
+  }
+}

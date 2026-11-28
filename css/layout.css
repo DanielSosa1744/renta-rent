@@ -117,3 +117,8 @@
 
 body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373B; color: #20373B; }
 
+
+@media (min-width: 1024px) {
+  .app-header { padding: 0.85rem 2rem; }
+  .container { max-width: 1200px; padding: 1.25rem 1.75rem; }
+}

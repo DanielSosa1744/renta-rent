@@ -248,6 +248,10 @@
       transform: scale(0.95);
     }
 body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373B; color: #20373B; }
+@media (min-width: 1024px) {
+  .app-header { padding: 0.85rem 2rem; }
+  .container { max-width: 1200px; padding: 1.25rem 1.75rem; }
+}
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border-color);
@@ -677,6 +681,30 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
     .giftcard-lp-btn:hover {
       background: rgba(255, 198, 79, 0.32);
     }
+@media (min-width: 1024px) {
+  .giftcards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+  }
+  .period-selector {
+    max-width: 420px;
+  }
+  .metrics-grid {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.9rem;
+  }
+  .metric-value {
+    font-size: 1.32rem;
+  }
+  #dash-reservas-list.item-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+  }
+  #dash-reservas-list .empty-state {
+    grid-column: 1 / -1;
+  }
+}
 .prop-status-badge {
   font-size: 0.68rem;
   font-weight: 700;
