@@ -1,8 +1,11 @@
-const CACHE_NAME = 'rentarent-v2.09';
+const CACHE_NAME = 'rentarent-v2.10';
 const ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
+  '/favicon.ico',
+  '/favicon.png',
+  '/favicon-32x32.png',
   '/icon-192.jpg',
   '/rentarent_logo.jpg',
   '/css/app.bundle.css',
