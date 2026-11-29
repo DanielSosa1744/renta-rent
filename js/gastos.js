@@ -45,7 +45,7 @@
       }
       document.getElementById('gas-id').value = '';
       document.getElementById('gas-importe').value = '';
-      document.getElementById('gas-fecha').value = new Date().toISOString().substring(0, 10);
+      document.getElementById('gas-fecha').value = toLocalISO();
       document.getElementById('gas-desc').value = '';
       document.getElementById('gasto-modal-title').textContent = 'Registrar Gasto';
       actualizarSelectReservaGasto();
@@ -69,6 +69,10 @@
       const fecha = document.getElementById('gas-fecha').value;
       const descripcion = document.getElementById('gas-desc').value.trim();
 
+      if (!fecha || importe <= 0) {
+        if (typeof mostrarAlerta === 'function') mostrarAlerta('Ingresá una fecha y un importe mayor a 0.', 'Datos inválidos');
+        return;
+      }
       const data = { id, propertyId, bookingId, categoria, importe, fecha, descripcion };
       const idx = expenses.findIndex(x => x.id === id);
 

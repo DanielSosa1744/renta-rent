@@ -9,7 +9,7 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
   const firstDay = new Date(year, month, 1).getDay();
   const offset = (firstDay === 0 ? 6 : firstDay - 1);
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const hoyStr = new Date().toISOString().substring(0, 10);
+  const hoyStr = toLocalISO();
 
   const frag = document.createDocumentFragment();
       for (let i = 0; i < offset; i++) {
@@ -54,12 +54,21 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
       const propId = document.getElementById('res-propiedad').value;
       const editId = document.getElementById('res-id').value;
       const propBookings = bookings.filter(b => b.propertyId === propId && b.id !== editId);
+      if (typeof diaEnContratoLargoPlazo === 'function' && diaEnContratoLargoPlazo(propId, dateStr)) {
+        mostrarAlerta('Esa fecha pertenece a un contrato de alquiler a largo plazo vigente.', 'Alojamiento alquilado');
+        return;
+      }
 
       if (resSelectStep === 0 || !inpIn.value || dateStr <= inpIn.value) {
         inpIn.value = dateStr;
         inpOut.value = '';
         resSelectStep = 1;
       } else {
+        const hayContratoLP = (typeof conflictoLargoPlazo === 'function') && conflictoLargoPlazo(propId, inpIn.value, dateStr);
+        if (hayContratoLP) {
+          mostrarAlerta('El rango seleccionado se superpone con el contrato de largo plazo vigente de este alojamiento.', 'Alojamiento alquilado');
+          return;
+        }
         const haySuperposicion = propBookings.some(b => inpIn.value < b.fechaSalida && dateStr > b.fechaEntrada);
         if (haySuperposicion) {
           mostrarAlerta('Las fechas seleccionadas se superponen con una reserva existente de este alojamiento.', 'Fechas ocupadas');
@@ -91,7 +100,7 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
       const propId = document.getElementById('res-propiedad').value;
       const editId = document.getElementById('res-id').value;
       const propBookings = bookings.filter(b => b.propertyId === propId && b.id !== editId);
-      const hoyStr = new Date().toISOString().substring(0, 10);
+      const hoyStr = toLocalISO();
 
       const frag = document.createDocumentFragment();
       for (let i = 0; i < offset; i++) {
@@ -128,9 +137,15 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
           else cell.classList.add('booked-directo');
         }
 
-        if (existingBook) cell.title = `Ocupado: ${existingBook.huesped} (${existingBook.canal})`;
+        const enLP = (typeof diaEnContratoLargoPlazo === 'function') && diaEnContratoLargoPlazo(propId, dateStr);
+        if (enLP) {
+          cell.classList.add('booked-directo');
+          cell.title = 'Ocupado: Contrato Largo Plazo';
+        } else if (existingBook) {
+          cell.title = `Ocupado: ${existingBook.huesped} (${existingBook.canal})`;
+        }
         cell.textContent = d;
-        if (dateStr >= hoyStr) cell.onclick = () => seleccionarFechaRes(dateStr);
+        if (dateStr >= hoyStr && !enLP) cell.onclick = () => seleccionarFechaRes(dateStr);
         frag.appendChild(cell);
       }
       grid.innerHTML = '';
@@ -152,7 +167,7 @@ function renderCalendarioMensual(grid, label, fechaRef, renderDiaFn) {
       const daysInMonth = new Date(year, month + 1, 0).getDate();
 
       const propBookings = bookings.filter(b => b.propertyId === propDetalleActualId);
-      const hoyStr = new Date().toISOString().substring(0, 10);
+      const hoyStr = toLocalISO();
 
       const frag = document.createDocumentFragment();
       for (let i = 0; i < offset; i++) {

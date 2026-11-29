@@ -1,0 +1,109 @@
+import { AppState } from '../state/appState.js';
+import { storageService } from '../storage/storageService.js';
+import { toLocalISO, parseLocalDate, calcularNoches, formatFechaAR, getRangoFechas } from '../utils/dateUtils.js';
+import { fmtMonto } from '../utils/currencyUtils.js';
+import { ordinalEspanol } from '../utils/ordinalUtils.js';
+import { CONTRACT_TEMPLATES } from '../contracts/templates/contractTemplates.js';
+import { CLAUSE_LIBRARY } from '../contracts/clauses/clauseLibrary.js';
+import { DOCUMENT_RENDERER } from '../contracts/generators/documentRenderer.js';
+import { calcularRentabilidadReserva, calcularResumenPropiedad } from '../dashboard/financeEngine.js';
+import { guestService } from '../guests/guestService.js';
+import { inventoryService } from '../inventory/inventoryService.js';
+import { ticketService } from '../rentals/ticketService.js';
+import { instalarPWA } from '../modules/licensing/licenseService.js';
+
+import { cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme } from './components/modalManager.js';
+import { switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios } from './components/tabRouter.js';
+import { renderDashboard, renderGiftcards, cambiarPeriodo } from './components/dashboardView.js';
+import {
+  abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
+  toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
+  abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
+  duplicarPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
+  renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP
+} from './components/propertiesView.js';
+import {
+  abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP,
+  agregarClausulaAdicionalLP, quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
+  exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP
+} from './components/contractBuilderView.js';
+import {
+  renderReservas, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
+  abrirModalReserva, guardarReserva, editarReserva, eliminarReserva,
+  setTipoPagoReserva, actualizarRestaPagar,
+  abrirArchivoTickets, renderArchivoTickets, debouncedRenderArchivoTickets,
+  verTicketArchivo, copiarTicketArchivo, eliminarTicketArchivo,
+  generarTicketDesdeForm, generarTicketReserva, copiarTicket,
+  abrirHistorialReservas, descargarTicketImagen, bajarTicketImagen, copiarTicketImagen,
+  renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
+  seleccionarFechaRes, destacarReservaEnCalendario
+} from './components/rentalsView.js';
+import { renderGastos, abrirModalGasto, asociarGastoReserva, guardarGasto, eliminarGasto } from './components/expensesView.js';
+import {
+  aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
+  renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV
+} from './components/financeTableView.js';
+import { renderGraficoDashboard, renderReporte, exportarCSV, exportarPDF } from './components/reportsView.js';
+
+export function registerLegacyGlobals() {
+  const api = {
+    // Core & Utils
+    toLocalISO, parseLocalDate, calcularNoches, formatFechaAR, getRangoFechas, fmtMonto, ordinalEspanol,
+    // Modals & Theme
+    cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme,
+    // Navigation & Selects
+    switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios,
+    // Dashboard
+    renderDashboard, renderGiftcards, cambiarPeriodo,
+    // Properties & Largo Plazo
+    abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
+    toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
+    abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
+    duplicarPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
+    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP,
+    // Contracts & Inventory
+    abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, agregarClausulaAdicionalLP,
+    quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
+    exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
+    // Rentals, Calendar & Tickets
+    renderReservas, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
+    abrirModalReserva, guardarReserva, editarReserva, eliminarReserva,
+    setTipoPagoReserva, actualizarRestaPagar,
+    abrirArchivoTickets, renderArchivoTickets, debouncedRenderArchivoTickets,
+    verTicketArchivo, copiarTicketArchivo, eliminarTicketArchivo,
+    generarTicketDesdeForm, generarTicketReserva, copiarTicket,
+    abrirHistorialReservas, descargarTicketImagen, bajarTicketImagen, copiarTicketImagen,
+    renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
+    seleccionarFechaRes, destacarReservaEnCalendario,
+    // Expenses
+    renderGastos, abrirModalGasto, asociarGastoReserva, guardarGasto, eliminarGasto,
+    // Finance & Reports
+    aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
+    renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV,
+    renderGraficoDashboard, renderReporte, exportarCSV, exportarPDF,
+    // Licensing
+    instalarPWA
+  };
+
+  Object.assign(window, api);
+
+  window.RentaRent = {
+    AppState,
+    storageService,
+    guestService,
+    inventoryService,
+    ticketService,
+    CONTRACT_TEMPLATES,
+    CLAUSE_LIBRARY,
+    DOCUMENT_RENDERER,
+    core: { fmtMonto, calcularNoches, formatFechaAR, getRangoFechas, toggleTheme, globalFilter: AppState.filters.globalFilter },
+    storage: {
+      loadAll: () => AppState.loadAll(),
+      saveCore: () => AppState.saveCore(),
+      obtenerArchivoTickets: () => ticketService.obtenerArchivoTickets(),
+      guardarTicketEnArchivo: (...args) => ticketService.guardarTicketEnArchivo(...args)
+    },
+    finanzas: { calcularRentabilidadReserva, calcularResumenPropiedad, aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo, renderGrillaExcel, exportarExcelCSV },
+    ...api
+  };
+}

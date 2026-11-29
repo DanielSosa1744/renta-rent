@@ -769,49 +769,165 @@
     </div>
   </div>
 
-  <!-- MODAL CONTRATO LARGO PLAZO EDITABLE (MODELO RENTS.AR) -->
+  <!-- MODAL CONTRATO LARGO PLAZO EDITABLE (MOTOR JSON LEGALTECH) -->
   <div class="modal-overlay" id="modal-contrato-lp" style="padding:0;">
-    <div class="modal-box" style="max-width:680px; width:100%; height:100dvh; max-height:100dvh; border-radius:0; display:flex; flex-direction:column;">
+    <div class="modal-box" style="max-width:740px; width:100%; height:100dvh; max-height:100dvh; border-radius:0; display:flex; flex-direction:column;">
       <div class="modal-header">
-        <h3 class="modal-title">📄 Contrato de Alquiler Editable</h3>
+        <h3 class="modal-title">📄 Motor de Contratos &amp; Actas</h3>
         <button class="modal-close" onclick="cerrarModal('modal-contrato-lp')">&times;</button>
       </div>
       <div style="overflow-y:auto; flex:1; padding-right:0.2rem;">
-        <div class="form-row">
-          <div class="form-group">
-            <label>Tipo de Contrato</label>
-            <select class="form-control" id="con-tipo" onchange="generarTextoContratoLP()">
-              <option value="vivienda">Vivienda / Residencial</option>
-              <option value="comercial">Comercial</option>
-            </select>
+        <details class="con-accordion" style="margin-bottom:0.5rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+          <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">👤 Datos del Locador y Cobro (se guardan)</summary>
+          <div class="form-row" style="margin-top:0.6rem;">
+            <div class="form-group">
+              <label>Ciudad / Jurisdicción</label>
+              <input type="text" class="form-control" id="con-ciudad" placeholder="Ej: Santa Clara del Mar, Bs. As." oninput="generarTextoContratoLP()" />
+            </div>
+            <div class="form-group">
+              <label>Locador (Propietario/a)</label>
+              <input type="text" class="form-control" id="con-locador-nombre" placeholder="Nombre y Apellido" oninput="generarTextoContratoLP()" />
+            </div>
           </div>
-          <div class="form-group">
-            <label>Ciudad / Jurisdicción</label>
-            <input type="text" class="form-control" id="con-ciudad" placeholder="Ej: Ciudad Autónoma de Buenos Aires" onchange="generarTextoContratoLP()" />
+          <div class="form-row">
+            <div class="form-group">
+              <label>DNI Locador</label>
+              <input type="text" class="form-control" id="con-locador-dni" placeholder="Ej: 17.000.000" oninput="generarTextoContratoLP()" />
+            </div>
+            <div class="form-group">
+              <label>CUIT / CUIL Locador</label>
+              <input type="text" class="form-control" id="con-locador-cuit" placeholder="Ej: 20-17000000-7" oninput="generarTextoContratoLP()" />
+            </div>
           </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Locador (Propietario)</label>
-            <input type="text" class="form-control" id="con-locador-nombre" placeholder="Nombre y Apellido" onchange="generarTextoContratoLP()" />
+          <div class="form-row">
+            <div class="form-group">
+              <label>Domicilio Legal Locador</label>
+              <input type="text" class="form-control" id="con-locador-domicilio" placeholder="Calle, altura, localidad" oninput="generarTextoContratoLP()" />
+            </div>
+            <div class="form-group">
+              <label>Email Locador</label>
+              <input type="email" class="form-control" id="con-locador-email" placeholder="correo@ejemplo.com" oninput="generarTextoContratoLP()" />
+            </div>
           </div>
-          <div class="form-group">
-            <label>DNI / CUIT Locador</label>
-            <input type="text" class="form-control" id="con-locador-dni" placeholder="DNI / CUIT" onchange="generarTextoContratoLP()" />
+          <div class="form-row">
+            <div class="form-group">
+              <label>Banco / Billetera</label>
+              <input type="text" class="form-control" id="con-banco" placeholder="Ej: Banco Nación / Mercado Pago" oninput="generarTextoContratoLP()" />
+            </div>
+            <div class="form-group">
+              <label>CBU / CVU / Alias</label>
+              <input type="text" class="form-control" id="con-cbu" placeholder="CBU, CVU o Alias" oninput="generarTextoContratoLP()" />
+            </div>
           </div>
-        </div>
+        </details>
+
+        <details open class="con-accordion" style="margin-bottom:0.5rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+          <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">📝 Documento, Inquilino e Intereses</summary>
+          <div class="form-row" style="margin-top:0.6rem;">
+            <div class="form-group">
+              <label>Tipo de Documento</label>
+              <select class="form-control" id="con-tipo" onchange="generarTextoContratoLP()">
+                <option value="LEASE_RESIDENTIAL">Contrato Vivienda</option>
+                <option value="LEASE_COMMERCIAL">Contrato Comercial</option>
+                <option value="LEASE_TEMPORARY">Contrato Temporario</option>
+                <option value="HANDOVER_ACT">Acta de Entrega</option>
+                <option value="RETURN_ACT">Acta de Devolución</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Cláusula Intereses por Mora</label>
+              <select class="form-control" id="con-intereses" onchange="generarTextoContratoLP()">
+                <option value="BNA_ACTIVE_RATE">Tasa activa Banco Nación (BNA)</option>
+                <option value="DAILY_05">Punitorio diario 0,5% por día</option>
+                <option value="DAILY_1">Punitorio diario 1% por día</option>
+                <option value="NONE">Sin intereses moratorios (Ninguno)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>CUIT / CUIL Inquilino</label>
+              <input type="text" class="form-control" id="con-inq-cuit" placeholder="Ej: 20-22000000-4" oninput="generarTextoContratoLP()" />
+            </div>
+            <div class="form-group">
+              <label>Email Inquilino</label>
+              <input type="email" class="form-control" id="con-inq-email" placeholder="inquilino@ejemplo.com" oninput="generarTextoContratoLP()" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Días de Pago (del / al)</label>
+              <div style="display:flex; gap:0.4rem; align-items:center;">
+                <input type="number" min="1" max="28" class="form-control" id="con-pago-desde" value="1" oninput="generarTextoContratoLP()" />
+                <span style="font-size:0.78rem; color:var(--text-muted);">al</span>
+                <input type="number" min="1" max="31" class="form-control" id="con-pago-hasta" value="10" oninput="generarTextoContratoLP()" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Máx. Ocupantes</label>
+              <input type="number" min="1" max="20" class="form-control" id="con-ocupantes" value="3" oninput="generarTextoContratoLP()" />
+            </div>
+          </div>
+        </details>
+
+        <details class="con-accordion" style="margin-bottom:0.5rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+          <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">⚖️ Cláusulas Opcionales (Checkboxes)</summary>
+          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(195px, 1fr)); gap:0.45rem; margin-top:0.6rem; font-size:0.78rem; color:var(--text-muted);">
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="SECURITY_DEPOSIT" checked onchange="generarTextoContratoLP()" /> Depósito en garantía</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="MAX_OCCUPANTS" checked onchange="generarTextoContratoLP()" /> Ocupantes máximos</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="AUTO_RENEWAL" checked onchange="generarTextoContratoLP()" /> Prórroga / Renovación</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="CONDOMINIUM_RULES" checked onchange="generarTextoContratoLP()" /> Expensas y Copropiedad</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="INVENTORY" onchange="generarTextoContratoLP()" /> Anexo Inventario</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="COMMODITY_LOAN" onchange="generarTextoContratoLP()" /> Bienes en comodato</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="PROPERTY_FOR_SALE" onchange="generarTextoContratoLP()" /> Inmueble en venta (60d)</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="PRECARIOUS_PARKING" onchange="generarTextoContratoLP()" /> Cochera precaria (48h)</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="PETS_ALLOWED" onchange="generarTextoContratoLP()" /> Mascotas permitidas</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="PETS_PROHIBITED" onchange="generarTextoContratoLP()" /> Mascotas prohibidas</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="NO_SMOKING" onchange="generarTextoContratoLP()" /> Prohibido fumar</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="POOL_MAINTENANCE" onchange="generarTextoContratoLP()" /> Mantenimiento piscina</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="GARDEN_MAINTENANCE" onchange="generarTextoContratoLP()" /> Mantenimiento jardín</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="GUARANTOR_PERSON" onchange="generarTextoContratoLP()" /> Fiador personal</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="GUARANTY_PROPERTY" onchange="generarTextoContratoLP()" /> Garantía propietaria</label>
+            <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="ELECTRONIC_SIGNATURE" onchange="generarTextoContratoLP()" /> Firma electrónica</label>
+          </div>
+          <div id="con-fiador-box" style="display:none; margin-top:0.55rem; padding-top:0.5rem; border-top:1px solid var(--border-color);">
+            <div class="form-row">
+              <div class="form-group"><label>Nombre Fiador/Garante</label><input type="text" class="form-control" id="con-fiador-nombre" placeholder="Nombre y Apellido" oninput="generarTextoContratoLP()" /></div>
+              <div class="form-group"><label>DNI Fiador</label><input type="text" class="form-control" id="con-fiador-dni" placeholder="DNI / CUIT" oninput="generarTextoContratoLP()" /></div>
+            </div>
+            <div class="form-group"><label>Domicilio / Inmueble en Garantía</label><input type="text" class="form-control" id="con-fiador-domicilio" placeholder="Dirección o matrícula catastral" oninput="generarTextoContratoLP()" /></div>
+          </div>
+        </details>
+
+        <details class="con-accordion" style="margin-bottom:0.5rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+          <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">📦 Inventario Dinámico y Comodato</summary>
+          <div id="con-inventory-list" style="margin-top:0.55rem; display:flex; flex-direction:column; gap:0.45rem;"></div>
+          <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem;" onclick="agregarItemInventarioLP()">+ Agregar ítem de inventario</button>
+        </details>
+
+        <details class="con-accordion" style="margin-bottom:0.55rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+          <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">➕ Cláusulas Adicionales (a demanda)</summary>
+          <div id="con-clausulas-extra-list" style="margin-top:0.55rem; display:flex; flex-direction:column; gap:0.5rem;"></div>
+          <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem;" onclick="agregarClausulaAdicionalLP()">+ Agregar cláusula adicional</button>
+        </details>
+
         <div style="display:flex; justify-content:space-between; align-items:center; margin:0.25rem 0 0.4rem; gap:0.5rem; flex-wrap:wrap;">
-          <span style="font-size:0.75rem; color:var(--text-muted);">Modelo orientativo CCyC / DNU 70/2023 (estilo Rents.ar). Podés editar cualquier cláusula abajo:</span>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="generarTextoContratoLP()">🔄 Regenerar Modelo</button>
+          <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <span style="font-size:0.75rem; color:var(--text-muted);">Vista previa generada desde JSON (editable abajo):</span>
+            <span id="con-saved-status" style="font-size:0.74rem; color:var(--accent-primary); font-weight:600;"></span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="generarTextoContratoLP(true, true)">🔄 Regenerar</button>
         </div>
-        <textarea id="contrato-lp-texto" class="form-control" rows="16" style="font-family:monospace; font-size:0.78rem; line-height:1.45; min-height:280px; resize:vertical;"></textarea>
+        <textarea id="contrato-lp-texto" class="form-control" rows="16" oninput="marcarContratoEditadoManualLP()" style="font-family:monospace; font-size:0.78rem; line-height:1.45; min-height:260px; resize:vertical;"></textarea>
       </div>
       <div class="modal-footer-back" style="justify-content:space-between; flex-wrap:wrap; gap:0.4rem;">
         <button type="button" class="modal-back-btn" onclick="cerrarModal('modal-contrato-lp')">&larr; Atrás</button>
         <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+          <button type="button" id="btn-guardar-contrato-lp" class="btn btn-primary btn-sm" onclick="guardarCambiosContratoLP()">💾 Guardar cambios</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="copiarContratoLP()">📋 Copiar</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="descargarContratoLP()">💾 .TXT</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="imprimirContratoLP()">🖨️ Imprimir / PDF</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="exportarContratoJSON()">🧬 .JSON</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="imprimirContratoLP()">🖨️ Imprimir / PDF</button>
         </div>
       </div>
     </div>
@@ -827,10 +943,10 @@
         Maximizá la rentabilidad de tus alojamientos temporarios sin límites.
       </p>
       <div style="text-align: left; background: rgba(15,23,42,0.6); padding: 1rem; border-radius: 12px; margin-bottom: 1.25rem; font-size: 0.88rem;">
-        <div style="margin-bottom: 0.5rem;">âœ… <strong>Propiedades ilimitadas</strong> (Plan Gratis: 1 propiedad)</div>
-        <div style="margin-bottom: 0.5rem;">âœ… <strong>Exportación de Reportes en PDF</strong> para contadores y socios</div>
-        <div style="margin-bottom: 0.5rem;">âœ… <strong>Estadísticas Avanzadas de Ocupación</strong> y RevPAR por canal</div>
-        <div>âœ… <strong>Sincronización Multidispositivo</strong> en tiempo real</div>
+        <div style="margin-bottom: 0.5rem;">✅ <strong>Propiedades ilimitadas</strong> (Plan Gratis: 1 propiedad)</div>
+        <div style="margin-bottom: 0.5rem;">✅ <strong>Exportación de Reportes en PDF</strong> para contadores y socios</div>
+        <div style="margin-bottom: 0.5rem;">✅ <strong>Estadísticas Avanzadas de Ocupación</strong> y RevPAR por canal</div>
+        <div>✅ <strong>Sincronización Multidispositivo</strong> en tiempo real</div>
       </div>
       <button class="btn btn-primary btn-full" onclick="alert('Demostración MVP: El sistema soporta la estructura de monetización. Para adquirir Premium contacte a soporte.')">Suscribirme por $9.99/mes</button>
     </div>

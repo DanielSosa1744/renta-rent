@@ -10,7 +10,7 @@
     function renderDashboard(opts) {
       if (!(opts && opts.skipGiftcards)) renderGiftcards();
       const hoy = new Date();
-      const mesActual = hoy.toISOString().substring(0, 7);
+      const mesActual = toLocalISO(hoy).substring(0, 7);
       const anioActual = hoy.getFullYear();
 
       let resFiltradas = bookings.slice();
@@ -54,7 +54,7 @@
 
       // Render proximas reservas (sin reservas pasadas)
       const listEl = document.getElementById('dash-reservas-list');
-      const hoyStr = new Date().toISOString().substring(0, 10);
+      const hoyStr = toLocalISO();
       const ultimas = bookings
         .filter(b => b.fechaSalida >= hoyStr)
         .sort((a, b) => a.fechaEntrada.localeCompare(b.fechaEntrada))

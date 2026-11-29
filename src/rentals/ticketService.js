@@ -1,0 +1,192 @@
+import { STORAGE_KEYS } from '../config/constants.js';
+import { storageService } from '../storage/storageService.js';
+import { formatFechaAR } from '../utils/dateUtils.js';
+import { fmtMonto } from '../utils/currencyUtils.js';
+
+export const ticketService = {
+  obtenerArchivoTickets() {
+    const data = storageService.load(STORAGE_KEYS.TICKETS, []);
+    return Array.isArray(data) ? data : [];
+  },
+
+  guardarTicketEnArchivo(numero, propiedad, huesped, fechaEntrada, texto) {
+    const lista = this.obtenerArchivoTickets();
+    lista.unshift({
+      id: 'tkt_' + Date.now(),
+      numero,
+      propiedad,
+      huesped: huesped || 'Sin especificar',
+      fechaEntrada: formatFechaAR(fechaEntrada),
+      fechaCreacion: new Date().toLocaleDateString('es-AR'),
+      texto
+    });
+    storageService.save(STORAGE_KEYS.TICKETS, lista);
+  },
+
+  eliminarTicketArchivo(id) {
+    const lista = this.obtenerArchivoTickets().filter(x => x.id !== id);
+    storageService.save(STORAGE_KEYS.TICKETS, lista);
+    return lista;
+  },
+
+  obtenerSiguienteNroTicket() {
+    const current = parseInt(storageService.loadRaw(STORAGE_KEYS.TICKET_SEQ, '0'), 10) || 0;
+    const seq = current + 1;
+    storageService.save(STORAGE_KEYS.TICKET_SEQ, String(seq));
+    return String(seq).padStart(6, '0');
+  },
+
+  obtenerFechaHoraTicket() {
+    const d = new Date();
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
+  },
+
+  buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal }) {
+    const restaFinal = Math.max(0, total - senaFinal);
+    return [
+      `*RentaRent*`,
+      ``,
+      `COMPROBANTE DE RESERVA N° ${compNum}`,
+      `${fechaHora}`,
+      `----------------------------------------`,
+      `Alojamiento: ${propNombre || 'Propiedad'}`,
+      propDireccion ? `Dirección: ${propDireccion}` : null,
+      `Huésped: ${huesped || 'Sin especificar'} (${cantHuespedes || 1} pers.)`,
+      ` (${noches} ${noches === 1 ? 'noche' : 'noches'})`,
+      `Check-in:  ${formatFechaAR(fechaEntrada)}`,
+      `Check-out: ${formatFechaAR(fechaSalida)}`,
+      `Canal: ${canal}`,
+      'Estado: Confirmado',
+      `----------------------------------------`,
+      `Costo Total: ${fmtMonto(total)}`,
+      restaFinal === 0 ? `PAGADO` : `Seña: ${fmtMonto(senaFinal)}`,
+      restaFinal > 0 ? `Resta Pagar: ${fmtMonto(restaFinal)}` : null
+    ].filter(Boolean).join('\n');
+  },
+
+  renderTicketCanvas(texto) {
+    const lines = texto.split('\n');
+    const w = 420;
+    const lineH = 24;
+    const zigH = 12;
+    const h = Math.max(500, 155 + lines.length * lineH + 58 + zigH);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(w, h - zigH);
+    const step = 14;
+    for (let x = w; x > 0; x -= step) {
+      ctx.lineTo(x - step / 2, h);
+      ctx.lineTo(x - step, h - zigH);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(0, 0, 8, h - zigH);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.028)';
+    ctx.font = 'bold 64px sans-serif';
+    ctx.textAlign = 'center';
+    for (let y = 140; y < h - 30; y += 140) {
+      ctx.save();
+      ctx.translate(w / 2, y);
+      ctx.rotate(-0.35);
+      ctx.fillText('RentaRent', 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    const cx = w / 2;
+    ctx.save();
+    ctx.translate(cx - 24, 14);
+    ctx.scale(0.42, 0.42);
+    ctx.fillStyle = 'rgba(179,207,229,0.5)';
+    ctx.beginPath(); ctx.moveTo(16, 56); ctx.lineTo(60, 18); ctx.lineTo(104, 56); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(74,127,167,0.5)';
+    ctx.fillRect(26, 56, 34, 44);
+    ctx.fillStyle = 'rgba(80,168,142,0.5)';
+    ctx.fillRect(60, 56, 34, 44);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 6;
+    ctx.strokeStyle = '#1A3D63';
+    ctx.beginPath(); ctx.moveTo(14, 56); ctx.lineTo(60, 18); ctx.lineTo(106, 56); ctx.closePath(); ctx.stroke();
+    ctx.strokeStyle = '#4A7FA7';
+    ctx.beginPath(); ctx.moveTo(26, 56); ctx.lineTo(26, 100); ctx.lineTo(94, 100); ctx.lineTo(94, 56); ctx.stroke();
+    ctx.fillStyle = '#0A1931'; ctx.fillRect(50, 74, 20, 26);
+    ctx.fillStyle = '#FFC64F'; ctx.fillRect(53, 37, 14, 14);
+    ctx.restore();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('RentaRent', w / 2, 78);
+    ctx.font = '12px sans-serif';
+    ctx.fillStyle = '#475569';
+    ctx.fillText('GESTIÓN DE ALQUILERES TEMPORARIOS', w / 2, 96);
+
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(24, 110);
+    ctx.lineTo(w - 20, 110);
+    ctx.stroke();
+
+    let yPos = 136;
+    lines.forEach((ln) => {
+      const clean = ln.replace(/\*/g, '').trim();
+      if (!clean) { yPos += 10; return; }
+      if (clean.startsWith('----')) {
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(24, yPos - 6);
+        ctx.lineTo(w - 20, yPos - 6);
+        ctx.stroke();
+        yPos += 14;
+        return;
+      }
+      if (clean === 'RentaRent') return;
+
+      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('Alojamiento:') || clean.startsWith('Dirección:') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean === 'PAGADO' || clean.startsWith('Resta Pagar');
+      ctx.font = (isBold ? 'bold ' : '') + '15px monospace';
+      ctx.fillStyle = (clean === 'PAGADO' || clean.startsWith('Estado:')) ? '#047857' : '#0f172a';
+
+      const colonIdx = clean.indexOf(':');
+      if (colonIdx > 0 && !clean.match(/^\d{2}-\d{2}-\d{4}/)) {
+        const k = clean.substring(0, colonIdx + 1);
+        const v = clean.substring(colonIdx + 1).trim();
+        ctx.textAlign = 'left';
+        ctx.fillText(k, 26, yPos);
+        ctx.textAlign = 'right';
+        ctx.fillText(v, w - 24, yPos);
+      } else {
+        ctx.textAlign = 'center';
+        ctx.fillText(clean, w / 2, yPos);
+      }
+      yPos += lineH;
+    });
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '13px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('********************************', w / 2, h - zigH - 34);
+    ctx.fillText('Gracias por su reserva!', w / 2, h - zigH - 14);
+
+    return canvas;
+  }
+};

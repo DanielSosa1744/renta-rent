@@ -13,12 +13,25 @@ function fmtMonto(amount) {
   return '$' + ARS_FMT.format(Math.round(amount || 0));
 }
 
+function toLocalISO(dt = new Date()) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseLocalDate(isoStr) {
+  if (!isoStr || !isoStr.includes('-')) return null;
+  const [y, m, d] = isoStr.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+}
+
 function calcularNoches(f1, f2) {
-  if (!f1 || !f2) return 0;
-  const d1 = new Date(f1);
-  const d2 = new Date(f2);
-  const diff = d2 - d1;
-  return Math.max(0, Math.round(diff / (1000 * 60 * 60 * 24)));
+  const d1 = parseLocalDate(f1);
+  const d2 = parseLocalDate(f2);
+  if (!d1 || !d2) return 0;
+  return Math.max(0, Math.round((d2 - d1) / 86400000));
 }
 
 function formatFechaAR(isoStr) {
@@ -29,7 +42,7 @@ function formatFechaAR(isoStr) {
 
 function getRangoFechas(preset, customDesde, customHasta) {
   const hoy = new Date();
-  const toISO = (dt) => dt.toISOString().substring(0, 10);
+  const toISO = (dt) => toLocalISO(dt);
   const y = hoy.getFullYear();
   const m = hoy.getMonth();
 
@@ -136,3 +149,35 @@ function debounce(fn, delay = 150) {
     t = setTimeout(() => fn.apply(this, args), delay);
   };
 }
+
+function diaEnContratoLargoPlazo(propId, dateStr) {
+  if (!propId || !dateStr || typeof properties === 'undefined') return null;
+  const p = properties.find(x => x.id === propId);
+  if (!p || p.modalidad !== 'largo_plazo') return null;
+  const ini = p.fechaInicioContrato || '0000-01-01';
+  const fin = p.fechaFinContrato || '9999-12-31';
+  return (dateStr >= ini && dateStr <= fin) ? p : null;
+}
+
+function conflictoLargoPlazo(propId, fechaEntrada, fechaSalida) {
+  if (!propId || !fechaEntrada || !fechaSalida || typeof properties === 'undefined') return null;
+  const p = properties.find(x => x.id === propId);
+  if (!p || p.modalidad !== 'largo_plazo') return null;
+  const ini = p.fechaInicioContrato || '0000-01-01';
+  const fin = p.fechaFinContrato || '9999-12-31';
+  if (fechaEntrada <= fin && fechaSalida > ini) {
+    return { property: p, ini: p.fechaInicioContrato || '', fin: p.fechaFinContrato || '' };
+  }
+  return null;
+}
+
+// Evitar que la rueda del mouse cambie valores en inputs numéricos
+document.addEventListener('wheel', (e) => {
+  const active = document.activeElement;
+  if (active && active.tagName === 'INPUT' && active.type === 'number') {
+    active.blur();
+  }
+  if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'number') {
+    e.preventDefault();
+  }
+}, { passive: false });

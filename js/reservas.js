@@ -2,7 +2,7 @@
       const listEl = document.getElementById('reservas-list');
       const propFiltro = document.getElementById('filtro-reserva-prop').value;
 
-      const hoyStr = new Date().toISOString().substring(0, 10);
+      const hoyStr = toLocalISO();
       let list = bookings.filter(b => b.fechaSalida >= hoyStr);
       if (propFiltro) list = list.filter(b => b.propertyId === propFiltro);
 
@@ -157,15 +157,23 @@ function guardarReserva(e) {
       const fechaEntrada = document.getElementById('res-entrada').value;
       const fechaSalida = document.getElementById('res-salida').value;
       const canal = document.getElementById('res-canal').value;
-      if (!canal) { alert('Por favor elige un canal.'); return; }
+      if (!canal) { mostrarAlerta('Por favor elegí un canal.', 'Canal requerido'); return; }
       const costoTotal = Math.max(0, parseFloat(document.getElementById('res-costo-total').value) || 0);
       let importeCobrado = (tipoPagoReserva === 'total')
         ? costoTotal
         : Math.max(0, parseFloat(document.getElementById('res-importe').value) || 0);
       if (costoTotal > 0 && importeCobrado > costoTotal) importeCobrado = costoTotal;
 
-      if (fechaSalida <= fechaEntrada) {
-        mostrarAlerta('La fecha de salida debe ser posterior a la fecha de entrada.');
+      if (!fechaEntrada || !fechaSalida || fechaSalida <= fechaEntrada) {
+        mostrarAlerta('La fecha de salida debe ser posterior a la fecha de entrada.', 'Fechas inválidas');
+        return;
+      }
+      if (typeof conflictoLargoPlazo === 'function' && conflictoLargoPlazo(propertyId, fechaEntrada, fechaSalida)) {
+        mostrarAlerta('No se puede crear una reserva temporaria porque el alojamiento tiene un contrato de largo plazo vigente en esas fechas.', 'Alojamiento alquilado');
+        return;
+      }
+      if (bookings.some(b => b.propertyId === propertyId && b.id !== id && fechaEntrada < b.fechaSalida && fechaSalida > b.fechaEntrada)) {
+        mostrarAlerta('Las fechas seleccionadas se superponen con otra reserva existente.', 'Fechas ocupadas');
         return;
       }
 
@@ -285,6 +293,14 @@ function copiarTicketArchivo(id, btnEl) {
       const noches = (fechaEntrada && fechaSalida) ? calcularNoches(fechaEntrada, fechaSalida) : 0;
 
       if (fechaEntrada && fechaSalida && fechaSalida > fechaEntrada) {
+        if (typeof conflictoLargoPlazo === 'function' && conflictoLargoPlazo(propId, fechaEntrada, fechaSalida)) {
+          mostrarAlerta('No se puede guardar ni emitir ticket: el alojamiento tiene un contrato de largo plazo vigente en esas fechas.', 'Alojamiento alquilado');
+          return;
+        }
+        if (bookings.some(b => b.propertyId === propId && b.id !== id && fechaEntrada < b.fechaSalida && fechaSalida > b.fechaEntrada)) {
+          mostrarAlerta('Las fechas seleccionadas se superponen con otra reserva existente.', 'Fechas ocupadas');
+          return;
+        }
         const idx = bookings.findIndex(b => b.id === id);
         const data = { id, propertyId: propId, huesped, fechaEntrada, fechaSalida, canal, costoTotal: total, importeCobrado: sena };
         if (idx !== -1) bookings[idx] = data;
@@ -411,7 +427,7 @@ function copiarTicketArchivo(id, btnEl) {
 function abrirHistorialReservas(propIdFiltro = null) {
   const listEl = document.getElementById('historial-reservas-list');
   if (!listEl) return;
-  const hoyStr = new Date().toISOString().substring(0, 10);
+  const hoyStr = toLocalISO();
   const pasadas = bookings
     .filter(b => b.fechaSalida < hoyStr && (!propIdFiltro || b.propertyId === propIdFiltro))
     .sort((a, b) => b.fechaSalida.localeCompare(a.fechaSalida));
