@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -111,12 +111,12 @@
         </div>
         <div class="metric-card">
           <div class="metric-label">Ocupación Est.</div>
-          <div class="metric-value" style="color: #a78bfa;" id="dash-ocupacion">0%</div>
+          <div class="metric-value" style="color: var(--color-purple-text);" id="dash-ocupacion">0%</div>
           <div class="metric-sub" id="dash-dias-sub">0 días ocupados</div>
         </div>
         <div class="metric-card">
           <div class="metric-label">Tarifa Diaria (ADR)</div>
-          <div class="metric-value" style="color: #fbbf24;" id="dash-adr">$0</div>
+          <div class="metric-value" style="color: var(--color-warning-text);" id="dash-adr">$0</div>
           <div class="metric-sub">Promedio por noche</div>
         </div>
       </div>
@@ -134,27 +134,84 @@
     </div>
 
     <!-- ========================================== -->
-    <!-- TAB 2: RESERVAS -->
+    <!-- TAB 2: INQUILINOS (RESERVAS & CONTRATOS) -->
     <!-- ========================================== -->
     <div id="tab-reservas" class="tab-content">
-      <div class="card">
-        <div class="card-title">
-          <span>Gestión de Reservas</span>
-          <div style="display:flex; gap:0.4rem;">
-            <button class="btn btn-secondary btn-sm" onclick="abrirHistorialReservas()">Historial</button><button class="btn btn-secondary btn-sm" onclick="abrirArchivoTickets()">Archivo Tickets</button>
-            <button class="btn btn-primary btn-sm" onclick="abrirModalReserva()">+ Nueva Reserva</button>
+      <div class="segmented-toggle" style="margin-bottom: 1rem;">
+        <button type="button" id="btn-subtab-reservas" class="segmented-btn active" onclick="switchInquilinosSubtab('reservas')">Reservas Temporarias</button>
+        <button type="button" id="btn-subtab-contratos" class="segmented-btn" onclick="switchInquilinosSubtab('contratos')">Contratos</button>
+      </div>
+
+      <div id="subtab-reservas-wrap">
+        <div class="card">
+          <div class="card-title">
+            <span>Gestión de Reservas</span>
+            <div id="res-header-actions" style="display:flex; gap:0.4rem;">
+              <button class="btn btn-secondary btn-sm" onclick="abrirHistorialReservas()">Historial</button>
+              <button class="btn btn-secondary btn-sm" onclick="abrirArchivoTickets()">Archivo Tickets</button>
+            </div>
+          </div>
+          <div id="res-filtros-bar">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Propiedad</label>
+                <select class="form-control" id="filtro-reserva-prop" onchange="renderReservas()">
+                  <option value="">Todas las propiedades</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Canal de Venta</label>
+                <select class="form-control" id="filtro-reserva-canal" onchange="renderReservas()">
+                  <option value="">Todos los canales</option>
+                  <option value="Airbnb">Airbnb</option>
+                  <option value="Booking">Booking</option>
+                  <option value="Directo">Directo</option>
+                  <option value="Otro">Otro</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Cantidad de Noches</label>
+                <select class="form-control" id="filtro-reserva-noches" onchange="renderReservas()">
+                  <option value="">Cualquier duración</option>
+                  <option value="1-2">1 a 2 noches</option>
+                  <option value="3-6">3 a 6 noches</option>
+                  <option value="7-14">7 a 14 noches</option>
+                  <option value="15+">15 o más noches</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Estado</label>
+                <select class="form-control" id="filtro-reserva-estado" onchange="renderReservas()">
+                  <option value="activas">Activas (Próximo / En Curso)</option>
+                  <option value="todas">Todos los estados</option>
+                  <option value="proximo">Próximo</option>
+                  <option value="en_curso">En Curso</option>
+                  <option value="finalizado">Finalizado</option>
+                  <option value="cancelado">Cancelado</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div id="reservas-list" class="item-list">
+            <!-- Lista completa -->
           </div>
         </div>
-        <div class="form-group">
-          <select class="form-control" id="filtro-reserva-prop" onchange="renderReservas()">
-            <option value="">Todas las propiedades</option>
-          </select>
+      </div>
+
+      <div id="subtab-contratos-wrap" style="display:none;">
+        <div class="card">
+          <div class="card-title">
+            <span>Contratos Vigentes</span>
+          </div>
+          <div id="contratos-vigentes-list" class="item-list"></div>
         </div>
-        <div id="reservas-list" class="item-list">
-          <!-- Lista completa -->
-        </div>
-        <div class="modal-footer-back">
-          <button type="button" class="modal-back-btn" onclick="switchTab('dashboard')">&larr; Cerrar</button>
+        <div class="card">
+          <div class="card-title">
+            <span>Historial de Contratos Rescindidos / Finalizados</span>
+          </div>
+          <div id="contratos-historial-list" class="item-list"></div>
         </div>
       </div>
     </div>
@@ -258,16 +315,54 @@
 
   <!-- FLOATING ACTION BUTTON -->
   <!-- ========================================== -->
-  <!-- TAB 6: GRAFICOS -->
+  <!-- TAB 6: ESTADISTICAS -->
   <!-- ========================================== -->
-    <div id="tab-graficos" class="tab-content" style="padding: 1rem; max-width: 900px; margin: 0 auto;">
+  <div id="tab-graficos" class="tab-content" style="padding: 1rem; max-width: 960px; margin: 0 auto;">
     <div class="card">
       <div class="card-title">
-        <span>Rentabilidad por Mes</span>
+        <span>Estadísticas</span>
         <button class="btn btn-primary btn-sm" onclick="switchTab('finanzas')">Finanzas & Planilla Excel</button>
       </div>
-      <div class="chart-container" style="height: 300px;">
-        <canvas id="chartDashboard"></canvas>
+      <div class="global-filter-bar" id="est-filter-bar">
+        <button type="button" class="period-btn" onclick="aplicarFiltroEstadisticas('mes', this)">Mes</button>
+        <button type="button" class="period-btn" onclick="aplicarFiltroEstadisticas('trimestre', this)">Trimestre</button>
+        <button type="button" class="period-btn" onclick="aplicarFiltroEstadisticas('semestre', this)">Semestre</button>
+        <button type="button" class="period-btn active" onclick="aplicarFiltroEstadisticas('anio', this)">Año</button>
+        <button type="button" class="period-btn" onclick="aplicarFiltroEstadisticas('personalizado', this)">Personalizado</button>
+      </div>
+      <div id="est-custom-dates" style="display:none; gap:0.5rem; margin-bottom:0.85rem; flex-wrap:wrap;">
+        <input type="date" id="est-desde" class="form-control" style="flex:1; min-width:130px;" onchange="aplicarFiltroEstadisticas('personalizado')" />
+        <input type="date" id="est-hasta" class="form-control" style="flex:1; min-width:130px;" onchange="aplicarFiltroEstadisticas('personalizado')" />
+      </div>
+      <div id="est-kpis-summary" class="metrics-grid" style="margin-bottom:0;"></div>
+      <div id="est-offline-notice" style="display:none; margin-top:0.75rem;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Ingresos vs. Gastos</span>
+      </div>
+      <div class="chart-container" style="height: 290px;">
+        <canvas id="chartIngresosGastos"></canvas>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-title">
+          <span>Ingresos: Contractuales vs. Reservas</span>
+        </div>
+        <div class="chart-container" style="height: 260px;">
+          <canvas id="chartModalidad"></canvas>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-title">
+          <span>Popularidad por Canal</span>
+        </div>
+        <div class="chart-container" style="height: 260px;">
+          <canvas id="chartCanales"></canvas>
+        </div>
       </div>
     </div>
   </div>
@@ -354,8 +449,8 @@
       Inicio
     </button>
     <button class="nav-item" onclick="switchTab('reservas', this)">
-      <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
-      Reservas
+      <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+      Inquilinos
     </button>
     <button class="nav-add-btn" onclick="abrirModalReserva()" title="Nueva Reserva">+</button>
     <button class="nav-item" onclick="switchTab('gastos', this)">
@@ -364,7 +459,7 @@
     </button>
     <button class="nav-item" onclick="switchTab('graficos', this)">
       <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
-      Gráficos
+      Estadísticas
     </button>
   </nav>
 
@@ -463,7 +558,7 @@
 
       <div id="prop-det-informe"></div>
 <div id="prop-det-temporario-wrap">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.65rem;background:rgba(15,23,42,0.35);padding:0.55rem 0.75rem;border-radius:10px;border:1px solid var(--border-color);">
+      <div class="surface-panel" style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.65rem;padding:0.55rem 0.75rem;">
         <label style="font-size:0.78rem;font-weight:700;color:var(--text-muted);margin:0;">Tarifa sugerida / noche ($)</label>
         <div style="display:flex;gap:0.35rem;align-items:center;">
           <input type="number" min="0" step="100" id="prop-det-tarifa" class="form-control" style="width:110px;padding:0.35rem 0.5rem;font-size:0.85rem;" placeholder="0" onchange="guardarTarifaPropiedad()" />
@@ -471,7 +566,7 @@
         </div>
       </div>
       <!-- Calendario Mensual -->
-      <div class="cal-wrap" style="background: rgba(15,23,42,0.45); border: 1px solid var(--border-color); border-radius: 14px; padding: 0.85rem; margin-bottom: 1rem;">
+      <div class="cal-wrap">
         <div class="cal-header">
           <button class="btn btn-secondary btn-sm" onclick="cambiarMesCalendario(-1)">&lsaquo;</button>
           <span class="cal-month-title" id="cal-month-label">Mes</span>
@@ -497,11 +592,11 @@
       </div>
       <div id="prop-det-largo-plazo-wrap" style="display:none; flex:1; overflow-y:auto; min-height:0;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; gap:0.5rem; flex-wrap:wrap;">
-          <span style="font-size:0.85rem; font-weight:700; color:#ffd470;">🏢 Gestión de Renta Fija &amp; Inquilino</span>
+          <span class="lp-section-title" style="font-size:0.85rem; font-weight:700;">🏢 Gestión de Renta Fija &amp; Inquilino</span>
           <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalContratoLP(propDetalleActualId)">📄 Contrato Editable</button>
         </div>
         <div id="lp-det-inquilino-box" class="profit-breakdown" style="margin-bottom:0.75rem;"></div>
-        <div style="background:rgba(15,23,42,0.45); border:1px solid var(--border-color); border-radius:12px; padding:0.75rem; margin-bottom:0.75rem;">
+        <div class="surface-panel" style="padding:0.75rem; margin-bottom:0.75rem;">
           <div style="font-size:0.8rem; font-weight:700; color:var(--text-main); margin-bottom:0.5rem;">Registrar Cobro Mensual de Renta</div>
           <div class="form-row">
             <div class="form-group">
@@ -535,7 +630,7 @@
         <h3 class="modal-title" id="reserva-modal-title">Nueva Reserva</h3>
         <button class="modal-close" onclick="cerrarModal('modal-reserva')">&times;</button>
       </div>
-      <form id="form-reserva" onsubmit="guardarReserva(event)">
+      <form id="form-reserva" onsubmit="guardarReserva(event)" novalidate>
         <input type="hidden" id="res-id" />
         <div class="form-group">
           <label>Propiedad</label>
@@ -550,7 +645,7 @@
             <span style="color:#10b981; font-weight:700;">Entrada: <span id="res-entrada-lbl">--/--/----</span></span>
             <span style="color:#ef4444; font-weight:700;">Salida: <span id="res-salida-lbl">--/--/----</span></span>
           </div>
-          <div class="cal-wrap" style="background: rgba(15,23,42,0.45); border: 1px solid var(--border-color); border-radius: 14px; padding: 0.75rem;">
+          <div class="cal-wrap">
             <div class="cal-header">
               <button type="button" class="btn btn-secondary btn-sm" onclick="cambiarMesResCal(-1)">&lsaquo;</button>
               <span class="cal-month-title" id="res-cal-month-label">Mes</span>
@@ -609,7 +704,7 @@
         <h3 class="modal-title" id="gasto-modal-title">Registrar Gasto</h3>
         <button class="modal-close" onclick="cerrarModal('modal-gasto')">&times;</button>
       </div>
-      <form id="form-gasto" onsubmit="guardarGasto(event)">
+      <form id="form-gasto" onsubmit="guardarGasto(event)" novalidate>
         <input type="hidden" id="gas-id" />
         <div class="form-group">
           <label>Propiedad Asociada</label>
@@ -664,25 +759,40 @@
         <h3 class="modal-title" id="prop-modal-title">Nueva Propiedad</h3>
         <button class="modal-close" onclick="cerrarModal('modal-propiedad')">&times;</button>
       </div>
-      <form id="form-propiedad" onsubmit="guardarPropiedad(event)">
+      <form id="form-propiedad" onsubmit="guardarPropiedad(event)" novalidate>
         <input type="hidden" id="prop-id" />
         <div class="form-group">
           <label>Nombre del Alojamiento</label>
           <input type="text" class="form-control" id="prop-nombre" placeholder="Ej: Loft Centro, Casa del Lago..." required />
         </div>
-        <div class="form-group">
-          <label>Dirección / Ubicación</label>
-          <input type="text" class="form-control" id="prop-direccion" placeholder="Ej: Av. San Martín 450, 3B" required />
+        <div class="form-row">
+          <div class="form-group">
+            <label>Dirección / Ubicación</label>
+            <input type="text" class="form-control" id="prop-direccion" placeholder="Ej: Av. San Martín 450" required />
+          </div>
+          <div class="form-group">
+            <label>Unidad / Depto (Opcional)</label>
+            <input type="text" class="form-control" id="prop-unidad" placeholder="Ej: 3B, PB, UF 4" />
+          </div>
         </div>
-        <div class="form-group">
-          <label>Tipo de Alojamiento</label>
-          <select class="form-control" id="prop-tipo" required>
-            <option value="Apartamento">Apartamento</option>
-            <option value="Casa">Casa</option>
-            <option value="Cabaña">Cabaña</option>
-            <option value="Habitación">Habitación / Suite</option>
-            <option value="Otro">Otro</option>
-          </select>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Tipo de Alojamiento</label>
+            <select class="form-control" id="prop-tipo" required>
+              <option value="Apartamento">Apartamento</option>
+              <option value="Casa">Casa</option>
+              <option value="Cabaña">Cabaña</option>
+              <option value="Habitación">Habitación / Suite</option>
+              <option value="Otro">Otro</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Estado Operativo</label>
+            <select class="form-control" id="prop-estado-operativo">
+              <option value="activo">Activo</option>
+              <option value="mantenimiento">En Mantenimiento</option>
+            </select>
+          </div>
         </div>
         <div class="form-group">
           <label>Modalidad de Alquiler</label>
@@ -691,7 +801,7 @@
             <option value="largo_plazo">Largo Plazo (Contrato mensual)</option>
           </select>
         </div>
-                <div id="prop-largo-plazo-fields" style="display:none; background:rgba(255,255,255,0.03); border:1px solid rgba(255,198,79,0.35); border-radius:12px; padding:0.75rem; margin-bottom:0.75rem;">
+        <div id="prop-largo-plazo-fields" class="lp-fields-box" style="display:none;">
           <div class="form-row">
             <div class="form-group">
               <label>Duración (meses)</label>
@@ -724,20 +834,18 @@
               </select>
             </div>
             <div class="form-group">
-              <label>Índice</label>
-              <select class="form-control" id="prop-ajuste-indice">
-                <option value="ICL">ICL (BCRA)</option>
-                <option value="IPC">IPC (INDEC)</option>
-                <option value="% Fijo">% Fijo pactado</option>
-                <option value="Otro">Otro / Libre</option>
-              </select>
+              <label style="display:flex; align-items:center; justify-content:space-between; gap:0.35rem;">
+                <span>Ajuste Manual</span>
+                <button type="button" class="info-icon-btn" onclick="mostrarInfoAjusteManual()" title="Información sobre índices de ajuste">ⓘ</button>
+              </label>
+              <input type="text" class="form-control" id="prop-ajuste-manual" placeholder="Ej: 15% pactado / manual" />
             </div>
           </div>
           <div class="form-group">
             <label>Depósito en Garantía ($)</label>
             <input type="number" min="0" step="1000" class="form-control" id="prop-deposito" placeholder="0" />
           </div>
-          <div style="font-size:0.78rem; font-weight:700; color:#ffd470; margin:0.45rem 0 0.35rem; border-top:1px solid var(--border-color); padding-top:0.5rem;">👤 Datos del Inquilino</div>
+          <div class="lp-section-divider">👤 Datos del Inquilino</div>
           <div class="form-row">
             <div class="form-group">
               <label>Nombre y Apellido</label>
@@ -777,7 +885,7 @@
         <button class="modal-close" onclick="cerrarModal('modal-contrato-lp')">&times;</button>
       </div>
       <div style="overflow-y:auto; flex:1; padding-right:0.2rem;">
-        <details class="con-accordion" style="margin-bottom:0.5rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+        <details class="con-accordion">
           <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">👤 Datos del Locador y Cobro (se guardan)</summary>
           <div class="form-row" style="margin-top:0.6rem;">
             <div class="form-group">
@@ -821,7 +929,7 @@
           </div>
         </details>
 
-        <details open class="con-accordion" style="margin-bottom:0.5rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+        <details open class="con-accordion">
           <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">📝 Documento, Inquilino e Intereses</summary>
           <div class="form-row" style="margin-top:0.6rem;">
             <div class="form-group">
@@ -870,7 +978,7 @@
           </div>
         </details>
 
-        <details class="con-accordion" style="margin-bottom:0.5rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+        <details class="con-accordion">
           <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">⚖️ Cláusulas Opcionales (Checkboxes)</summary>
           <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(195px, 1fr)); gap:0.45rem; margin-top:0.6rem; font-size:0.78rem; color:var(--text-muted);">
             <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="con-clause-chk" data-clause="SECURITY_DEPOSIT" checked onchange="generarTextoContratoLP()" /> Depósito en garantía</label>
@@ -899,13 +1007,13 @@
           </div>
         </details>
 
-        <details class="con-accordion" style="margin-bottom:0.5rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+        <details class="con-accordion">
           <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">📦 Inventario Dinámico y Comodato</summary>
           <div id="con-inventory-list" style="margin-top:0.55rem; display:flex; flex-direction:column; gap:0.45rem;"></div>
           <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem;" onclick="agregarItemInventarioLP()">+ Agregar ítem de inventario</button>
         </details>
 
-        <details class="con-accordion" style="margin-bottom:0.55rem; border:1px solid var(--border-color); border-radius:10px; padding:0.55rem 0.7rem; background:rgba(15,23,42,0.35);">
+        <details class="con-accordion">
           <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">➕ Cláusulas Adicionales (a demanda)</summary>
           <div id="con-clausulas-extra-list" style="margin-top:0.55rem; display:flex; flex-direction:column; gap:0.5rem;"></div>
           <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem;" onclick="agregarClausulaAdicionalLP()">+ Agregar cláusula adicional</button>
@@ -932,6 +1040,70 @@
       </div>
     </div>
   </div>
+  <!-- MODAL RESCINDIR CONTRATO -->
+  <div class="modal-overlay" id="modal-rescindir-contrato" style="z-index: 230;">
+    <div class="modal-box" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Rescindir Contrato</h3>
+        <button class="modal-close" onclick="cerrarModal('modal-rescindir-contrato')">&times;</button>
+      </div>
+      <div id="resc-info" class="profit-breakdown" style="margin-bottom:0.85rem; font-size:0.82rem;"></div>
+      <form id="form-rescindir-contrato" onsubmit="confirmarRescisionContrato(event)" novalidate>
+        <input type="hidden" id="resc-prop-id" />
+        <div class="form-group">
+          <label>Fecha efectiva de rescisión</label>
+          <input type="date" id="resc-fecha" class="form-control" required />
+        </div>
+        <div class="form-group">
+          <label>Motivo</label>
+          <select id="resc-motivo" class="form-control">
+            <option value="Acuerdo mutuo">Acuerdo mutuo</option>
+            <option value="Rescisión anticipada inquilino">Rescisión anticipada del inquilino</option>
+            <option value="Incumplimiento">Resolución por incumplimiento</option>
+            <option value="Vencimiento de plazo">Vencimiento de plazo</option>
+            <option value="Otro">Otro</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Observaciones (Opcional)</label>
+          <textarea id="resc-nota" class="form-control" rows="3" placeholder="Ej: Entrega de llaves conforme, devolución de depósito..."></textarea>
+        </div>
+        <div style="display:flex; gap:0.5rem;">
+          <button type="button" class="btn btn-secondary" style="flex:1;" onclick="cerrarModal('modal-rescindir-contrato')">Cancelar</button>
+          <button type="submit" class="btn btn-danger" style="flex:1;">Confirmar Rescisión</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL INFO AJUSTE MANUAL E INDICES -->
+  <div class="modal-overlay" id="modal-info-indices" style="z-index: 240;">
+    <div class="modal-box" style="max-width: 460px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Información sobre Índices de Ajuste</h3>
+        <button class="modal-close" onclick="cerrarModal('modal-info-indices')">&times;</button>
+      </div>
+      <p style="font-size:0.86rem; color:var(--text-muted); line-height:1.5; margin-bottom:0.85rem;">
+        RentaRent funciona <strong>100% offline</strong>. Para evitar que un índice guardado pierda vigencia o se desfase respecto de los valores oficiales publicados en cada período, el sistema no calcula aumentos automáticos ni fija índices precargados.
+      </p>
+      <div class="profit-breakdown" style="margin-bottom:0.9rem;">
+        <div style="font-size:0.82rem; font-weight:700; color:var(--text-main); margin-bottom:0.4rem;">Fuentes oficiales de consulta en Argentina (leyes vigentes / DNU 70/2023):</div>
+        <div class="profit-row" style="flex-direction:column; align-items:flex-start; gap:0.15rem; margin-bottom:0.45rem;">
+          <strong>ICL — Índice para Contratos de Locación (BCRA)</strong>
+          <span>Sitio oficial: <a href="https://www.bcra.gob.ar" target="_blank" rel="noopener noreferrer" style="color:var(--accent-primary);">www.bcra.gob.ar</a></span>
+        </div>
+        <div class="profit-row" style="flex-direction:column; align-items:flex-start; gap:0.15rem;">
+          <strong>IPC — Índice de Precios al Consumidor (INDEC)</strong>
+          <span>Sitio oficial: <a href="https://www.indec.gob.ar" target="_blank" rel="noopener noreferrer" style="color:var(--accent-primary);">www.indec.gob.ar</a></span>
+        </div>
+      </div>
+      <p style="font-size:0.8rem; color:var(--text-muted); line-height:1.45; margin-bottom:1rem;">
+        Consultá el valor vigente al momento del ajuste e ingresá manualmente el porcentaje o criterio acordado entre las partes.
+      </p>
+      <button type="button" class="btn btn-primary btn-full" onclick="cerrarModal('modal-info-indices')">Entendido</button>
+    </div>
+  </div>
+
   <!-- MODAL PREMIUM / PROMO -->
   <div class="modal-overlay" id="modal-premium">
     <div class="modal-box" style="text-align: center;">
@@ -942,7 +1114,7 @@
       <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1.25rem;">
         Maximizá la rentabilidad de tus alojamientos temporarios sin límites.
       </p>
-      <div style="text-align: left; background: rgba(15,23,42,0.6); padding: 1rem; border-radius: 12px; margin-bottom: 1.25rem; font-size: 0.88rem;">
+      <div class="surface-panel" style="text-align: left; padding: 1rem; margin-bottom: 1.25rem; font-size: 0.88rem;">
         <div style="margin-bottom: 0.5rem;">✅ <strong>Propiedades ilimitadas</strong> (Plan Gratis: 1 propiedad)</div>
         <div style="margin-bottom: 0.5rem;">✅ <strong>Exportación de Reportes en PDF</strong> para contadores y socios</div>
         <div style="margin-bottom: 0.5rem;">✅ <strong>Estadísticas Avanzadas de Ocupación</strong> y RevPAR por canal</div>

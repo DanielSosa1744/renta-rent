@@ -45,11 +45,12 @@ export function actualizarSelectReservaGasto() {
   if (!propSel || !resSel) return;
   const propId = propSel.value;
   let html = '<option value="">-- Gasto General de Propiedad --</option>';
-  const propBookings = AppState.bookings.filter(b => b.propertyId === propId);
+  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.estado !== 'cancelado');
   propBookings.forEach(b => {
     html += `<option value="${b.id}">Reserva: ${b.huesped || 'Huésped'} (${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)})</option>`;
   });
   resSel.innerHTML = html;
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
 }
 
 export function poblarSelectsPropiedades() {
@@ -58,14 +59,51 @@ export function poblarSelectsPropiedades() {
     const sel = document.getElementById(id);
     if (!sel) return;
     const val = sel.value;
-    let html = (id.startsWith('filtro') || id.startsWith('rep') || id.startsWith('fin')) ? '<option value="">Todas las propiedades</option>' : '';
+    const isFilterOrReport = id.startsWith('filtro') || id.startsWith('rep') || id.startsWith('fin');
+    let html = isFilterOrReport ? '<option value="">Todas las propiedades</option>' : '';
+
     AppState.properties.forEach(p => {
-      html += `<option value="${p.id}">${p.nombre} (${p.tipo})</option>`;
+      const esArchivado = p.estadoOperativo === 'archivado';
+      const esMant = p.estadoOperativo === 'mantenimiento';
+      const esContrato = p.modalidad === 'largo_plazo';
+
+      if (id === 'res-propiedad') {
+        if (esArchivado) return;
+        if (esContrato) {
+          html += `<option value="${p.id}" disabled data-contract="true">${p.nombre} (${p.tipo}) (Contrato)</option>`;
+        } else if (esMant) {
+          html += `<option value="${p.id}" disabled data-maint="true">${p.nombre} (${p.tipo}) (Mantenimiento)</option>`;
+        } else {
+          html += `<option value="${p.id}">${p.nombre} (${p.tipo})</option>`;
+        }
+      } else if (id === 'filtro-reserva-prop') {
+        if (esArchivado) return;
+        if (esContrato) {
+          html += `<option value="${p.id}" disabled data-contract="true">${p.nombre} (${p.tipo}) (Contrato)</option>`;
+        } else if (esMant) {
+          html += `<option value="${p.id}">${p.nombre} (${p.tipo}) (Mantenimiento)</option>`;
+        } else {
+          html += `<option value="${p.id}">${p.nombre} (${p.tipo})</option>`;
+        }
+      } else if (id === 'gas-propiedad') {
+        if (esArchivado) return;
+        html += `<option value="${p.id}">${p.nombre} (${p.tipo})${esMant ? ' (Mantenimiento)' : ''}</option>`;
+      } else {
+        const suffix = esArchivado ? ' (Archivado)' : (esMant ? ' (Mantenimiento)' : '');
+        html += `<option value="${p.id}">${p.nombre} (${p.tipo})${suffix}</option>`;
+      }
     });
+
     sel.innerHTML = html;
-    if (val) sel.value = val;
+    if (val && Array.from(sel.options).some(o => o.value === val && !o.disabled)) {
+      sel.value = val;
+    } else if (!isFilterOrReport) {
+      const firstEnabled = Array.from(sel.options).find(o => !o.disabled);
+      if (firstEnabled) sel.value = firstEnabled.value;
+    }
   });
   actualizarSelectReservaGasto();
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
 }
 
 export function poblarSelectAnios() {
@@ -77,4 +115,5 @@ export function poblarSelectAnios() {
     html += `<option value="${y}">${y}</option>`;
   }
   repSel.innerHTML = html;
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
 }

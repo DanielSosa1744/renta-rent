@@ -5,16 +5,25 @@ import { downloadBlob } from '../utils/domUtils.js';
 
 let _chartJsLoadPromise = null;
 
-export function cargarChartJS() {
-  if (typeof window.Chart !== 'undefined') return Promise.resolve();
-  if (_chartJsLoadPromise) return _chartJsLoadPromise;
-  _chartJsLoadPromise = new Promise((resolve, reject) => {
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = CHART_JS_CDN;
+    s.src = src;
     s.onload = resolve;
     s.onerror = reject;
     document.head.appendChild(s);
   });
+}
+
+export function cargarChartJS() {
+  if (typeof window.Chart !== 'undefined') return Promise.resolve();
+  if (_chartJsLoadPromise) return _chartJsLoadPromise;
+  _chartJsLoadPromise = loadScript('js/vendor/chart.umd.min.js')
+    .catch(() => loadScript(CHART_JS_CDN))
+    .catch((err) => {
+      _chartJsLoadPromise = null;
+      throw err;
+    });
   return _chartJsLoadPromise;
 }
 

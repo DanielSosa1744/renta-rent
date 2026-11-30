@@ -1,10 +1,24 @@
-import { AppState } from '../state/appState.js';
+import { AppState } from '../../state/appState.js';
 
 export const expenseService = {
   upsert(data) {
+    const nowISO = new Date().toISOString();
     const idx = AppState.expenses.findIndex(x => x.id === data.id);
-    if (idx !== -1) AppState.expenses[idx] = data;
-    else AppState.expenses.push(data);
+    if (idx !== -1) {
+      const prev = AppState.expenses[idx];
+      AppState.expenses[idx] = {
+        ...prev,
+        ...data,
+        fechaCreacion: prev.fechaCreacion || data.fechaCreacion || nowISO,
+        fechaActualizacion: nowISO
+      };
+    } else {
+      AppState.expenses.push({
+        ...data,
+        fechaCreacion: data.fechaCreacion || nowISO,
+        fechaActualizacion: nowISO
+      });
+    }
     AppState.saveCore();
   },
 

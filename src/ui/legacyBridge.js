@@ -13,15 +13,19 @@ import { ticketService } from '../rentals/ticketService.js';
 import { instalarPWA } from '../modules/licensing/licenseService.js';
 
 import { cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme } from './components/modalManager.js';
+import { refreshCustomSelects } from './components/customSelect.js';
 import { switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios } from './components/tabRouter.js';
 import { renderDashboard, renderGiftcards, cambiarPeriodo } from './components/dashboardView.js';
 import {
   abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
   toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
   abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
-  duplicarPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
-  renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP
+  cambiarEstadoOperativoPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
+  renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, mostrarInfoAjusteManual
 } from './components/propertiesView.js';
+import {
+  switchInquilinosSubtab, renderContratosTab, abrirModalRescindirContrato, confirmarRescisionContrato
+} from './components/contractsListView.js';
 import {
   abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP,
   agregarClausulaAdicionalLP, quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
@@ -29,7 +33,7 @@ import {
 } from './components/contractBuilderView.js';
 import {
   renderReservas, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
-  abrirModalReserva, guardarReserva, editarReserva, eliminarReserva,
+  abrirModalReserva, guardarReserva, editarReserva, cancelarReserva, eliminarReserva,
   setTipoPagoReserva, actualizarRestaPagar,
   abrirArchivoTickets, renderArchivoTickets, debouncedRenderArchivoTickets,
   verTicketArchivo, copiarTicketArchivo, eliminarTicketArchivo,
@@ -38,19 +42,19 @@ import {
   renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
   seleccionarFechaRes, destacarReservaEnCalendario
 } from './components/rentalsView.js';
-import { renderGastos, abrirModalGasto, asociarGastoReserva, guardarGasto, eliminarGasto } from './components/expensesView.js';
+import { renderGastos, abrirModalGasto, editarGasto, asociarGastoReserva, guardarGasto, eliminarGasto } from './components/expensesView.js';
 import {
   aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
   renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV
 } from './components/financeTableView.js';
-import { renderGraficoDashboard, renderReporte, exportarCSV, exportarPDF } from './components/reportsView.js';
+import { renderGraficoDashboard, aplicarFiltroEstadisticas, renderReporte, exportarCSV, exportarPDF } from './components/reportsView.js';
 
 export function registerLegacyGlobals() {
   const api = {
     // Core & Utils
     toLocalISO, parseLocalDate, calcularNoches, formatFechaAR, getRangoFechas, fmtMonto, ordinalEspanol,
     // Modals & Theme
-    cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme,
+    cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme, refreshCustomSelects,
     // Navigation & Selects
     switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios,
     // Dashboard
@@ -59,15 +63,16 @@ export function registerLegacyGlobals() {
     abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
     toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
     abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
-    duplicarPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
-    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP,
+    cambiarEstadoOperativoPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
+    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, mostrarInfoAjusteManual,
+    switchInquilinosSubtab, renderContratosTab, abrirModalRescindirContrato, confirmarRescisionContrato,
     // Contracts & Inventory
     abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, agregarClausulaAdicionalLP,
     quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
     exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
     // Rentals, Calendar & Tickets
     renderReservas, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
-    abrirModalReserva, guardarReserva, editarReserva, eliminarReserva,
+    abrirModalReserva, guardarReserva, editarReserva, cancelarReserva, eliminarReserva,
     setTipoPagoReserva, actualizarRestaPagar,
     abrirArchivoTickets, renderArchivoTickets, debouncedRenderArchivoTickets,
     verTicketArchivo, copiarTicketArchivo, eliminarTicketArchivo,
@@ -76,11 +81,11 @@ export function registerLegacyGlobals() {
     renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
     seleccionarFechaRes, destacarReservaEnCalendario,
     // Expenses
-    renderGastos, abrirModalGasto, asociarGastoReserva, guardarGasto, eliminarGasto,
+    renderGastos, abrirModalGasto, editarGasto, asociarGastoReserva, guardarGasto, eliminarGasto,
     // Finance & Reports
     aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
     renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV,
-    renderGraficoDashboard, renderReporte, exportarCSV, exportarPDF,
+    renderGraficoDashboard, aplicarFiltroEstadisticas, renderReporte, exportarCSV, exportarPDF,
     // Licensing
     instalarPWA
   };

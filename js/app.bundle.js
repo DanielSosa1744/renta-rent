@@ -107,6 +107,12 @@ function getRangoFechas(preset, customDesde, customHasta) {
     const fin = new Date(y, qStart + 3, 0);
     return { desde: toISO(ini), hasta: toISO(fin), dias: 90 };
   }
+  if (preset === 'semestre') {
+    const sStart = m < 6 ? 0 : 6;
+    const ini = new Date(y, sStart, 1);
+    const fin = new Date(y, sStart + 6, 0);
+    return { desde: toISO(ini), hasta: toISO(fin), dias: Math.max(1, calcularNoches(toISO(ini), toISO(fin)) + 1) };
+  }
   if (preset === 'personalizado') {
     const d1 = customDesde || '1900-01-01';
     const d2 = customHasta || '2100-12-31';
@@ -152,6 +158,200 @@ function downloadBlob(content, filename, mimeType) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/* === src/utils/formValidators.js === */
+function normalizeText(str) {
+  return String(str || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.,;:/\-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function validarEmail(email) {
+  const raw = String(email || '').trim().replace(/\s+/g, '');
+  if (!raw) return { ok: false, message: 'Ingresá un correo electrónico.' };
+  if (raw.length > 254) return { ok: false, message: 'El correo electrónico es demasiado largo.' };
+
+  const parts = raw.split('@');
+  if (parts.length !== 2) {
+    return { ok: false, message: 'El correo debe contener un único "@".' };
+  }
+  const [local, domain] = parts;
+  if (!local || local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.includes('..')) {
+    return { ok: false, message: 'La parte local del correo no es válida.' };
+  }
+  if (!domain || domain.length > 253 || domain.includes('..') || !domain.includes('.')) {
+    return { ok: false, message: 'El dominio del correo no es válido.' };
+  }
+
+  const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/;
+  if (!emailRegex.test(raw)) {
+    return { ok: false, message: 'Formato de correo inválido (ej: contacto@empresa.com).' };
+  }
+
+  const labels = domain.split('.');
+  const tld = labels[labels.length - 1];
+  if (!/^[a-zA-Z]{2,24}$/.test(tld)) {
+    return { ok: false, message: 'El TLD del dominio no es válido.' };
+  }
+
+  return { ok: true, normalized: raw.toLowerCase() };
+}
+
+function validarTelefono(tel) {
+  const raw = String(tel || '').trim();
+  if (!raw) return { ok: false, message: 'Ingresá un número de teléfono.' };
+  if (!/^\+?[\d\s\-()]+$/.test(raw)) {
+    return { ok: false, message: 'El teléfono solo puede contener dígitos, "+", espacios, guiones o paréntesis.' };
+  }
+  if (raw.indexOf('+', 1) !== -1) {
+    return { ok: false, message: 'El prefijo "+" solo puede estar al inicio del número.' };
+  }
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 15) {
+    return { ok: false, message: 'El teléfono debe tener entre 8 y 15 dígitos.' };
+  }
+  if (/^0+$/.test(digits)) {
+    return { ok: false, message: 'El número de teléfono no es válido.' };
+  }
+  return { ok: true, normalized: raw, digits };
+}
+
+function validarCuit(val) {
+  const raw = String(val || '').trim();
+  if (!raw) return { ok: false, message: 'Ingresá un CUIT / CUIL.' };
+  if (!/^[\d\s-]+$/.test(raw)) {
+    return { ok: false, message: 'El CUIT/CUIL solo puede contener números y guiones.' };
+  }
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length !== 11) {
+    return { ok: false, message: 'El CUIT/CUIL debe tener exactamente 11 dígitos.' };
+  }
+  const prefix = digits.substring(0, 2);
+  const validPrefixes = ['20', '23', '24', '27', '30', '33', '34'];
+  if (!validPrefixes.includes(prefix)) {
+    return { ok: false, message: 'Prefijo de CUIT/CUIL inválido (debe iniciar con 20, 23, 24, 27, 30, 33 o 34).' };
+  }
+  const weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  let sum = 0;
+  for (let i = 0; i < 10; i++) {
+    sum += Number(digits[i]) * weights[i];
+  }
+  const mod = 11 - (sum % 11);
+  if (mod === 10) {
+    return { ok: false, message: 'El dígito verificador del CUIT/CUIL es inválido.' };
+  }
+  const check = mod === 11 ? 0 : mod;
+  if (check !== Number(digits[10])) {
+    return { ok: false, message: 'El dígito verificador del CUIT/CUIL no coincide.' };
+  }
+  return {
+    ok: true,
+    type: 'CUIT',
+    digits,
+    formatted: `${digits.slice(0, 2)}-${digits.slice(2, 10)}-${digits.slice(10)}`
+  };
+}
+
+function validarDni(val) {
+  const raw = String(val || '').trim();
+  if (!raw) return { ok: false, message: 'Ingresá un DNI.' };
+  if (!/^[\d.\s]+$/.test(raw)) {
+    return { ok: false, message: 'El DNI solo puede contener números y puntos.' };
+  }
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 8) {
+    return { ok: false, message: 'El DNI debe tener entre 7 y 8 dígitos.' };
+  }
+  if (/^0+$/.test(digits)) {
+    return { ok: false, message: 'El DNI ingresado no es válido.' };
+  }
+  return { ok: true, type: 'DNI', digits };
+}
+
+function validarDniOCuit(val) {
+  const raw = String(val || '').trim();
+  if (!raw) return { ok: false, message: 'Ingresá un DNI o CUIT/CUIL.' };
+  if (!/^[\d.\s-]+$/.test(raw)) {
+    return { ok: false, message: 'El DNI/CUIT solo puede contener números, puntos o guiones.' };
+  }
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 11) return validarCuit(raw);
+  if (digits.length === 7 || digits.length === 8) return validarDni(raw);
+  return { ok: false, message: 'Ingresá un DNI válido (7-8 dígitos) o CUIT/CUIL (11 dígitos).' };
+}
+
+function validarUnicidadPropiedad(properties, { id = '', direccion = '', unidad = '' }) {
+  const dirNorm = normalizeText(direccion);
+  const uniNorm = normalizeText(unidad);
+  if (!dirNorm) return { ok: true };
+
+  const dup = (Array.isArray(properties) ? properties : []).find(p => {
+    if (!p || p.id === id) return false;
+    if (p.estadoOperativo === 'archivado' || p.eliminado === true) return false;
+    return normalizeText(p.direccion) === dirNorm && normalizeText(p.unidad || '') === uniNorm;
+  });
+
+  if (dup) {
+    const unitLabel = unidad ? ` (Unidad ${unidad.trim()})` : '';
+    return {
+      ok: false,
+      conflictProperty: dup,
+      message: `Ya existe un alojamiento activo en "${direccion.trim()}"${unitLabel}: "${dup.nombre}".`
+    };
+  }
+  return { ok: true };
+}
+
+function clearFormErrors(containerOrId) {
+  const root = typeof containerOrId === 'string'
+    ? document.getElementById(containerOrId)
+    : (containerOrId || document);
+  if (!root) return;
+  root.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+  root.querySelectorAll('.field-error-msg').forEach(el => el.remove());
+}
+
+function setFieldError(inputOrId, message, focusFirst = true) {
+  const el = typeof inputOrId === 'string' ? document.getElementById(inputOrId) : inputOrId;
+  if (!el) return;
+  el.classList.add('is-invalid');
+  const group = el.closest('.form-group') || el.parentElement;
+  if (group) {
+    const existing = group.querySelector(`.field-error-msg[data-for="${el.id || ''}"]`);
+    if (existing) existing.remove();
+    const msgEl = document.createElement('div');
+    msgEl.className = 'field-error-msg';
+    if (el.id) msgEl.dataset.for = el.id;
+    msgEl.textContent = message;
+    const customWrap = el.nextElementSibling && el.nextElementSibling.classList?.contains('rr-select')
+      ? el.nextElementSibling
+      : null;
+    if (customWrap) customWrap.classList.add('is-invalid');
+    const anchor = customWrap || el;
+    anchor.insertAdjacentElement('afterend', msgEl);
+  }
+  if (focusFirst && typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof el.focus === 'function') el.focus();
+  }
+}
+
+const formValidators = {
+  normalizeText,
+  validarEmail,
+  validarTelefono,
+  validarCuit,
+  validarDni,
+  validarDniOCuit,
+  validarUnicidadPropiedad,
+  clearFormErrors,
+  setFieldError
+};
 
 /* === src/storage/storageService.js === */
 const storageService = {
@@ -221,45 +421,78 @@ const storageService = {
 
 /* === src/storage/migrations.js === */
 function migrateProperties(props = []) {
-  return (Array.isArray(props) ? props : []).map(p => ({
-    activa: true,
-    tarifaBase: 0,
-    notas: '',
-    ...p
-  }));
+  const nowISO = new Date().toISOString();
+  return (Array.isArray(props) ? props : []).map(p => {
+    const estadoOperativo = ['activo', 'mantenimiento', 'archivado'].includes(p.estadoOperativo)
+      ? p.estadoOperativo
+      : (p.eliminado === true ? 'archivado' : (p.activa === false ? 'mantenimiento' : 'activo'));
+    const fechaCreacion = p.fechaCreacion || nowISO;
+    const fechaActualizacion = p.fechaActualizacion || fechaCreacion;
+    return {
+      tarifaBase: 0,
+      notas: '',
+      ...p,
+      unidad: p.unidad || '',
+      estadoOperativo,
+      activa: estadoOperativo === 'activo',
+      contratosHistorial: Array.isArray(p.contratosHistorial) ? p.contratosHistorial : [],
+      ajusteManual: p.ajusteManual ?? p.ajusteIndice ?? '',
+      fechaCreacion,
+      fechaActualizacion
+    };
+  });
 }
 
 function migrateBookings(bookings = []) {
-  return (Array.isArray(bookings) ? bookings : []).map(b => ({
-    estado: 'confirmada',
-    ...b
-  }));
+  const nowISO = new Date().toISOString();
+  return (Array.isArray(bookings) ? bookings : []).map(b => {
+    const fechaCreacion = b.fechaCreacion || nowISO;
+    return {
+      estado: 'confirmada',
+      ...b,
+      fechaCreacion,
+      fechaActualizacion: b.fechaActualizacion || fechaCreacion
+    };
+  });
+}
+
+function migrateExpenses(expenses = []) {
+  const nowISO = new Date().toISOString();
+  return (Array.isArray(expenses) ? expenses : []).map(e => {
+    const fechaCreacion = e.fechaCreacion || nowISO;
+    return {
+      ...e,
+      fechaCreacion,
+      fechaActualizacion: e.fechaActualizacion || fechaCreacion
+    };
+  });
 }
 
 function createSeedData() {
   const mesActual = toLocalISO().substring(0, 7);
+  const nowISO = new Date().toISOString();
 
   const properties = [
-    { id: 'prop_1', nombre: 'Depto Centro 2B', direccion: 'Av. Libertador 1200, 2B', tipo: 'Apartamento', activa: true, tarifaBase: 0, notas: '' },
-    { id: 'prop_2', nombre: 'Loft Palermo Soho', direccion: 'Honduras 4850', tipo: 'Loft', activa: true, tarifaBase: 0, notas: '' },
-    { id: 'prop_3', nombre: 'Cabaña del Lago', direccion: 'Ruta 40 Km 12', tipo: 'Cabaña', activa: true, tarifaBase: 0, notas: '' },
-    { id: 'prop_4', nombre: 'Studio Recoleta', direccion: 'Av. Alvear 1890', tipo: 'Estudio', activa: true, tarifaBase: 0, notas: '' },
-    { id: 'prop_5', nombre: 'Casa Quinta Norte', direccion: 'Los Robles 340', tipo: 'Casa', activa: true, tarifaBase: 0, notas: '' },
-    { id: 'prop_6', nombre: 'Dúplex Puerto Madero', direccion: 'Juana Manso 750', tipo: 'Dúplex', activa: true, tarifaBase: 0, notas: '' }
+    { id: 'prop_1', nombre: 'Depto Centro 2B', direccion: 'Av. Libertador 1200', unidad: '2B', tipo: 'Apartamento', activa: true, estadoOperativo: 'activo', tarifaBase: 0, notas: '', contratosHistorial: [], fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'prop_2', nombre: 'Loft Palermo Soho', direccion: 'Honduras 4850', unidad: '', tipo: 'Loft', activa: true, estadoOperativo: 'activo', tarifaBase: 0, notas: '', contratosHistorial: [], fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'prop_3', nombre: 'Cabaña del Lago', direccion: 'Ruta 40 Km 12', unidad: '', tipo: 'Cabaña', activa: true, estadoOperativo: 'activo', tarifaBase: 0, notas: '', contratosHistorial: [], fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'prop_4', nombre: 'Studio Recoleta', direccion: 'Av. Alvear 1890', unidad: '', tipo: 'Estudio', activa: true, estadoOperativo: 'activo', tarifaBase: 0, notas: '', contratosHistorial: [], fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'prop_5', nombre: 'Casa Quinta Norte', direccion: 'Los Robles 340', unidad: '', tipo: 'Casa', activa: true, estadoOperativo: 'activo', tarifaBase: 0, notas: '', contratosHistorial: [], fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'prop_6', nombre: 'Dúplex Puerto Madero', direccion: 'Juana Manso 750', unidad: '', tipo: 'Dúplex', activa: true, estadoOperativo: 'activo', tarifaBase: 0, notas: '', contratosHistorial: [], fechaCreacion: nowISO, fechaActualizacion: nowISO }
   ];
 
   const bookings = [
-    { id: 'res_1', propertyId: 'prop_1', huesped: 'Martín Gómez', fechaEntrada: `${mesActual}-05`, fechaSalida: `${mesActual}-10`, canal: 'Airbnb', importeCobrado: 450000, estado: 'confirmada' },
-    { id: 'res_2', propertyId: 'prop_1', huesped: 'Laura Rossi', fechaEntrada: `${mesActual}-12`, fechaSalida: `${mesActual}-17`, canal: 'Booking', importeCobrado: 520000, estado: 'confirmada' },
-    { id: 'res_3', propertyId: 'prop_2', huesped: 'Carlos Méndez', fechaEntrada: `${mesActual}-08`, fechaSalida: `${mesActual}-14`, canal: 'Directo', importeCobrado: 390000, estado: 'confirmada' },
-    { id: 'res_4', propertyId: 'prop_3', huesped: 'Sofía Castro', fechaEntrada: `${mesActual}-18`, fechaSalida: `${mesActual}-23`, canal: 'Airbnb', importeCobrado: 610000, estado: 'confirmada' }
+    { id: 'res_1', propertyId: 'prop_1', huesped: 'Martín Gómez', fechaEntrada: `${mesActual}-05`, fechaSalida: `${mesActual}-10`, canal: 'Airbnb', importeCobrado: 450000, estado: 'confirmada', fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'res_2', propertyId: 'prop_1', huesped: 'Laura Rossi', fechaEntrada: `${mesActual}-12`, fechaSalida: `${mesActual}-17`, canal: 'Booking', importeCobrado: 520000, estado: 'confirmada', fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'res_3', propertyId: 'prop_2', huesped: 'Carlos Méndez', fechaEntrada: `${mesActual}-08`, fechaSalida: `${mesActual}-14`, canal: 'Directo', importeCobrado: 390000, estado: 'confirmada', fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'res_4', propertyId: 'prop_3', huesped: 'Sofía Castro', fechaEntrada: `${mesActual}-18`, fechaSalida: `${mesActual}-23`, canal: 'Airbnb', importeCobrado: 610000, estado: 'confirmada', fechaCreacion: nowISO, fechaActualizacion: nowISO }
   ];
 
   const expenses = [
-    { id: 'gas_1', propertyId: 'prop_1', bookingId: 'res_1', fecha: `${mesActual}-05`, categoria: 'Comisión Airbnb', importe: 67500, descripcion: 'Comisión de plataforma 15%' },
-    { id: 'gas_2', propertyId: 'prop_1', bookingId: 'res_1', fecha: `${mesActual}-10`, categoria: 'Limpieza', importe: 25000, descripcion: 'Limpieza check-out' },
-    { id: 'gas_3', propertyId: 'prop_1', bookingId: 'res_2', fecha: `${mesActual}-12`, categoria: 'Comisión Booking', importe: 93600, descripcion: 'Comisión de plataforma 18%' },
-    { id: 'gas_4', propertyId: 'prop_1', bookingId: '', fecha: `${mesActual}-01`, categoria: 'Servicios', importe: 35000, descripcion: 'Wifi & Luz departamento' }
+    { id: 'gas_1', propertyId: 'prop_1', bookingId: 'res_1', fecha: `${mesActual}-05`, categoria: 'Comisión Airbnb', importe: 67500, descripcion: 'Comisión de plataforma 15%', fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'gas_2', propertyId: 'prop_1', bookingId: 'res_1', fecha: `${mesActual}-10`, categoria: 'Limpieza', importe: 25000, descripcion: 'Limpieza check-out', fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'gas_3', propertyId: 'prop_1', bookingId: 'res_2', fecha: `${mesActual}-12`, categoria: 'Comisión Booking', importe: 93600, descripcion: 'Comisión de plataforma 18%', fechaCreacion: nowISO, fechaActualizacion: nowISO },
+    { id: 'gas_4', propertyId: 'prop_1', bookingId: '', fecha: `${mesActual}-01`, categoria: 'Servicios', importe: 35000, descripcion: 'Wifi & Luz departamento', fechaCreacion: nowISO, fechaActualizacion: nowISO }
   ];
 
   return { properties, bookings, expenses };
@@ -274,6 +507,11 @@ const AppState = {
 
   filters: {
     periodoFiltro: 'mes',
+    estadisticasFilter: {
+      preset: 'anio',
+      desde: '',
+      hasta: ''
+    },
     globalFilter: {
       preset: 'mes',
       desde: '',
@@ -294,6 +532,7 @@ const AppState = {
     resSelectStep: 0,
     tipoPagoReserva: 'total',
     chartDashInstance: null,
+    chartInstances: {},
     lastTicketCanvas: null,
     dataVersion: 1,
     tabRenderedVersion: {}
@@ -334,7 +573,7 @@ const AppState = {
 
     this.properties = migrateProperties(Array.isArray(props) ? props : []);
     this.bookings = migrateBookings(Array.isArray(books) ? books : []);
-    this.expenses = Array.isArray(exps) ? exps : [];
+    this.expenses = migrateExpenses(Array.isArray(exps) ? exps : []);
     this.tickets = storageService.load(STORAGE_KEYS.TICKETS, []) || [];
 
     if (this.properties.length === 0) {
@@ -483,7 +722,7 @@ const BASE_CLAUSES = {
   RENT_ADJUSTMENT: {
     render: (doc) => ({
       titulo: 'AJUSTE',
-      body: `El canon locativo se actualizará de forma ${doc.financials.adjustment.frequency} según ${doc.financials.adjustment.index}, conforme lo libremente acordado entre las partes en los términos del DNU N.° 70/2023. El nuevo valor se calculará multiplicando el canon vigente por la variación acumulada del índice en el período de actualización, tomando los valores publicados por el organismo oficial competente correspondientes al período inmediato anterior al ajuste. En caso de que el índice no hubiera sido publicado a la fecha de vencimiento del período, se aplicará el último valor disponible, ajustándose retroactivamente una vez publicado el definitivo.`
+      body: `El canon locativo se actualizará de forma ${doc.financials.adjustment.frequency} conforme el criterio acordado manualmente entre las partes (${doc.financials.adjustment.index}), en los términos de la normativa vigente (DNU N.° 70/2023 y CCyCN). En caso de haberse pactado un índice oficial de referencia (como ICL del BCRA o IPC del INDEC), las partes verificarán manualmente su publicación oficial correspondiente al período inmediato anterior al ajuste, dejándose constancia escrita del nuevo monto resultante.`
     })
   },
   PAYMENT_METHOD: {
@@ -791,7 +1030,7 @@ function buildContractDocument(p, formInput) {
       adjustment: {
         enabled: true,
         frequency: (p.ajusteFrecuencia || 'Semestral').toLowerCase(),
-        index: p.ajusteIndice || 'ICL'
+        index: p.ajusteManual || p.ajusteIndice || 'Criterio pactado manualmente entre las partes'
       },
       lateInterest: {
         type: tipoIntereses,
@@ -954,7 +1193,7 @@ const pdfExporter = {
 function diaEnContratoLargoPlazo(propId, dateStr) {
   if (!propId || !dateStr) return null;
   const p = AppState.properties.find(x => x.id === propId);
-  if (!p || p.modalidad !== 'largo_plazo') return null;
+  if (!p || p.estadoOperativo === 'archivado' || p.modalidad !== 'largo_plazo') return null;
   const ini = p.fechaInicioContrato || '0000-01-01';
   const fin = p.fechaFinContrato || '9999-12-31';
   return (dateStr >= ini && dateStr <= fin) ? p : null;
@@ -963,13 +1202,25 @@ function diaEnContratoLargoPlazo(propId, dateStr) {
 function conflictoLargoPlazo(propId, fechaEntrada, fechaSalida) {
   if (!propId || !fechaEntrada || !fechaSalida) return null;
   const p = AppState.properties.find(x => x.id === propId);
-  if (!p || p.modalidad !== 'largo_plazo') return null;
+  if (!p || p.estadoOperativo === 'archivado' || p.modalidad !== 'largo_plazo') return null;
   const ini = p.fechaInicioContrato || '0000-01-01';
   const fin = p.fechaFinContrato || '9999-12-31';
   if (fechaEntrada <= fin && fechaSalida > ini) {
     return { property: p, ini: p.fechaInicioContrato || '', fin: p.fechaFinContrato || '' };
   }
   return null;
+}
+
+function conflictoReservasEnContrato(propId, fIni, fFin) {
+  if (!propId) return [];
+  const ini = fIni || '0000-01-01';
+  const fin = fFin || '9999-12-31';
+  return AppState.bookings.filter(b =>
+    b.propertyId === propId &&
+    b.estado !== 'cancelado' &&
+    b.fechaEntrada <= fin &&
+    b.fechaSalida > ini
+  );
 }
 
 function validarFechasContratoLP(modalidad, fIni, fFin) {
@@ -985,41 +1236,80 @@ const propertyService = {
     return AppState.properties.find(x => x.id === id) || null;
   },
 
+  getVisibleProperties() {
+    return AppState.properties.filter(p => p.estadoOperativo !== 'archivado');
+  },
+
+  getActiveProperties() {
+    return AppState.properties.filter(p => p.estadoOperativo === 'activo');
+  },
+
+  getTemporarioAptProperties() {
+    return AppState.properties.filter(p => p.estadoOperativo === 'activo' && p.modalidad !== 'largo_plazo');
+  },
+
   upsert(data) {
+    const nowISO = new Date().toISOString();
     const idx = AppState.properties.findIndex(p => p.id === data.id);
-    if (idx !== -1) AppState.properties[idx] = data;
-    else AppState.properties.push(data);
+    if (idx !== -1) {
+      const prev = AppState.properties[idx];
+      const estadoOperativo = data.estadoOperativo || prev.estadoOperativo || 'activo';
+      AppState.properties[idx] = {
+        ...prev,
+        ...data,
+        estadoOperativo,
+        activa: estadoOperativo === 'activo',
+        fechaCreacion: prev.fechaCreacion || data.fechaCreacion || nowISO,
+        fechaActualizacion: nowISO
+      };
+    } else {
+      const estadoOperativo = data.estadoOperativo || 'activo';
+      AppState.properties.push({
+        ...data,
+        estadoOperativo,
+        activa: estadoOperativo === 'activo',
+        contratosHistorial: Array.isArray(data.contratosHistorial) ? data.contratosHistorial : [],
+        fechaCreacion: data.fechaCreacion || nowISO,
+        fechaActualizacion: nowISO
+      });
+    }
     AppState.saveCore();
   },
 
-  removeCascade(id) {
-    AppState.properties = AppState.properties.filter(p => p.id !== id);
-    AppState.bookings = AppState.bookings.filter(b => b.propertyId !== id);
-    AppState.expenses = AppState.expenses.filter(e => e.propertyId !== id);
-    AppState.saveCore();
-  },
-
-  duplicate(id) {
+  archive(id) {
     const p = this.getById(id);
     if (!p) return null;
-    const copia = { ...p, id: 'prop_' + Date.now(), nombre: p.nombre + ' (Copia)' };
-    AppState.properties.push(copia);
+    p.estadoOperativo = 'archivado';
+    p.activa = false;
+    p.fechaEliminacion = toLocalISO();
+    p.fechaActualizacion = new Date().toISOString();
     AppState.saveCore();
-    return copia;
+    return p;
+  },
+
+  setEstadoOperativo(id, estado) {
+    const p = this.getById(id);
+    if (!p || !['activo', 'mantenimiento', 'archivado'].includes(estado)) return null;
+    p.estadoOperativo = estado;
+    p.activa = (estado === 'activo');
+    p.fechaActualizacion = new Date().toISOString();
+    if (estado === 'archivado') p.fechaEliminacion = toLocalISO();
+    AppState.saveCore();
+    return p;
   },
 
   toggleActive(id) {
     const p = this.getById(id);
-    if (!p) return null;
-    p.activa = (p.activa === false);
-    AppState.saveCore();
-    return p;
+    if (!p || p.estadoOperativo === 'archivado') return null;
+    const next = p.estadoOperativo === 'activo' ? 'mantenimiento' : 'activo';
+    return this.setEstadoOperativo(id, next);
   },
 
   setBaseRate(id, val) {
     const p = this.getById(id);
     if (!p) return null;
     p.tarifaBase = Math.max(0, parseFloat(val) || 0);
+    p.fechaActualizacion = new Date().toISOString();
     AppState.saveCore();
     return p;
   },
@@ -1028,14 +1318,18 @@ const propertyService = {
     const p = this.getById(propId);
     if (!p) return null;
     if (!Array.isArray(p.pagosMensuales)) p.pagosMensuales = [];
+    const nowISO = new Date().toISOString();
     const payment = {
       id: 'pago_' + Date.now(),
       mes,
       monto,
       nota,
-      fechaPago: toLocalISO()
+      fechaPago: toLocalISO(),
+      fechaCreacion: nowISO,
+      fechaActualizacion: nowISO
     };
     p.pagosMensuales.push(payment);
+    p.fechaActualizacion = nowISO;
     AppState.saveCore();
     return p;
   },
@@ -1044,8 +1338,71 @@ const propertyService = {
     const p = this.getById(propId);
     if (!p || !Array.isArray(p.pagosMensuales)) return null;
     p.pagosMensuales = p.pagosMensuales.filter(pg => pg.id !== pagoId);
+    p.fechaActualizacion = new Date().toISOString();
     AppState.saveCore();
     return p;
+  },
+
+  getAllMonthlyPayments(prop) {
+    if (!prop) return [];
+    const current = Array.isArray(prop.pagosMensuales) ? prop.pagosMensuales : [];
+    const historical = Array.isArray(prop.contratosHistorial)
+      ? prop.contratosHistorial.flatMap(c => (Array.isArray(c.pagosMensuales) ? c.pagosMensuales : []))
+      : [];
+    return [...historical, ...current];
+  },
+
+  rescindirContrato(propId, { fechaRescision, motivo, nota } = {}) {
+    const p = this.getById(propId);
+    if (!p || p.modalidad !== 'largo_plazo') return null;
+    const nowISO = new Date().toISOString();
+    if (!Array.isArray(p.contratosHistorial)) p.contratosHistorial = [];
+
+    const snapshot = {
+      id: 'con_' + Date.now(),
+      propertyId: p.id,
+      propertyNombre: p.nombre,
+      inquilinoNombre: p.inquilinoNombre || '',
+      inquilinoDni: p.inquilinoDni || '',
+      inquilinoTel: p.inquilinoTel || '',
+      inquilinoEmail: p.inquilinoEmail || '',
+      valorMensual: p.valorMensual || 0,
+      depositoGarantia: p.depositoGarantia || 0,
+      ajusteFrecuencia: p.ajusteFrecuencia || 'Semestral',
+      ajusteManual: p.ajusteManual || p.ajusteIndice || '',
+      fechaInicioContrato: p.fechaInicioContrato || '',
+      fechaFinContrato: p.fechaFinContrato || '',
+      fechaRescision: fechaRescision || toLocalISO(),
+      motivo: motivo || 'Acuerdo mutuo',
+      nota: (nota || '').trim(),
+      estado: 'rescindido',
+      pagosMensuales: Array.isArray(p.pagosMensuales) ? p.pagosMensuales.map(pg => ({ ...pg })) : [],
+      contractDocument: p.contractDocument ? JSON.parse(JSON.stringify(p.contractDocument)) : null,
+      fechaCreacion: p.contractDocument?.metadata?.createdAt || p.fechaCreacion || nowISO,
+      fechaActualizacion: nowISO
+    };
+
+    p.contratosHistorial.push(snapshot);
+    p.modalidad = 'temporario';
+    p.mesesContrato = 24;
+    p.aniosContrato = 2;
+    p.valorMensual = 0;
+    p.fechaInicioContrato = '';
+    p.fechaFinContrato = '';
+    p.depositoGarantia = 0;
+    p.ajusteManual = '';
+    p.ajusteIndice = '';
+    p.inquilinoNombre = '';
+    p.inquilinoDni = '';
+    p.inquilinoTel = '';
+    p.inquilinoEmail = '';
+    p.ingresoPotencial = 0;
+    p.pagosMensuales = [];
+    p.contractDocument = null;
+    p.fechaActualizacion = nowISO;
+
+    AppState.saveCore();
+    return snapshot;
   }
 };
 
@@ -1083,11 +1440,28 @@ const calendarEngine = {
 const rentalService = {
   hasOverlap(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
     return AppState.bookings.some(
-      b => b.propertyId === propertyId && b.id !== excludeId && fechaEntrada < b.fechaSalida && fechaSalida > b.fechaEntrada
+      b => b.propertyId === propertyId &&
+        b.id !== excludeId &&
+        b.estado !== 'cancelado' &&
+        fechaEntrada < b.fechaSalida &&
+        fechaSalida > b.fechaEntrada
     );
   },
 
   validateBooking(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
+    const p = AppState.properties.find(x => x.id === propertyId);
+    if (!p) {
+      return { ok: false, title: 'Alojamiento requerido', message: 'Seleccioná un alojamiento válido para la reserva.' };
+    }
+    if (p.estadoOperativo === 'archivado') {
+      return { ok: false, title: 'Alojamiento archivado', message: 'No se pueden crear ni modificar reservas en un alojamiento archivado.' };
+    }
+    if (p.estadoOperativo === 'mantenimiento') {
+      return { ok: false, title: 'Alojamiento en mantenimiento', message: 'Este alojamiento se encuentra en mantenimiento y no puede recibir reservas.' };
+    }
+    if (p.modalidad === 'largo_plazo') {
+      return { ok: false, title: 'Alojamiento con contrato', message: 'No se pueden dar de alta reservas temporarias en un alojamiento que tiene un contrato vigente.' };
+    }
     if (!fechaEntrada || !fechaSalida || fechaSalida <= fechaEntrada) {
       return { ok: false, title: 'Fechas inválidas', message: 'La fecha de salida debe ser posterior a la fecha de entrada.' };
     }
@@ -1105,18 +1479,61 @@ const rentalService = {
   },
 
   upsert(data) {
+    const nowISO = new Date().toISOString();
     const idx = AppState.bookings.findIndex(b => b.id === data.id);
-    if (idx !== -1) AppState.bookings[idx] = data;
-    else AppState.bookings.push(data);
+    if (idx !== -1) {
+      const prev = AppState.bookings[idx];
+      AppState.bookings[idx] = {
+        ...prev,
+        ...data,
+        estado: data.estado || prev.estado || 'confirmada',
+        fechaCreacion: prev.fechaCreacion || data.fechaCreacion || nowISO,
+        fechaActualizacion: nowISO
+      };
+    } else {
+      AppState.bookings.push({
+        estado: 'confirmada',
+        ...data,
+        fechaCreacion: data.fechaCreacion || nowISO,
+        fechaActualizacion: nowISO
+      });
+    }
     AppState.saveCore();
+  },
+
+  cancel(id) {
+    const b = AppState.bookings.find(x => x.id === id);
+    if (!b) return null;
+    b.estado = 'cancelado';
+    b.fechaActualizacion = new Date().toISOString();
+    AppState.saveCore();
+    return b;
   },
 
   remove(id) {
     AppState.bookings = AppState.bookings.filter(b => b.id !== id);
     AppState.expenses.forEach(e => {
-      if (e.bookingId === id) e.bookingId = '';
+      if (e.bookingId === id) {
+        e.bookingId = '';
+        e.fechaActualizacion = new Date().toISOString();
+      }
     });
     AppState.saveCore();
+  },
+
+  getStatus(booking, hoyStr) {
+    if (!booking) return { key: 'proximo', label: 'Próximo', badgeClass: 'status-proximo' };
+    if (booking.estado === 'cancelado') {
+      return { key: 'cancelado', label: 'Cancelado', badgeClass: 'status-cancelado' };
+    }
+    const hoy = hoyStr || '';
+    if (hoy < booking.fechaEntrada) {
+      return { key: 'proximo', label: 'Próximo', badgeClass: 'status-proximo' };
+    }
+    if (booking.fechaEntrada <= hoy && hoy < booking.fechaSalida) {
+      return { key: 'en_curso', label: 'En Curso', badgeClass: 'status-encurso' };
+    }
+    return { key: 'finalizado', label: 'Finalizado', badgeClass: 'status-finalizado' };
   }
 };
 
@@ -1360,16 +1777,32 @@ function calcularRentabilidadReserva(reservaId, bookingMap, expByBookingMap) {
 }
 
 function calcularResumenPropiedad(propId, desde, hasta, diasPeriodo = 30) {
-  const res = AppState.bookings.filter(b => b.propertyId === propId && b.fechaEntrada >= desde && b.fechaEntrada <= hasta);
+  const res = AppState.bookings.filter(
+    b => b.propertyId === propId &&
+      b.estado !== 'cancelado' &&
+      b.fechaEntrada >= desde &&
+      b.fechaEntrada <= hasta
+  );
   const gas = AppState.expenses.filter(e => e.propertyId === propId && e.fecha >= desde && e.fecha <= hasta);
 
   let nochesOcupadas = 0;
-  let ingresosBrutos = 0;
+  let ingresosTemporarios = 0;
   let comisiones = 0;
   res.forEach(b => {
     nochesOcupadas += calcularNoches(b.fechaEntrada, b.fechaSalida);
-    ingresosBrutos += (b.importeCobrado || 0);
+    ingresosTemporarios += (b.importeCobrado || 0);
   });
+
+  const prop = propertyService.getById(propId);
+  const ymDesde = (desde || '').substring(0, 7);
+  const ymHasta = (hasta || '').substring(0, 7);
+  const pagosLP = propertyService.getAllMonthlyPayments(prop).filter(pg => {
+    const mes = pg.mes || (pg.fechaPago ? pg.fechaPago.substring(0, 7) : '');
+    if (!mes) return false;
+    return (!ymDesde || mes >= ymDesde) && (!ymHasta || mes <= ymHasta);
+  });
+  const ingresosContractuales = pagosLP.reduce((s, pg) => s + (pg.monto || 0), 0);
+  const ingresosBrutos = ingresosTemporarios + ingresosContractuales;
 
   const gastosPorCategoria = {};
   let gastosTotales = 0;
@@ -1389,7 +1822,8 @@ function calcularResumenPropiedad(propId, desde, hasta, diasPeriodo = 30) {
 
   return {
     cantidadReservas, nochesOcupadas, promedioEstadia, ocupacionPct,
-    ingresosBrutos, comisiones, ingresosNetos,
+    ingresosBrutos, ingresosTemporarios, ingresosContractuales, cobrosContractuales: pagosLP.length,
+    comisiones, ingresosNetos,
     gastosTotales, gastosPorCategoria,
     balanceNeto, rentabilidadPct
   };
@@ -1417,12 +1851,14 @@ function exportarExcelCSVData(propFiltro = '', canalFiltro = '') {
   rows.forEach(b => {
     bookMap.set(b.id, b);
     const p = propMap.get(b.propertyId);
+    const esCancelada = b.estado === 'cancelado';
     const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
-    const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+    const noches = esCancelada ? 0 : calcularNoches(b.fechaEntrada, b.fechaSalida);
     const total = b.costoTotal || b.importeCobrado || 0;
-    const pagado = b.importeCobrado || 0;
-    const estado = (total > 0 && pagado < total) ? 'Seña' : 'Pagado';
-    csv += `${formatFechaAR(b.fechaEntrada)};"${p ? p.nombre : 'Propiedad'}";"${b.huesped || 'Sin nombre'}";${b.canal};${formatFechaAR(b.fechaEntrada)};${formatFechaAR(b.fechaSalida)};${noches};${rent.bruto};${rent.totalGastos};${rent.neto};${estado}\r\n`;
+    const pagado = esCancelada ? 0 : (b.importeCobrado || 0);
+    const estado = esCancelada ? 'Cancelado' : ((total > 0 && pagado < total) ? 'Seña' : 'Pagado');
+    const propLabel = p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'Propiedad';
+    csv += `${formatFechaAR(b.fechaEntrada)};"${propLabel}";"${b.huesped || 'Sin nombre'}";${b.canal};${formatFechaAR(b.fechaEntrada)};${formatFechaAR(b.fechaSalida)};${noches};${pagado};${rent.totalGastos};${pagado - rent.totalGastos};${estado}\r\n`;
   });
 
   downloadBlob(csv, `Planilla_Finanzas_RentaRent_${toLocalISO()}.csv`, 'text/csv;charset=utf-8;');
@@ -1431,16 +1867,25 @@ function exportarExcelCSVData(propFiltro = '', canalFiltro = '') {
 /* === src/dashboard/reportService.js === */
 let _chartJsLoadPromise = null;
 
-function cargarChartJS() {
-  if (typeof window.Chart !== 'undefined') return Promise.resolve();
-  if (_chartJsLoadPromise) return _chartJsLoadPromise;
-  _chartJsLoadPromise = new Promise((resolve, reject) => {
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = CHART_JS_CDN;
+    s.src = src;
     s.onload = resolve;
     s.onerror = reject;
     document.head.appendChild(s);
   });
+}
+
+function cargarChartJS() {
+  if (typeof window.Chart !== 'undefined') return Promise.resolve();
+  if (_chartJsLoadPromise) return _chartJsLoadPromise;
+  _chartJsLoadPromise = loadScript('js/vendor/chart.umd.min.js')
+    .catch(() => loadScript(CHART_JS_CDN))
+    .catch((err) => {
+      _chartJsLoadPromise = null;
+      throw err;
+    });
   return _chartJsLoadPromise;
 }
 
@@ -1465,9 +1910,23 @@ function exportarPDF() {
 /* === src/modules/expenses/expenseService.js === */
 const expenseService = {
   upsert(data) {
+    const nowISO = new Date().toISOString();
     const idx = AppState.expenses.findIndex(x => x.id === data.id);
-    if (idx !== -1) AppState.expenses[idx] = data;
-    else AppState.expenses.push(data);
+    if (idx !== -1) {
+      const prev = AppState.expenses[idx];
+      AppState.expenses[idx] = {
+        ...prev,
+        ...data,
+        fechaCreacion: prev.fechaCreacion || data.fechaCreacion || nowISO,
+        fechaActualizacion: nowISO
+      };
+    } else {
+      AppState.expenses.push({
+        ...data,
+        fechaCreacion: data.fechaCreacion || nowISO,
+        fechaActualizacion: nowISO
+      });
+    }
     AppState.saveCore();
   },
 
@@ -1638,6 +2097,10 @@ function toggleTheme() {
   storageService.save(STORAGE_KEYS.THEME, isLight ? 'light' : 'dark');
   const btn = document.getElementById('theme-toggle-btn');
   if (btn) btn.textContent = isLight ? '🌙' : '☀️';
+  const grafTab = document.getElementById('tab-graficos');
+  if (grafTab && grafTab.classList.contains('active') && typeof window.renderGraficoDashboard === 'function') {
+    window.renderGraficoDashboard();
+  }
 }
 
 function initThemeAndDatePickers() {
@@ -1683,15 +2146,238 @@ function initBackHandler(onSwitchDashboard) {
 }
 
 function initWheelGuard() {
-  document.addEventListener('wheel', (e) => {
+  const handleWheel = (e) => {
     const active = document.activeElement;
     if (active && active.tagName === 'INPUT' && active.type === 'number') {
       active.blur();
     }
-    if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'number') {
+    const targetNum = e.target && e.target.closest ? e.target.closest('input[type="number"]') : null;
+    if (targetNum || (active && active.tagName === 'INPUT' && active.type === 'number')) {
       e.preventDefault();
     }
-  }, { passive: false });
+  };
+  document.addEventListener('wheel', handleWheel, { passive: false, capture: true });
+}
+
+/* === src/ui/components/customSelect.js === */
+const _selectRegistry = new Map();
+let _activeSelect = null;
+let _listenersBound = false;
+
+function getPortal() {
+  let portal = document.getElementById('rr-select-portal');
+  if (!portal) {
+    portal = document.createElement('div');
+    portal.id = 'rr-select-portal';
+    document.body.appendChild(portal);
+  }
+  return portal;
+}
+
+function closeActiveSelect() {
+  if (!_activeSelect) return;
+  const { wrapper, trigger, menu } = _activeSelect;
+  wrapper.classList.remove('open');
+  trigger.setAttribute('aria-expanded', 'false');
+  menu.classList.remove('open');
+  _activeSelect = null;
+}
+
+function syncSelectDisplay(entry) {
+  const { select, labelEl, trigger } = entry;
+  const selectedOpt = select.options[select.selectedIndex] || Array.from(select.options).find(o => o.value === select.value);
+  const text = selectedOpt ? selectedOpt.textContent : 'Seleccionar...';
+  const isPlaceholder = selectedOpt && selectedOpt.value === '';
+  labelEl.textContent = text;
+  trigger.classList.toggle('is-placeholder', Boolean(isPlaceholder));
+  trigger.classList.toggle('is-disabled-select', Boolean(select.disabled));
+  trigger.classList.toggle('is-invalid', select.classList.contains('is-invalid'));
+}
+
+function buildMenuOptions(entry) {
+  const { select, menu } = entry;
+  menu.innerHTML = '';
+  Array.from(select.options).forEach(opt => {
+    const item = document.createElement('div');
+    item.className = 'rr-select-option';
+    item.setAttribute('role', 'option');
+    item.dataset.value = opt.value;
+    item.textContent = opt.textContent;
+
+    const isContract = opt.dataset.contract === 'true' || opt.textContent.includes('(Contrato)');
+    const isMaint = opt.dataset.maint === 'true' || opt.textContent.includes('(Mantenimiento)');
+    if (isContract) item.classList.add('is-contract');
+    if (isMaint) item.classList.add('is-maint');
+
+    if (opt.disabled) {
+      item.classList.add('is-disabled');
+      item.setAttribute('aria-disabled', 'true');
+    } else {
+      item.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (select.value !== opt.value) {
+          select.value = opt.value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        syncSelectDisplay(entry);
+        closeActiveSelect();
+      });
+    }
+
+    if (opt.value === select.value && !opt.disabled) {
+      item.classList.add('is-selected');
+      item.setAttribute('aria-selected', 'true');
+    }
+    menu.appendChild(item);
+  });
+}
+
+function positionAndOpenMenu(entry) {
+  const { wrapper, trigger, menu } = entry;
+  if (_activeSelect && _activeSelect !== entry) {
+    closeActiveSelect();
+  }
+  if (_activeSelect === entry) {
+    closeActiveSelect();
+    return;
+  }
+
+  buildMenuOptions(entry);
+
+  const rect = trigger.getBoundingClientRect();
+  const spaceBelow = window.innerHeight - rect.bottom - 12;
+  const spaceAbove = rect.top - 12;
+  const openUp = spaceBelow < 180 && spaceAbove > spaceBelow;
+  const maxH = Math.max(120, Math.min(260, openUp ? spaceAbove : spaceBelow));
+
+  menu.style.left = `${Math.max(8, rect.left)}px`;
+  menu.style.width = `${Math.min(rect.width, window.innerWidth - 16)}px`;
+  menu.style.maxHeight = `${maxH}px`;
+
+  if (openUp) {
+    menu.style.top = 'auto';
+    menu.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+    menu.classList.add('open-up');
+  } else {
+    menu.style.bottom = 'auto';
+    menu.style.top = `${rect.bottom + 6}px`;
+    menu.classList.remove('open-up');
+  }
+
+  wrapper.classList.add('open');
+  trigger.setAttribute('aria-expanded', 'true');
+  _activeSelect = entry;
+
+  requestAnimationFrame(() => {
+    if (_activeSelect === entry) {
+      menu.classList.add('open');
+      const selEl = menu.querySelector('.rr-select-option.is-selected');
+      if (selEl && typeof selEl.scrollIntoView === 'function') {
+        selEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  });
+}
+
+function bindGlobalListeners() {
+  if (_listenersBound) return;
+  _listenersBound = true;
+
+  document.addEventListener('click', (e) => {
+    if (!_activeSelect) return;
+    if (_activeSelect.wrapper.contains(e.target) || _activeSelect.menu.contains(e.target)) return;
+    closeActiveSelect();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (!_activeSelect) return;
+    if (e.key === 'Escape') {
+      const trig = _activeSelect.trigger;
+      closeActiveSelect();
+      trig.focus();
+    }
+  });
+
+  window.addEventListener('resize', closeActiveSelect);
+  document.addEventListener('scroll', (e) => {
+    if (!_activeSelect) return;
+    if (_activeSelect.menu.contains(e.target)) return;
+    closeActiveSelect();
+  }, true);
+}
+
+function enhanceSelect(select) {
+  if (!select || _selectRegistry.has(select)) return;
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'rr-select';
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'rr-select-trigger';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+
+  const labelEl = document.createElement('span');
+  labelEl.className = 'rr-select-label';
+
+  const arrowEl = document.createElement('span');
+  arrowEl.className = 'rr-select-arrow';
+  arrowEl.setAttribute('aria-hidden', 'true');
+  arrowEl.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+  trigger.appendChild(labelEl);
+  trigger.appendChild(arrowEl);
+
+  const menu = document.createElement('div');
+  menu.className = 'rr-select-menu';
+  menu.setAttribute('role', 'listbox');
+  getPortal().appendChild(menu);
+
+  select.parentNode.insertBefore(wrapper, select);
+  wrapper.appendChild(select);
+  wrapper.appendChild(trigger);
+  select.classList.add('rr-native-select');
+
+  const entry = { select, wrapper, trigger, labelEl, menu };
+  _selectRegistry.set(select, entry);
+
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (select.disabled) return;
+    positionAndOpenMenu(entry);
+  });
+
+  trigger.addEventListener('keydown', (e) => {
+    if (select.disabled) return;
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (_activeSelect !== entry) positionAndOpenMenu(entry);
+    }
+  });
+
+  select.addEventListener('change', () => syncSelectDisplay(entry));
+  syncSelectDisplay(entry);
+}
+
+function refreshCustomSelects(root = document) {
+  bindGlobalListeners();
+  for (const [sel, entry] of _selectRegistry.entries()) {
+    if (!document.body.contains(sel)) {
+      if (_activeSelect === entry) closeActiveSelect();
+      entry.menu.remove();
+      _selectRegistry.delete(sel);
+    }
+  }
+  const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+  scope.querySelectorAll('select.form-control').forEach(sel => {
+    if (!_selectRegistry.has(sel)) enhanceSelect(sel);
+    else syncSelectDisplay(_selectRegistry.get(sel));
+  });
+}
+
+function initCustomSelects() {
+  refreshCustomSelects(document);
 }
 
 /* === src/ui/components/tabRouter.js === */
@@ -1739,11 +2425,12 @@ function actualizarSelectReservaGasto() {
   if (!propSel || !resSel) return;
   const propId = propSel.value;
   let html = '<option value="">-- Gasto General de Propiedad --</option>';
-  const propBookings = AppState.bookings.filter(b => b.propertyId === propId);
+  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.estado !== 'cancelado');
   propBookings.forEach(b => {
     html += `<option value="${b.id}">Reserva: ${b.huesped || 'Huésped'} (${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)})</option>`;
   });
   resSel.innerHTML = html;
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
 }
 
 function poblarSelectsPropiedades() {
@@ -1752,14 +2439,51 @@ function poblarSelectsPropiedades() {
     const sel = document.getElementById(id);
     if (!sel) return;
     const val = sel.value;
-    let html = (id.startsWith('filtro') || id.startsWith('rep') || id.startsWith('fin')) ? '<option value="">Todas las propiedades</option>' : '';
+    const isFilterOrReport = id.startsWith('filtro') || id.startsWith('rep') || id.startsWith('fin');
+    let html = isFilterOrReport ? '<option value="">Todas las propiedades</option>' : '';
+
     AppState.properties.forEach(p => {
-      html += `<option value="${p.id}">${p.nombre} (${p.tipo})</option>`;
+      const esArchivado = p.estadoOperativo === 'archivado';
+      const esMant = p.estadoOperativo === 'mantenimiento';
+      const esContrato = p.modalidad === 'largo_plazo';
+
+      if (id === 'res-propiedad') {
+        if (esArchivado) return;
+        if (esContrato) {
+          html += `<option value="${p.id}" disabled data-contract="true">${p.nombre} (${p.tipo}) (Contrato)</option>`;
+        } else if (esMant) {
+          html += `<option value="${p.id}" disabled data-maint="true">${p.nombre} (${p.tipo}) (Mantenimiento)</option>`;
+        } else {
+          html += `<option value="${p.id}">${p.nombre} (${p.tipo})</option>`;
+        }
+      } else if (id === 'filtro-reserva-prop') {
+        if (esArchivado) return;
+        if (esContrato) {
+          html += `<option value="${p.id}" disabled data-contract="true">${p.nombre} (${p.tipo}) (Contrato)</option>`;
+        } else if (esMant) {
+          html += `<option value="${p.id}">${p.nombre} (${p.tipo}) (Mantenimiento)</option>`;
+        } else {
+          html += `<option value="${p.id}">${p.nombre} (${p.tipo})</option>`;
+        }
+      } else if (id === 'gas-propiedad') {
+        if (esArchivado) return;
+        html += `<option value="${p.id}">${p.nombre} (${p.tipo})${esMant ? ' (Mantenimiento)' : ''}</option>`;
+      } else {
+        const suffix = esArchivado ? ' (Archivado)' : (esMant ? ' (Mantenimiento)' : '');
+        html += `<option value="${p.id}">${p.nombre} (${p.tipo})${suffix}</option>`;
+      }
     });
+
     sel.innerHTML = html;
-    if (val) sel.value = val;
+    if (val && Array.from(sel.options).some(o => o.value === val && !o.disabled)) {
+      sel.value = val;
+    } else if (!isFilterOrReport) {
+      const firstEnabled = Array.from(sel.options).find(o => !o.disabled);
+      if (firstEnabled) sel.value = firstEnabled.value;
+    }
   });
   actualizarSelectReservaGasto();
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
 }
 
 function poblarSelectAnios() {
@@ -1771,6 +2495,7 @@ function poblarSelectAnios() {
     html += `<option value="${y}">${y}</option>`;
   }
   repSel.innerHTML = html;
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
 }
 
 /* === src/ui/components/dashboardView.js === */
@@ -1779,7 +2504,8 @@ function renderGiftcards() {
   if (!grid) return;
   grid.innerHTML = '';
 
-  if (AppState.properties.length === 0) {
+  const visibles = AppState.properties.filter(p => p.estadoOperativo !== 'archivado');
+  if (visibles.length === 0) {
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:1rem;">No hay alojamientos. Crea uno con "+ Nuevo Alojamiento".</div>';
     return;
   }
@@ -1787,16 +2513,19 @@ function renderGiftcards() {
   const mesActual = toLocalISO().substring(0, 7);
   const hoyG = toLocalISO();
 
-  AppState.properties.forEach((p, idx) => {
+  visibles.forEach((p, idx) => {
     const card = document.createElement('div');
     card.onclick = () => { if (typeof window.abrirModalPropDetalle === 'function') window.abrirModalPropDetalle(p.id); };
+    const isMaint = p.estadoOperativo === 'mantenimiento';
+    const dirLabel = p.unidad ? `${p.direccion || 'Sin dirección'}, ${p.unidad}` : (p.direccion || 'Sin dirección');
 
     if (p.modalidad === 'largo_plazo') {
       const meses = p.mesesContrato || ((p.aniosContrato || 2) * 12);
       const pagos = Array.isArray(p.pagosMensuales) ? p.pagosMensuales : [];
       const mesPagado = pagos.some(pg => pg.mes === mesActual);
       const mensual = p.valorMensual || 0;
-      card.className = 'giftcard giftcard-lp';
+      const ajusteTxt = p.ajusteManual || p.ajusteIndice || 'Manual';
+      card.className = 'giftcard giftcard-lp' + (isMaint ? ' giftcard-mantenimiento' : '');
       card.innerHTML = `
         <div>
           <div class="giftcard-top">
@@ -1804,34 +2533,34 @@ function renderGiftcards() {
             <button type="button" class="giftcard-lp-btn" onclick="event.stopPropagation(); abrirModalContratoLP('${p.id}')">📄 Contrato</button>
           </div>
           <div class="giftcard-title">${p.nombre}</div>
-          <div class="giftcard-sub">${p.direccion || 'Sin dirección'}</div>
+          <div class="giftcard-sub">${dirLabel}</div>
           <div class="giftcard-lp-tenant">
             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">👤 ${p.inquilinoNombre || 'Sin inquilino asignado'}</span>
             <span style="font-weight:700;color:${mesPagado ? '#34d399' : '#fbbf24'};white-space:nowrap;">${mesPagado ? '✅ Mes al día' : '⏳ Pendiente'}</span>
           </div>
         </div>
         <div class="giftcard-stats" style="border-top-color:rgba(255,198,79,0.22);">
-          <span>Cobros: ${pagos.length}/${meses} • ${p.ajusteFrecuencia || 'Semestral'} (${p.ajusteIndice || 'ICL'})</span>
+          <span>Cobros: ${pagos.length}/${meses} • ${p.ajusteFrecuencia || 'Semestral'} (${ajusteTxt})</span>
           <span class="giftcard-amount" style="color:#ffd470;">${fmtMonto(mensual)}/mes</span>
         </div>
       `;
     } else {
-      const propBookings = AppState.bookings.filter(b => b.propertyId === p.id && b.fechaSalida >= hoyG);
+      const propBookings = AppState.bookings.filter(b => b.propertyId === p.id && b.estado !== 'cancelado' && b.fechaSalida >= hoyG);
       const totalIng = propBookings.reduce((s, b) => s + (b.importeCobrado || 0), 0);
       const grad = GIFTCARD_GRADIENTS[idx % GIFTCARD_GRADIENTS.length];
-      card.className = 'giftcard';
+      card.className = 'giftcard' + (isMaint ? ' giftcard-mantenimiento' : '');
       card.style.background = grad;
       card.innerHTML = `
         <div>
           <div class="giftcard-top">
-            <span class="giftcard-badge">${p.tipo || 'Alojamiento'}</span>
-            <span style="font-size:0.75rem;opacity:0.9;">📅</span>
+            <span class="giftcard-badge">${p.tipo || 'Alojamiento'}${isMaint ? ' • MANT.' : ''}</span>
+            <span style="font-size:0.75rem;opacity:0.9;">${isMaint ? '🔧' : '📅'}</span>
           </div>
           <div class="giftcard-title">${p.nombre}</div>
-          <div class="giftcard-sub">${p.direccion || 'Sin dirección'}</div>
+          <div class="giftcard-sub">${dirLabel}</div>
         </div>
         <div class="giftcard-stats">
-          <span>${propBookings.length} reserva${propBookings.length === 1 ? '' : 's'}</span>
+          <span>${isMaint ? 'En mantenimiento' : `${propBookings.length} reserva${propBookings.length === 1 ? '' : 's'}`}</span>
           <span class="giftcard-amount">${fmtMonto(totalIng)}</span>
         </div>
       `;
@@ -1847,23 +2576,36 @@ function renderDashboard(opts) {
   const anioActual = hoy.getFullYear();
   const periodoFiltro = AppState.filters.periodoFiltro;
 
-  let resFiltradas = AppState.bookings.slice();
+  let resFiltradas = AppState.bookings.filter(b => b.estado !== 'cancelado');
   let expFiltradas = AppState.expenses.slice();
+  let mesesMatch = () => true;
 
   if (periodoFiltro === 'mes') {
     resFiltradas = resFiltradas.filter(b => b.fechaEntrada.startsWith(mesActual));
     expFiltradas = expFiltradas.filter(e => e.fecha.startsWith(mesActual));
+    mesesMatch = (m) => m === mesActual;
   } else if (periodoFiltro === 'anio') {
     resFiltradas = resFiltradas.filter(b => b.fechaEntrada.startsWith(anioActual.toString()));
     expFiltradas = expFiltradas.filter(e => e.fecha.startsWith(anioActual.toString()));
+    mesesMatch = (m) => m.startsWith(anioActual.toString());
   } else if (periodoFiltro === 'trimestre') {
     const mesNum = hoy.getMonth() + 1;
     const qMeses = mesNum <= 3 ? ['01', '02', '03'] : mesNum <= 6 ? ['04', '05', '06'] : mesNum <= 9 ? ['07', '08', '09'] : ['10', '11', '12'];
     resFiltradas = resFiltradas.filter(b => qMeses.some(m => b.fechaEntrada.startsWith(`${anioActual}-${m}`)));
     expFiltradas = expFiltradas.filter(e => qMeses.some(m => e.fecha.startsWith(`${anioActual}-${m}`)));
+    mesesMatch = (m) => qMeses.some(qm => m === `${anioActual}-${qm}`);
   }
 
-  const totalIngresos = resFiltradas.reduce((s, b) => s + b.importeCobrado, 0);
+  let totalIngresosTemp = resFiltradas.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  let totalIngresosLP = 0;
+  AppState.properties.forEach(p => {
+    propertyService.getAllMonthlyPayments(p).forEach(pg => {
+      const m = pg.mes || (pg.fechaPago ? pg.fechaPago.substring(0, 7) : '');
+      if (m && mesesMatch(m)) totalIngresosLP += (pg.monto || 0);
+    });
+  });
+
+  const totalIngresos = totalIngresosTemp + totalIngresosLP;
   const totalGastos = expFiltradas.reduce((s, e) => s + e.importe, 0);
   const beneficioNeto = totalIngresos - totalGastos;
 
@@ -1873,9 +2615,10 @@ function renderDashboard(opts) {
   });
 
   const diasPeriodo = periodoFiltro === 'mes' ? 30 : periodoFiltro === 'trimestre' ? 90 : 365;
-  const capacidadTotalDias = Math.max(1, AppState.properties.length) * diasPeriodo;
-  const ocupacionPct = Math.min(100, Math.round((diasOcupados / capacidadTotalDias) * 100));
-  const adr = diasOcupados > 0 ? Math.round(totalIngresos / diasOcupados) : 0;
+  const activePropsCount = AppState.properties.filter(p => p.estadoOperativo === 'activo' && p.modalidad !== 'largo_plazo').length;
+  const capacidadTotalDias = Math.max(1, activePropsCount) * diasPeriodo;
+  const ocupacionPct = activePropsCount > 0 ? Math.min(100, Math.round((diasOcupados / capacidadTotalDias) * 100)) : 0;
+  const adr = diasOcupados > 0 ? Math.round(totalIngresosTemp / diasOcupados) : 0;
 
   document.getElementById('dash-neto').textContent = fmtMonto(beneficioNeto);
   document.getElementById('dash-ingresos').textContent = fmtMonto(totalIngresos);
@@ -1888,7 +2631,7 @@ function renderDashboard(opts) {
   const listEl = document.getElementById('dash-reservas-list');
   const hoyStr = toLocalISO();
   const ultimas = AppState.bookings
-    .filter(b => b.fechaSalida >= hoyStr)
+    .filter(b => b.estado !== 'cancelado' && b.fechaSalida >= hoyStr)
     .sort((a, b) => a.fechaEntrada.localeCompare(b.fechaEntrada))
     .slice(0, 6);
 
@@ -1951,23 +2694,26 @@ function renderGrillaExcel() {
     .map(b => {
       bookMap.set(b.id, b);
       const p = propMap.get(b.propertyId);
+      const esCancelada = b.estado === 'cancelado';
       const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
-      const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+      const noches = esCancelada ? 0 : calcularNoches(b.fechaEntrada, b.fechaSalida);
       const total = b.costoTotal || b.importeCobrado || 0;
-      const pagado = b.importeCobrado || 0;
-      const estado = (total > 0 && pagado < total) ? 'Seña' : 'Pagado';
+      const pagado = esCancelada ? 0 : (b.importeCobrado || 0);
+      const estado = esCancelada ? 'Cancelado' : ((total > 0 && pagado < total) ? 'Seña' : 'Pagado');
+      const propLabel = p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'Propiedad';
       return {
         id: b.id,
+        cancelada: esCancelada,
         fecha: b.fechaEntrada,
-        propiedad: p ? p.nombre : 'Propiedad',
+        propiedad: propLabel,
         huesped: b.huesped || 'Sin nombre',
         canal: b.canal || '-',
         checkin: b.fechaEntrada,
         checkout: b.fechaSalida,
         noches,
-        ingreso: rent.bruto,
+        ingreso: pagado,
         gasto: rent.totalGastos,
-        resultado: rent.neto,
+        resultado: pagado - rent.totalGastos,
         estado
       };
     });
@@ -1994,7 +2740,7 @@ function renderGrillaExcel() {
     const sumGas = rows.reduce((s, r) => s + r.gasto, 0);
     const sumRes = rows.reduce((s, r) => s + r.resultado, 0);
     const sumNoches = rows.reduce((s, r) => s + r.noches, 0);
-    consTotEl.innerHTML = `Reservas: <strong>${rows.length}</strong> | Noches: <strong>${sumNoches}</strong> | Ingresos: <strong style="color:#38bdf8;">${fmtMonto(sumIng)}</strong> | Gastos: <strong style="color:#f87171;">-${fmtMonto(sumGas)}</strong> | Neto: <strong style="color:var(--accent-primary);">${fmtMonto(sumRes)}</strong>`;
+    consTotEl.innerHTML = `Reservas: <strong>${rows.length}</strong> | Noches: <strong>${sumNoches}</strong> | Ingresos: <strong style="color:var(--color-income);">${fmtMonto(sumIng)}</strong> | Gastos: <strong style="color:var(--color-expense);">-${fmtMonto(sumGas)}</strong> | Neto: <strong style="color:var(--accent-primary);">${fmtMonto(sumRes)}</strong>`;
   }
 
   if (rows.length === 0) {
@@ -2011,8 +2757,8 @@ function renderGrillaExcel() {
       <td>${formatFechaAR(r.checkin)}</td>
       <td>${formatFechaAR(r.checkout)}</td>
       <td>${r.noches}</td>
-      <td style="color:#38bdf8;font-weight:700;">${fmtMonto(r.ingreso)}</td>
-      <td style="color:#f87171;">-${fmtMonto(r.gasto)}</td>
+      <td style="color:var(--color-income);font-weight:700;">${fmtMonto(r.ingreso)}</td>
+      <td style="color:var(--color-expense);">-${fmtMonto(r.gasto)}</td>
       <td style="color:var(--accent-primary);font-weight:800;">${fmtMonto(r.resultado)}</td>
       <td>${r.estado}</td>
       <td style="display:flex;gap:0.3rem;"><button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.5rem;font-size:0.72rem;" onclick="generarTicketReserva('${r.id}')">Ver</button><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="eliminarReserva('${r.id}')">X</button></td>
@@ -2036,15 +2782,17 @@ function renderFinanzasModulo() {
       totIng += r.ingresosBrutos;
       totGas += r.gastosTotales;
       totRes += r.balanceNeto;
+      const badgeCls = p.estadoOperativo === 'archivado' ? 'archivado' : (p.estadoOperativo === 'mantenimiento' ? 'mantenimiento' : 'activa');
+      const badgeLbl = p.estadoOperativo === 'archivado' ? 'Archivado' : (p.estadoOperativo === 'mantenimiento' ? 'Mantenimiento' : 'Activa');
       return `
         <div class="list-card" style="padding:0.9rem;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
             <strong style="font-size:0.95rem;">${p.nombre}</strong>
-            <span class="prop-status-badge ${p.activa === false ? 'inactiva' : 'activa'}">${p.activa === false ? 'Inactiva' : 'Activa'}</span>
+            <span class="prop-status-badge ${badgeCls}">${badgeLbl}</span>
           </div>
           <div class="profit-breakdown" style="margin-top:0.25rem;">
-            <div class="profit-row"><span>Ingresos (${r.cantidadReservas} res / ${r.nochesOcupadas}n • ${r.ocupacionPct}% ocup.):</span><span style="color:#38bdf8;font-weight:700;">${fmtMonto(r.ingresosBrutos)}</span></div>
-            <div class="profit-row"><span>Gastos totales:</span><span style="color:#f87171;">-${fmtMonto(r.gastosTotales)}</span></div>
+            <div class="profit-row"><span>Ingresos (${r.cantidadReservas} res / ${r.nochesOcupadas}n • ${r.ocupacionPct}% ocup.${r.cobrosContractuales > 0 ? ` + ${r.cobrosContractuales} cobros LP` : ''}):</span><span style="color:var(--color-income);font-weight:700;">${fmtMonto(r.ingresosBrutos)}</span></div>
+            <div class="profit-row"><span>Gastos totales:</span><span style="color:var(--color-expense);">-${fmtMonto(r.gastosTotales)}</span></div>
             <div class="profit-row net"><span>Resultado Neto (${r.rentabilidadPct}%):</span><span>${fmtMonto(r.balanceNeto)}</span></div>
           </div>
         </div>
@@ -2058,7 +2806,7 @@ function renderFinanzasModulo() {
       if (genGas > 0) {
         totGas += genGas;
         totRes -= genGas;
-        html += `<div class="list-card" style="padding:0.75rem;"><div class="profit-row"><span>Gastos Generales (sin propiedad):</span><span style="color:#f87171;">-${fmtMonto(genGas)}</span></div></div>`;
+        html += `<div class="list-card" style="padding:0.75rem;"><div class="profit-row"><span>Gastos Generales (sin propiedad):</span><span style="color:var(--color-expense);">-${fmtMonto(genGas)}</span></div></div>`;
       }
     }
 
@@ -2066,8 +2814,8 @@ function renderFinanzasModulo() {
       <div class="metric-card highlight" style="margin-top:0.5rem;">
         <div class="metric-label">TOTAL GENERAL (${formatFechaAR(rango.desde)} al ${formatFechaAR(rango.hasta)})</div>
         <div style="display:flex;justify-content:space-between;margin-top:0.4rem;font-size:0.85rem;">
-          <span>Ingresos: <strong style="color:#38bdf8;">${fmtMonto(totIng)}</strong></span>
-          <span>Gastos: <strong style="color:#f87171;">-${fmtMonto(totGas)}</strong></span>
+          <span>Ingresos: <strong style="color:var(--color-income);">${fmtMonto(totIng)}</strong></span>
+          <span>Gastos: <strong style="color:var(--color-expense);">-${fmtMonto(totGas)}</strong></span>
         </div>
         <div class="metric-value net" style="margin-top:0.3rem;">${fmtMonto(totRes)}</div>
       </div>
@@ -2131,29 +2879,64 @@ function renderGastos() {
 
   listEl.innerHTML = list.reverse().map(e => {
     const prop = propMap.get(e.propertyId);
+    const propLabel = prop ? (prop.estadoOperativo === 'archivado' ? `${prop.nombre} (Archivado)` : prop.nombre) : 'Propiedad general';
     const res = e.bookingId ? bookMap.get(e.bookingId) : null;
     return `
       <div class="list-card">
         <div class="list-card-header">
           <div>
             <div class="list-card-title">${e.categoria} - ${fmtMonto(e.importe)}</div>
-            <div class="list-card-sub">${prop ? prop.nombre : 'Propiedad general'} &bull; ${formatFechaAR(e.fecha)}</div>
-            ${e.descripcion ? `<div style="font-size:0.78rem; color:#cbd5e1; margin-top:0.2rem;">${e.descripcion}</div>` : ''}
-            ${res ? `<div style="font-size:0.75rem; color:#a78bfa; margin-top:0.2rem;"> Asoc. a reserva: ${res.huesped || 'Reserva'} (${res.fechaEntrada})</div>` : '<div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">Gasto Fijo / General</div>'}
+            <div class="list-card-sub">${propLabel} &bull; ${formatFechaAR(e.fecha)}</div>
+            ${e.descripcion ? `<div style="font-size:0.78rem; color:var(--text-main); margin-top:0.2rem;">${e.descripcion}</div>` : ''}
+            ${res ? `<div style="font-size:0.75rem; color:var(--color-purple-text); margin-top:0.2rem;">Asoc. a reserva: ${res.huesped || 'Reserva'} (${res.fechaEntrada})</div>` : '<div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">Gasto Fijo / General</div>'}
           </div>
-          <button class="btn btn-danger btn-sm" onclick="eliminarGasto('${e.id}')">X</button>
+          <div style="display:flex; gap:0.35rem; align-items:flex-start;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="editarGasto('${e.id}')">Editar</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="eliminarGasto('${e.id}')">X</button>
+          </div>
         </div>
       </div>
     `;
   }).join('');
 }
 
+function editarGasto(id) {
+  const g = AppState.expenses.find(x => x.id === id);
+  if (!g) return;
+  clearFormErrors('form-gasto');
+  document.getElementById('gas-id').value = g.id;
+  const propSel = document.getElementById('gas-propiedad');
+  if (propSel) {
+    const hasOpt = Array.from(propSel.options).some(o => o.value === g.propertyId);
+    if (!hasOpt && g.propertyId) {
+      const p = propertyService.getById(g.propertyId);
+      const opt = document.createElement('option');
+      opt.value = g.propertyId;
+      opt.textContent = p ? `${p.nombre} (Archivado)` : 'Propiedad archivada';
+      propSel.appendChild(opt);
+    }
+    propSel.value = g.propertyId || '';
+  }
+  actualizarSelectReservaGasto();
+  const resSel = document.getElementById('gas-reserva');
+  if (resSel) resSel.value = g.bookingId || '';
+  const catSel = document.getElementById('gas-categoria');
+  if (catSel) catSel.value = g.categoria || 'Otros';
+  document.getElementById('gas-importe').value = g.importe ?? '';
+  document.getElementById('gas-fecha').value = g.fecha || toLocalISO();
+  document.getElementById('gas-desc').value = g.descripcion || '';
+  document.getElementById('gasto-modal-title').textContent = 'Editar Gasto';
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
+  document.getElementById('modal-gasto').classList.add('open');
+}
+
 function abrirModalGasto() {
-  if (AppState.properties.length === 0) {
-    alert('Debés crear al menos un alojamiento antes de registrar gastos.');
+  if (propertyService.getVisibleProperties().length === 0) {
+    mostrarAlerta('Debés crear al menos un alojamiento activo o en mantenimiento antes de registrar gastos.', 'Sin alojamientos');
     switchTab('propiedades');
     return;
   }
+  clearFormErrors('form-gasto');
   document.getElementById('gas-id').value = '';
   document.getElementById('gas-importe').value = '';
   document.getElementById('gas-fecha').value = toLocalISO();
@@ -2172,18 +2955,33 @@ function asociarGastoReserva(bookingId, propertyId) {
 
 function guardarGasto(e) {
   e.preventDefault();
-  const id = document.getElementById('gas-id').value || 'gas_' + Date.now();
+  clearFormErrors('form-gasto');
+  const rawId = document.getElementById('gas-id').value;
+  const id = rawId || 'gas_' + Date.now();
   const propertyId = document.getElementById('gas-propiedad').value;
   const bookingId = document.getElementById('gas-reserva').value;
   const categoria = document.getElementById('gas-categoria').value;
-  const importe = parseFloat(document.getElementById('gas-importe').value) || 0;
+  const importe = parseFloat(document.getElementById('gas-importe').value);
   const fecha = document.getElementById('gas-fecha').value;
   const descripcion = document.getElementById('gas-desc').value.trim();
 
-  if (!fecha || importe <= 0) {
-    mostrarAlerta('Ingresá una fecha y un importe mayor a 0.', 'Datos inválidos');
-    return;
+  let hasError = false;
+  const flagError = (fid, msg) => { setFieldError(fid, msg, !hasError); hasError = true; };
+
+  const prop = propertyService.getById(propertyId);
+  if (!prop || (!rawId && prop.estadoOperativo === 'archivado')) {
+    flagError('gas-propiedad', 'Seleccioná una propiedad válida.');
   }
+  if (!categoria) {
+    flagError('gas-categoria', 'Seleccioná una categoría.');
+  }
+  if (Number.isNaN(importe) || importe <= 0) {
+    flagError('gas-importe', 'Ingresá un monto mayor a 0.');
+  }
+  if (!fecha) {
+    flagError('gas-fecha', 'Seleccioná una fecha válida.');
+  }
+  if (hasError) return;
 
   expenseService.upsert({ id, propertyId, bookingId, categoria, importe, fecha, descripcion });
   cerrarModal('modal-gasto');
@@ -2202,65 +3000,314 @@ function eliminarGasto(id) {
 }
 
 /* === src/ui/components/reportsView.js === */
+const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+function destroyCharts() {
+  if (AppState.ui.chartDashInstance) {
+    AppState.ui.chartDashInstance.destroy();
+    AppState.ui.chartDashInstance = null;
+  }
+  const map = AppState.ui.chartInstances || {};
+  Object.keys(map).forEach(k => {
+    if (map[k] && typeof map[k].destroy === 'function') {
+      map[k].destroy();
+    }
+    delete map[k];
+  });
+  AppState.ui.chartInstances = map;
+}
+
+function getMonthlyPaymentEffectiveDate(pg) {
+  if (pg.fechaPago && /^\d{4}-\d{2}-\d{2}$/.test(pg.fechaPago)) return pg.fechaPago;
+  if (pg.mes && /^\d{4}-\d{2}$/.test(pg.mes)) return `${pg.mes}-01`;
+  return '';
+}
+
+function isMonthlyPaymentInRange(pg, desde, hasta) {
+  const ymDesde = (desde || '').substring(0, 7);
+  const ymHasta = (hasta || '').substring(0, 7);
+  const ym = pg.mes || (pg.fechaPago ? pg.fechaPago.substring(0, 7) : '');
+  if (!ym) return false;
+  if (pg.fechaPago && desde && hasta && (hasta.substring(0, 7) === desde.substring(0, 7))) {
+    return pg.fechaPago >= desde && pg.fechaPago <= hasta;
+  }
+  return (!ymDesde || ym >= ymDesde) && (!ymHasta || ym <= ymHasta);
+}
+
+function buildTimeBuckets(desde, hasta, dias) {
+  const d1 = parseLocalDate(desde);
+  const d2 = parseLocalDate(hasta);
+  if (!d1 || !d2 || d2 < d1) {
+    return [{ key: 'total', label: 'Período', matchDate: () => true, matchMonth: () => true }];
+  }
+
+  if (dias <= 45) {
+    const buckets = [];
+    let cur = new Date(d1.getTime());
+    let w = 1;
+    while (cur <= d2 && w <= 8) {
+      const end = new Date(cur.getTime());
+      end.setDate(end.getDate() + 6);
+      if (end > d2) end.setTime(d2.getTime());
+      const startISO = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+      const endISO = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+      buckets.push({
+        key: `${startISO}_${endISO}`,
+        label: `Sem ${w} (${startISO.slice(8)}/${startISO.slice(5, 7)})`,
+        matchDate: (iso) => iso >= startISO && iso <= endISO
+      });
+      cur = new Date(end.getTime());
+      cur.setDate(cur.getDate() + 1);
+      w++;
+    }
+    return buckets;
+  }
+
+  const buckets = [];
+  let y = d1.getFullYear();
+  let m = d1.getMonth();
+  const yEnd = d2.getFullYear();
+  const mEnd = d2.getMonth();
+  let guard = 0;
+  while ((y < yEnd || (y === yEnd && m <= mEnd)) && guard < 36) {
+    const ym = `${y}-${String(m + 1).padStart(2, '0')}`;
+    buckets.push({
+      key: ym,
+      label: `${MESES_CORTOS[m]} ${String(y).slice(-2)}`,
+      matchDate: (iso) => iso.startsWith(ym),
+      matchMonth: (payYm) => payYm === ym
+    });
+    m++;
+    if (m > 11) { m = 0; y++; }
+    guard++;
+  }
+  return buckets;
+}
+
+function aplicarFiltroEstadisticas(preset, btnEl) {
+  const ef = AppState.filters.estadisticasFilter;
+  ef.preset = preset;
+  if (btnEl) {
+    document.querySelectorAll('#est-filter-bar .period-btn').forEach(b => b.classList.remove('active'));
+    btnEl.classList.add('active');
+  }
+  const customWrap = document.getElementById('est-custom-dates');
+  if (customWrap) customWrap.style.display = (preset === 'personalizado') ? 'flex' : 'none';
+  if (preset === 'personalizado') {
+    ef.desde = document.getElementById('est-desde')?.value || '';
+    ef.hasta = document.getElementById('est-hasta')?.value || '';
+  }
+  renderGraficoDashboard();
+}
+
 function renderGraficoDashboard() {
+  const ef = AppState.filters.estadisticasFilter || { preset: 'anio', desde: '', hasta: '' };
+  const rango = getRangoFechas(ef.preset, ef.desde, ef.hasta);
+
+  // Corrección D y E: excluir canceladas, incluir todas las propiedades (activo, mantenimiento, archivado)
+  const reservasPeriodo = AppState.bookings.filter(
+    b => b.estado !== 'cancelado' && b.fechaEntrada >= rango.desde && b.fechaEntrada <= rango.hasta
+  );
+  const gastosPeriodo = AppState.expenses.filter(
+    e => e.fecha >= rango.desde && e.fecha <= rango.hasta
+  );
+
+  const pagosLPPeriodo = [];
+  AppState.properties.forEach(p => {
+    propertyService.getAllMonthlyPayments(p).forEach(pg => {
+      if (isMonthlyPaymentInRange(pg, rango.desde, rango.hasta)) {
+        pagosLPPeriodo.push(pg);
+      }
+    });
+  });
+
+  const ingTemporario = reservasPeriodo.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  const ingContractual = pagosLPPeriodo.reduce((s, pg) => s + (pg.monto || 0), 0);
+  const ingTotal = ingTemporario + ingContractual;
+  const gasTotal = gastosPeriodo.reduce((s, e) => s + (e.importe || 0), 0);
+  const netoTotal = ingTotal - gasTotal;
+
+  const summaryEl = document.getElementById('est-kpis-summary');
+  if (summaryEl) {
+    summaryEl.innerHTML = `
+      <div class="metric-card">
+        <div class="metric-label">Ingresos Totales</div>
+        <div class="metric-value gross">${fmtMonto(ingTotal)}</div>
+        <div class="metric-sub">${formatFechaAR(rango.desde)} al ${formatFechaAR(rango.hasta)}</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Gastos Totales</div>
+        <div class="metric-value expense">${fmtMonto(gasTotal)}</div>
+        <div class="metric-sub">${gastosPeriodo.length} movimientos</div>
+      </div>
+      <div class="metric-card highlight">
+        <div class="metric-label">Balance Neto</div>
+        <div class="metric-value net">${fmtMonto(netoTotal)}</div>
+        <div class="metric-sub">${reservasPeriodo.length} reservas + ${pagosLPPeriodo.length} cobros LP</div>
+      </div>
+    `;
+  }
+
+  const noticeEl = document.getElementById('est-offline-notice');
   if (typeof window.Chart === 'undefined') {
-    cargarChartJS().then(() => renderGraficoDashboard()).catch(() => {});
+    cargarChartJS()
+      .then(() => {
+        if (noticeEl) noticeEl.style.display = 'none';
+        renderGraficoDashboard();
+      })
+      .catch(() => {
+        if (noticeEl) {
+          noticeEl.style.display = 'block';
+          noticeEl.innerHTML = '<div class="empty-state" style="padding:1rem;">No se pudo cargar la librería gráfica offline en este entorno. Los totales numéricos se muestran arriba.</div>';
+        }
+      });
     return;
   }
-  const ctx = document.getElementById('chartDashboard');
-  if (!ctx) return;
+  if (noticeEl) noticeEl.style.display = 'none';
 
-  const mesesLabels = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-  const currentYear = new Date().getFullYear();
-  const ingPorMes = new Array(12).fill(0);
-  const gasPorMes = new Array(12).fill(0);
-  const netoPorMes = new Array(12).fill(0);
+  destroyCharts();
 
-  AppState.bookings.forEach(b => {
-    if (b.fechaEntrada.startsWith(currentYear.toString())) {
-      const m = parseInt(b.fechaEntrada.substring(5, 7), 10) - 1;
-      if (m >= 0 && m < 12) ingPorMes[m] += b.importeCobrado;
-    }
+  const isLight = document.body.classList.contains('light-mode');
+  const tickColor = isLight ? '#334155' : '#B3CFE5';
+  const gridColor = isLight ? 'rgba(32, 55, 59, 0.1)' : 'rgba(255, 255, 255, 0.08)';
+  const legendColor = isLight ? '#0f172a' : '#F6FAFD';
+
+  // 1. Ingresos vs Gastos (Barras agrupadas)
+  const buckets = buildTimeBuckets(rango.desde, rango.hasta, rango.dias);
+  const ingBuckets = new Array(buckets.length).fill(0);
+  const gasBuckets = new Array(buckets.length).fill(0);
+
+  reservasPeriodo.forEach(b => {
+    const idx = buckets.findIndex(bk => bk.matchDate(b.fechaEntrada));
+    if (idx !== -1) ingBuckets[idx] += (b.importeCobrado || 0);
+  });
+  pagosLPPeriodo.forEach(pg => {
+    const payYm = pg.mes || (pg.fechaPago ? pg.fechaPago.substring(0, 7) : '');
+    const effDate = getMonthlyPaymentEffectiveDate(pg);
+    const idx = buckets.findIndex(bk => (bk.matchMonth ? bk.matchMonth(payYm) : bk.matchDate(effDate)));
+    if (idx !== -1) ingBuckets[idx] += (pg.monto || 0);
+    else if (buckets.length > 0 && payYm === rango.desde.substring(0, 7)) ingBuckets[0] += (pg.monto || 0);
+  });
+  gastosPeriodo.forEach(e => {
+    const idx = buckets.findIndex(bk => bk.matchDate(e.fecha));
+    if (idx !== -1) gasBuckets[idx] += (e.importe || 0);
   });
 
-  AppState.expenses.forEach(e => {
-    if (e.fecha.startsWith(currentYear.toString())) {
-      const m = parseInt(e.fecha.substring(5, 7), 10) - 1;
-      if (m >= 0 && m < 12) gasPorMes[m] += e.importe;
-    }
-  });
-
-  for (let i = 0; i < 12; i++) netoPorMes[i] = ingPorMes[i] - gasPorMes[i];
-
-  if (AppState.ui.chartDashInstance) AppState.ui.chartDashInstance.destroy();
-
-  AppState.ui.chartDashInstance = new window.Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: mesesLabels,
-      datasets: [
-        { label: 'Ganancia Neta', data: netoPorMes, backgroundColor: '#10b981', borderRadius: 6 },
-        { label: 'Gastos', data: gasPorMes, backgroundColor: '#ef4444', borderRadius: 6 }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: false,
-      plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
-      scales: {
-        x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
-        y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+  const ctx1 = document.getElementById('chartIngresosGastos');
+  if (ctx1) {
+    AppState.ui.chartInstances.ingresosGastos = new window.Chart(ctx1, {
+      type: 'bar',
+      data: {
+        labels: buckets.map(b => b.label),
+        datasets: [
+          { label: 'Ingresos', data: ingBuckets, backgroundColor: isLight ? '#0d9488' : '#10b981', borderRadius: 6 },
+          { label: 'Gastos', data: gasBuckets, backgroundColor: isLight ? '#dc2626' : '#ef4444', borderRadius: 6 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: { legend: { labels: { color: legendColor, font: { size: 11, weight: '700' } } } },
+        scales: {
+          x: { ticks: { color: tickColor }, grid: { display: false } },
+          y: { ticks: { color: tickColor }, grid: { color: gridColor } }
+        }
       }
-    }
-  });
+    });
+  }
+
+  // 2. Contractuales vs Reservas Temporarias (Pastel / Dona)
+  const ctx2 = document.getElementById('chartModalidad');
+  if (ctx2) {
+    const hasModData = ingContractual > 0 || ingTemporario > 0;
+    AppState.ui.chartInstances.modalidad = new window.Chart(ctx2, {
+      type: 'doughnut',
+      data: {
+        labels: hasModData ? ['Contratos Largo Plazo', 'Reservas Temporarias'] : ['Sin ingresos en el período'],
+        datasets: [{
+          data: hasModData ? [ingContractual, ingTemporario] : [1],
+          backgroundColor: hasModData
+            ? [isLight ? '#d97706' : '#f59e0b', isLight ? '#0284c7' : '#38bdf8']
+            : [isLight ? '#cbd5e1' : 'rgba(148,163,184,0.25)'],
+          borderColor: isLight ? '#ffffff' : '#0A1931',
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { color: legendColor, font: { size: 11, weight: '700' } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                if (!hasModData) return 'Sin datos';
+                const val = ctx.raw || 0;
+                const pct = ingTotal > 0 ? ((val / ingTotal) * 100).toFixed(1) : '0.0';
+                return `${ctx.label}: ${fmtMonto(val)} (${pct}%)`;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // 3. Popularidad por Canal de Reserva (Barras)
+  const ctx3 = document.getElementById('chartCanales');
+  if (ctx3) {
+    const canales = ['Airbnb', 'Booking', 'Directo', 'Otro'];
+    const countMap = new Map(canales.map(c => [c, 0]));
+    const amountMap = new Map(canales.map(c => [c, 0]));
+    reservasPeriodo.forEach(b => {
+      const ch = canales.includes(b.canal) ? b.canal : 'Otro';
+      countMap.set(ch, (countMap.get(ch) || 0) + 1);
+      amountMap.set(ch, (amountMap.get(ch) || 0) + (b.importeCobrado || 0));
+    });
+
+    AppState.ui.chartInstances.canales = new window.Chart(ctx3, {
+      type: 'bar',
+      data: {
+        labels: canales,
+        datasets: [{
+          label: 'Cantidad de Reservas',
+          data: canales.map(c => countMap.get(c) || 0),
+          backgroundColor: ['#ff5a5f', '#3b82f6', '#8b5cf6', '#64748b'],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          legend: { labels: { color: legendColor, font: { size: 11, weight: '700' } } },
+          tooltip: {
+            callbacks: {
+              afterLabel: (ctx) => `Ingresos: ${fmtMonto(amountMap.get(ctx.label) || 0)}`
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: tickColor }, grid: { display: false } },
+          y: {
+            beginAtZero: true,
+            ticks: { color: tickColor, precision: 0 },
+            grid: { color: gridColor }
+          }
+        }
+      }
+    });
+  }
 }
 
 function renderReporte() {
   const anio = document.getElementById('rep-anio').value || new Date().getFullYear().toString();
   const propId = document.getElementById('rep-prop').value;
 
-  let bList = AppState.bookings.filter(b => b.fechaEntrada.startsWith(anio));
+  let bList = AppState.bookings.filter(b => b.estado !== 'cancelado' && b.fechaEntrada.startsWith(anio));
   let eList = AppState.expenses.filter(e => e.fecha.startsWith(anio));
 
   if (propId) {
@@ -2268,8 +3315,17 @@ function renderReporte() {
     eList = eList.filter(e => e.propertyId === propId);
   }
 
-  const ing = bList.reduce((s, b) => s + b.importeCobrado, 0);
-  const gas = eList.reduce((s, e) => s + e.importe, 0);
+  let ingLP = 0;
+  const propsToCheck = propId ? AppState.properties.filter(p => p.id === propId) : AppState.properties;
+  propsToCheck.forEach(p => {
+    propertyService.getAllMonthlyPayments(p).forEach(pg => {
+      const ym = pg.mes || (pg.fechaPago ? pg.fechaPago.substring(0, 7) : '');
+      if (ym && ym.startsWith(anio)) ingLP += (pg.monto || 0);
+    });
+  });
+
+  const ing = bList.reduce((s, b) => s + (b.importeCobrado || 0), 0) + ingLP;
+  const gas = eList.reduce((s, e) => s + (e.importe || 0), 0);
   const neto = ing - gas;
 
   document.getElementById('rep-total-ingres').textContent = fmtMonto(ing);
@@ -2290,13 +3346,13 @@ function renderReporte() {
       const m = catTotals[c];
       const pct = gas > 0 ? ((m / gas) * 100).toFixed(1) : 0;
       return `
-        <div style="background:rgba(15,23,42,0.4); padding:0.6rem 0.8rem; border-radius:8px; margin-bottom:0.4rem;">
+        <div class="rep-cat-row">
           <div style="display:flex; justify-content:space-between; font-size:0.85rem; font-weight:700;">
             <span>${c}</span>
             <span>${fmtMonto(m)} (${pct}%)</span>
           </div>
-          <div style="height:6px; background:rgba(255,255,255,0.1); border-radius:3px; margin-top:0.4rem; overflow:hidden;">
-            <div style="width:${pct}%; height:100%; background:var(--accent-primary);"></div>
+          <div class="rep-cat-bar-bg">
+            <div class="rep-cat-bar-fill" style="width:${pct}%;"></div>
           </div>
         </div>
       `;
@@ -2310,11 +3366,54 @@ const exportarCSV = exportarReporteCSV;
 function renderReservas() {
   const listEl = document.getElementById('reservas-list');
   if (!listEl) return;
-  const propFiltro = document.getElementById('filtro-reserva-prop').value;
+
+  const headerActions = document.getElementById('res-header-actions');
+  const filtrosBar = document.getElementById('res-filtros-bar');
+  const aptProps = propertyService.getTemporarioAptProperties();
+
+  if (aptProps.length === 0) {
+    if (headerActions) headerActions.style.display = 'none';
+    if (filtrosBar) filtrosBar.style.display = 'none';
+    listEl.innerHTML = `
+      <div class="empty-state" style="padding:2rem 1rem;">
+        <div style="font-size:1rem; font-weight:700; color:var(--text-main); margin-bottom:0.45rem;">Sin alojamientos aptos para reservas</div>
+        <div style="font-size:0.86rem; color:var(--text-muted); line-height:1.45; max-width:440px; margin:0 auto 1rem;">
+          Esta sección solo puede utilizarse si tenés al menos un alojamiento activo de modalidad temporaria. Los alojamientos con contrato vigente, en mantenimiento o archivados no admiten reservas temporarias.
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="switchTab('propiedades'); abrirModalPropiedad();">+ Crear Alojamiento Temporario</button>
+      </div>
+    `;
+    return;
+  }
+
+  if (headerActions) headerActions.style.display = 'flex';
+  if (filtrosBar) filtrosBar.style.display = 'block';
+
+  const propFiltro = document.getElementById('filtro-reserva-prop')?.value || '';
+  const canalFiltro = document.getElementById('filtro-reserva-canal')?.value || '';
+  const nochesFiltro = document.getElementById('filtro-reserva-noches')?.value || '';
+  const estadoFiltro = document.getElementById('filtro-reserva-estado')?.value || 'activas';
 
   const hoyStr = toLocalISO();
-  let list = AppState.bookings.filter(b => b.fechaSalida >= hoyStr);
-  if (propFiltro) list = list.filter(b => b.propertyId === propFiltro);
+  let list = AppState.bookings.filter(b => {
+    const st = rentalService.getStatus(b, hoyStr);
+    const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+
+    if (propFiltro && b.propertyId !== propFiltro) return false;
+    if (canalFiltro && b.canal !== canalFiltro) return false;
+    if (nochesFiltro) {
+      if (nochesFiltro === '1-2' && !(noches >= 1 && noches <= 2)) return false;
+      if (nochesFiltro === '3-6' && !(noches >= 3 && noches <= 6)) return false;
+      if (nochesFiltro === '7-14' && !(noches >= 7 && noches <= 14)) return false;
+      if (nochesFiltro === '15+' && !(noches >= 15)) return false;
+    }
+    if (estadoFiltro === 'activas') {
+      if (st.key !== 'proximo' && st.key !== 'en_curso') return false;
+    } else if (estadoFiltro && estadoFiltro !== 'todas') {
+      if (st.key !== estadoFiltro) return false;
+    }
+    return true;
+  });
 
   if (list.length === 0) {
     listEl.innerHTML = '<div class="empty-state">No hay reservas creadas para los filtros seleccionados.</div>';
@@ -2331,61 +3430,71 @@ function renderReservas() {
     arr.push(e);
   });
 
-  listEl.innerHTML = list.sort((a, b) => a.fechaEntrada.localeCompare(b.fechaEntrada)).map(b => {
-    bookMap.set(b.id, b);
-    const prop = propMap.get(b.propertyId);
-    const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
-    const canalClass = `channel-${b.canal.toLowerCase()}`;
-    const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+  const sortAsc = estadoFiltro === 'activas' || estadoFiltro === 'proximo' || estadoFiltro === 'en_curso';
+  listEl.innerHTML = list
+    .sort((a, b) => sortAsc ? a.fechaEntrada.localeCompare(b.fechaEntrada) : b.fechaEntrada.localeCompare(a.fechaEntrada))
+    .map(b => {
+      bookMap.set(b.id, b);
+      const prop = propMap.get(b.propertyId);
+      const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
+      const canalClass = `channel-${b.canal.toLowerCase()}`;
+      const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+      const st = rentalService.getStatus(b, hoyStr);
+      const propLabel = prop ? (prop.estadoOperativo === 'archivado' ? `${prop.nombre} (Archivado)` : prop.nombre) : 'Propiedad';
 
-    return `
-      <div class="list-card">
-        <div class="list-card-header">
-          <div>
-            <div class="list-card-title">${prop ? prop.nombre : 'Propiedad'}</div>
-            <div class="list-card-sub" style="font-weight:600; color:var(--text-main); margin-top:2px;">${b.huesped || 'Reserva sin nombre'}</div>
-            <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
+      return `
+        <div class="list-card${b.estado === 'cancelado' ? ' is-canceled' : ''}">
+          <div class="list-card-header">
+            <div>
+              <div class="list-card-title">${propLabel}</div>
+              <div class="list-card-sub" style="font-weight:600; color:var(--text-main); margin-top:2px;">${b.huesped || 'Reserva sin nombre'}</div>
+              <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
+            </div>
+            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.25rem;">
+              <span class="channel-badge ${canalClass}">${b.canal}</span>
+              <span class="status-badge ${st.badgeClass}">${st.label}</span>
+            </div>
           </div>
-          <span class="channel-badge ${canalClass}">${b.canal}</span>
-        </div>
-        <div class="profit-breakdown">
-          <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
-          <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
-          <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
-          <div class="profit-row"><span>Comisión Canal:</span> <span style="color:#f87171;">-${fmtMonto(rent.comisiones)}</span></div>
-          <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:#f87171;">-${fmtMonto(rent.limpieza)}</span></div>
-          ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:#f87171;">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
-          <div class="profit-row net">
-            <span>Ganancia Real de la Reserva:</span>
-            <span>${fmtMonto(rent.neto)}</span>
+          <div class="profit-breakdown">
+            <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
+            <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
+            <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
+            <div class="profit-row"><span>Comisión Canal:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.comisiones)}</span></div>
+            <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.limpieza)}</span></div>
+            ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
+            <div class="profit-row net">
+              <span>Ganancia Real de la Reserva:</span>
+              <span>${fmtMonto(rent.neto)}</span>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.4rem;">
+            <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
+            ${b.estado !== 'cancelado' ? `<button class="btn btn-secondary btn-sm" onclick="cancelarReserva('${b.id}')">Cancelar</button>` : ''}
+            <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
           </div>
         </div>
-        <div style="display:flex; justify-content:flex-end; gap:0.4rem; margin-top:0.4rem;">
-          <button class="btn btn-secondary btn-sm" onclick="asociarGastoReserva('${b.id}', '${b.propertyId}')">+ Gasto</button>
-          <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
-          <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
-        </div>
-      </div>
-    `;
-  }).join('');
+      `;
+    }).join('');
 }
 
 function actualizarRestaPagar() {
   const inpTotal = document.getElementById('res-costo-total');
   const inpSena = document.getElementById('res-importe');
-  let total = parseFloat(inpTotal.value) || 0;
-  let sena = parseFloat(inpSena.value) || 0;
-  if (total < 0) { total = 0; inpTotal.value = ''; }
-  if (sena < 0) { sena = 0; inpSena.value = ''; }
-  if (total > 0 && sena > total) {
-    sena = total;
-    inpSena.value = total;
-  }
+  const total = Math.max(0, parseFloat(inpTotal?.value) || 0);
+  const sena = Math.max(0, parseFloat(inpSena?.value) || 0);
   const resta = Math.max(0, total - sena);
   const grp = document.getElementById('res-resta-group');
   const el = document.getElementById('res-resta-pagar');
-  if (grp) grp.style.display = (total > 0 && sena < total) ? 'block' : 'none';
-  if (el) el.textContent = fmtMonto(resta);
+  if (grp) grp.style.display = (AppState.ui.tipoPagoReserva === 'parcial' && (total > 0 || sena > 0)) ? 'block' : 'none';
+  if (el) {
+    if (sena > total) {
+      el.textContent = 'Seña supera el total';
+      el.style.color = 'var(--color-expense)';
+    } else {
+      el.textContent = fmtMonto(resta);
+      el.style.color = 'var(--accent-warning)';
+    }
+  }
 }
 
 function recalcularCostoReservaPorNoches(actualizarTotal = true) {
@@ -2441,7 +3550,7 @@ function renderResCalendario() {
   const sal = document.getElementById('res-salida').value;
   const propId = document.getElementById('res-propiedad').value;
   const editId = document.getElementById('res-id').value;
-  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId);
+  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId && b.estado !== 'cancelado');
 
   calendarEngine.buildMonthGrid(grid, label, AppState.ui.resCalFecha, (d, dateStr, hoyStr) => {
     const cell = document.createElement('div');
@@ -2484,7 +3593,7 @@ function seleccionarFechaRes(dateStr) {
   const inpOut = document.getElementById('res-salida');
   const propId = document.getElementById('res-propiedad').value;
   const editId = document.getElementById('res-id').value;
-  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId);
+  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId && b.estado !== 'cancelado');
 
   if (diaEnContratoLargoPlazo(propId, dateStr)) {
     mostrarAlerta('Esa fecha pertenece a un contrato de alquiler a largo plazo vigente.', 'Alojamiento alquilado');
@@ -2525,7 +3634,7 @@ function renderCalendarioPropiedad() {
   const label = document.getElementById('cal-month-label');
   if (!grid || !label) return;
 
-  const propBookings = AppState.bookings.filter(b => b.propertyId === AppState.ui.propDetalleActualId);
+  const propBookings = AppState.bookings.filter(b => b.propertyId === AppState.ui.propDetalleActualId && b.estado !== 'cancelado');
   const hlId = AppState.ui.highlightedBookingId;
 
   calendarEngine.buildMonthGrid(grid, label, AppState.ui.calFechaActual, (d, dateStr, hoyStr) => {
@@ -2578,11 +3687,12 @@ function destacarReservaEnCalendario(bookingId) {
 }
 
 function abrirModalReserva() {
-  if (AppState.properties.length === 0) {
-    alert('Debés crear al menos un alojamiento antes de registrar una reserva.');
+  if (propertyService.getTemporarioAptProperties().length === 0) {
+    mostrarAlerta('Necesitás al menos un alojamiento activo de modalidad temporaria antes de registrar una reserva.', 'Sin alojamientos aptos');
     switchTab('propiedades');
     return;
   }
+  clearFormErrors('form-reserva');
   document.getElementById('res-id').value = '';
   document.getElementById('res-huesped').value = '';
   document.getElementById('res-canal').value = '';
@@ -2601,29 +3711,50 @@ function abrirModalReserva() {
   document.getElementById('res-costo-total').value = '';
   setTipoPagoReserva('total');
   actualizarTarifaSugeridaReserva();
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
   document.getElementById('modal-reserva').classList.add('open');
 }
 
 function guardarReserva(e) {
   e.preventDefault();
+  clearFormErrors('form-reserva');
+
   const id = document.getElementById('res-id').value || 'res_' + Date.now();
   const propertyId = document.getElementById('res-propiedad').value;
   const huesped = document.getElementById('res-huesped').value.trim();
-  const cantHuespedes = Math.max(1, parseInt(document.getElementById('res-cant-huespedes')?.value, 10) || 1);
+  const cantHuespedes = parseInt(document.getElementById('res-cant-huespedes')?.value, 10);
   const fechaEntrada = document.getElementById('res-entrada').value;
   const fechaSalida = document.getElementById('res-salida').value;
   const canal = document.getElementById('res-canal').value;
-  if (!canal) { mostrarAlerta('Por favor elegí un canal.', 'Canal requerido'); return; }
+  const rawTotal = document.getElementById('res-costo-total').value;
+  const rawSena = document.getElementById('res-importe').value;
+  const costoTotal = rawTotal === '' ? 0 : parseFloat(rawTotal);
+  const sena = rawSena === '' ? 0 : parseFloat(rawSena);
 
-  const costoTotal = Math.max(0, parseFloat(document.getElementById('res-costo-total').value) || 0);
-  let importeCobrado = (AppState.ui.tipoPagoReserva === 'total')
-    ? costoTotal
-    : Math.max(0, parseFloat(document.getElementById('res-importe').value) || 0);
-  if (costoTotal > 0 && importeCobrado > costoTotal) importeCobrado = costoTotal;
+  let hasError = false;
+  const flagError = (fid, msg) => { setFieldError(fid, msg, !hasError); hasError = true; };
+
+  if (!propertyId) flagError('res-propiedad', 'Seleccioná un alojamiento válido.');
+  if (Number.isNaN(cantHuespedes) || cantHuespedes < 1) flagError('res-cant-huespedes', 'La cantidad de huéspedes debe ser al menos 1.');
+  if (!canal) flagError('res-canal', 'Elegí un canal de reserva.');
+  if (Number.isNaN(costoTotal) || costoTotal < 0) flagError('res-costo-total', 'El costo total no puede ser negativo.');
+
+  if (AppState.ui.tipoPagoReserva === 'parcial') {
+    if (Number.isNaN(sena) || sena < 0) {
+      flagError('res-importe', 'La seña no puede ser negativa.');
+    } else if (sena > 0 && costoTotal <= 0) {
+      flagError('res-costo-total', 'Ingresá el costo total de la reserva para calcular la seña.');
+    } else if (sena > costoTotal) {
+      flagError('res-importe', 'La seña no puede ser mayor al costo total de la reserva.');
+    }
+  }
+
+  if (hasError) return;
 
   const check = rentalService.validateBooking(propertyId, fechaEntrada, fechaSalida, id);
   if (!check.ok) { mostrarAlerta(check.message, check.title); return; }
 
+  const importeCobrado = (AppState.ui.tipoPagoReserva === 'total') ? costoTotal : Math.max(0, sena);
   rentalService.upsert({ id, propertyId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal, importeCobrado });
   cerrarModal('modal-reserva');
   poblarSelectsPropiedades();
@@ -2635,6 +3766,7 @@ function guardarReserva(e) {
 function editarReserva(id) {
   const b = AppState.bookings.find(x => x.id === id);
   if (!b) return;
+  clearFormErrors('form-reserva');
   document.getElementById('res-id').value = b.id;
   document.getElementById('res-propiedad').value = b.propertyId;
   document.getElementById('res-huesped').value = b.huesped || '';
@@ -2662,7 +3794,18 @@ function editarReserva(id) {
   setTipoPagoReserva(esParcial ? 'parcial' : 'total');
   document.getElementById('reserva-modal-title').textContent = 'Editar Reserva';
   AppState.ui.resSelectStep = 0;
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
   document.getElementById('modal-reserva').classList.add('open');
+}
+
+function cancelarReserva(id) {
+  mostrarConfirmacion('¿Marcar esta reserva como cancelada? Se conservará en el historial pero no computará ocupación, ADR ni ingresos.', () => {
+    rentalService.cancel(id);
+    poblarSelectsPropiedades();
+    renderIfActive('dashboard', renderDashboard);
+    renderIfActive('reservas', renderReservas);
+    renderIfActive('finanzas', renderFinanzasModulo);
+  }, 'Cancelar Reserva');
 }
 
 function eliminarReserva(id) {
@@ -2742,6 +3885,7 @@ function eliminarTicketArchivo(id) {
 }
 
 function generarTicketDesdeForm() {
+  clearFormErrors('form-reserva');
   const id = document.getElementById('res-id').value || 'res_' + Date.now();
   const propId = document.getElementById('res-propiedad').value;
   const p = AppState.properties.find(x => x.id === propId);
@@ -2750,9 +3894,14 @@ function generarTicketDesdeForm() {
   const fechaEntrada = document.getElementById('res-entrada').value;
   const fechaSalida = document.getElementById('res-salida').value;
   const canal = document.getElementById('res-canal').value;
-  const total = parseFloat(document.getElementById('res-costo-total').value) || 0;
-  const sena = parseFloat(document.getElementById('res-importe').value) || 0;
+  const total = Math.max(0, parseFloat(document.getElementById('res-costo-total').value) || 0);
+  const sena = Math.max(0, parseFloat(document.getElementById('res-importe').value) || 0);
   const noches = (fechaEntrada && fechaSalida) ? calcularNoches(fechaEntrada, fechaSalida) : 0;
+
+  if (AppState.ui.tipoPagoReserva === 'parcial' && ((sena > 0 && total <= 0) || sena > total)) {
+    setFieldError('res-importe', 'La seña no puede superar el costo total de la reserva.');
+    return;
+  }
 
   if (fechaEntrada && fechaSalida && fechaSalida > fechaEntrada) {
     const check = rentalService.validateBooking(propId, fechaEntrada, fechaSalida, id);
@@ -2760,7 +3909,8 @@ function generarTicketDesdeForm() {
       mostrarAlerta(check.message, check.title);
       return;
     }
-    rentalService.upsert({ id, propertyId: propId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal: total, importeCobrado: sena });
+    const importeCobrado = (AppState.ui.tipoPagoReserva === 'total') ? total : sena;
+    rentalService.upsert({ id, propertyId: propId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal: total, importeCobrado });
     poblarSelectsPropiedades();
     renderIfActive('dashboard', renderDashboard);
     renderIfActive('reservas', renderReservas);
@@ -2843,18 +3993,20 @@ function abrirHistorialReservas(propIdFiltro = null) {
   if (!listEl) return;
   const hoyStr = toLocalISO();
   const pasadas = AppState.bookings
-    .filter(b => b.fechaSalida < hoyStr && (!propIdFiltro || b.propertyId === propIdFiltro))
+    .filter(b => (b.fechaSalida < hoyStr || b.estado === 'cancelado') && (!propIdFiltro || b.propertyId === propIdFiltro))
     .sort((a, b) => b.fechaSalida.localeCompare(a.fechaSalida));
-  const totalHist = pasadas.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  const totalHist = pasadas.filter(b => b.estado !== 'cancelado').reduce((s, b) => s + (b.importeCobrado || 0), 0);
 
   if (pasadas.length === 0) {
-    listEl.innerHTML = '<div class="empty-state" style="padding:1.5rem;">No hay reservas pasadas en el historial.</div>';
+    listEl.innerHTML = '<div class="empty-state" style="padding:1.5rem;">No hay reservas pasadas o canceladas en el historial.</div>';
   } else {
     const propMap = new Map(AppState.properties.map(x => [x.id, x]));
-    listEl.innerHTML = '<div style="font-size:0.85rem;font-weight:700;color:var(--accent-primary);margin-bottom:0.65rem;">Total histórico (' + pasadas.length + ' reservas): ' + fmtMonto(totalHist) + '</div>' + pasadas.map(b => {
+    listEl.innerHTML = '<div style="font-size:0.85rem;font-weight:700;color:var(--accent-primary);margin-bottom:0.65rem;">Total histórico vigente (' + pasadas.filter(b => b.estado !== 'cancelado').length + ' reservas): ' + fmtMonto(totalHist) + '</div>' + pasadas.map(b => {
       const p = propMap.get(b.propertyId);
       const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
-      return '<div class="list-card" style="padding:0.8rem;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + (p ? p.nombre : 'Propiedad') + '</div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + fmtMonto(b.importeCobrado || 0) + '</div><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');eliminarReserva(\'' + b.id + '\')">X</button></div></div></div>';
+      const st = rentalService.getStatus(b, hoyStr);
+      const propLabel = p ? (p.estadoOperativo === 'archivado' ? p.nombre + ' (Archivado)' : p.nombre) : 'Propiedad';
+      return '<div class="list-card" style="padding:0.8rem;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + propLabel + ' <span class="status-badge ' + st.badgeClass + '">' + st.label + '</span></div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + (b.estado === 'cancelado' ? '$0' : fmtMonto(b.importeCobrado || 0)) + '</div><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');eliminarReserva(\'' + b.id + '\')">X</button></div></div></div>';
     }).join('');
   }
   document.getElementById('modal-historial-reservas').classList.add('open');
@@ -2896,13 +4048,178 @@ function copiarTicketImagen(btnEl) {
   }, 'image/png');
 }
 
+/* === src/ui/components/contractsListView.js === */
+function switchInquilinosSubtab(sub = 'reservas') {
+  AppState.ui.inquilinosSubtab = sub;
+  const btnRes = document.getElementById('btn-subtab-reservas');
+  const btnCon = document.getElementById('btn-subtab-contratos');
+  const wrapRes = document.getElementById('subtab-reservas-wrap');
+  const wrapCon = document.getElementById('subtab-contratos-wrap');
+
+  if (btnRes) btnRes.classList.toggle('active', sub === 'reservas');
+  if (btnCon) btnCon.classList.toggle('active', sub === 'contratos');
+  if (wrapRes) wrapRes.style.display = (sub === 'reservas') ? 'block' : 'none';
+  if (wrapCon) wrapCon.style.display = (sub === 'contratos') ? 'block' : 'none';
+
+  if (sub === 'contratos') renderContratosTab();
+  else renderReservas();
+}
+
+function renderContratosTab() {
+  const vigEl = document.getElementById('contratos-vigentes-list');
+  const histEl = document.getElementById('contratos-historial-list');
+  const mesActual = toLocalISO().substring(0, 7);
+
+  if (vigEl) {
+    const vigentes = propertyService.getVisibleProperties().filter(p => p.modalidad === 'largo_plazo');
+    if (vigentes.length === 0) {
+      vigEl.innerHTML = '<div class="empty-state" style="padding:1.5rem 1rem;">No hay contratos de largo plazo vigentes. Podés asignar uno editando un alojamiento en Mis Alojamientos.</div>';
+    } else {
+      vigEl.innerHTML = vigentes.map(p => {
+        const meses = p.mesesContrato || ((p.aniosContrato || 2) * 12);
+        const pagos = Array.isArray(p.pagosMensuales) ? p.pagosMensuales : [];
+        const mesPagado = pagos.some(pg => pg.mes === mesActual);
+        const totalCobrado = pagos.reduce((s, pg) => s + (pg.monto || 0), 0);
+        const ajusteTxt = p.ajusteManual || p.ajusteIndice || 'Manual';
+        const dirTxt = p.unidad ? `${p.direccion}, ${p.unidad}` : (p.direccion || '');
+        return `
+          <div class="list-card">
+            <div class="list-card-header">
+              <div>
+                <div class="list-card-title">${p.nombre}</div>
+                <div class="list-card-sub">${dirTxt}</div>
+                <div class="list-card-sub" style="margin-top:0.2rem; color:var(--text-main); font-weight:600;">
+                  Inquilino: ${p.inquilinoNombre || 'Sin asignar'}${p.inquilinoDni ? ' • DNI/CUIT: ' + p.inquilinoDni : ''}
+                </div>
+              </div>
+              <span class="status-badge ${mesPagado ? 'status-finalizado' : 'status-proximo'}">${mesPagado ? 'Mes al día' : 'Mes pendiente'}</span>
+            </div>
+            <div class="profit-breakdown">
+              <div class="profit-row"><span>Vigencia (${meses}m):</span><span>${p.fechaInicioContrato ? formatFechaAR(p.fechaInicioContrato) : '-'} → ${p.fechaFinContrato ? formatFechaAR(p.fechaFinContrato) : '-'}</span></div>
+              <div class="profit-row"><span>Canon mensual:</span><strong>${fmtMonto(p.valorMensual || 0)}</strong></div>
+              <div class="profit-row"><span>Ajuste:</span><span>${p.ajusteFrecuencia || 'Semestral'} (${ajusteTxt})</span></div>
+              <div class="profit-row net"><span>Cobrado acumulado (${pagos.length} pagos):</span><span>${fmtMonto(totalCobrado)}</span></div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.35rem;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalContratoLP('${p.id}')">Ver / Editar Contrato</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalPropDetalle('${p.id}')">Cobros</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="abrirModalRescindirContrato('${p.id}')">Rescindir Contrato</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  if (histEl) {
+    const historial = [];
+    AppState.properties.forEach(p => {
+      const arr = Array.isArray(p.contratosHistorial) ? p.contratosHistorial : [];
+      arr.forEach(c => {
+        historial.push({
+          ...c,
+          propNombre: p.nombre || c.propertyNombre || 'Alojamiento',
+          propArchivada: p.estadoOperativo === 'archivado'
+        });
+      });
+    });
+
+    historial.sort((a, b) => (b.fechaRescision || b.fechaActualizacion || '').localeCompare(a.fechaRescision || a.fechaActualizacion || ''));
+
+    if (historial.length === 0) {
+      histEl.innerHTML = '<div class="empty-state" style="padding:1.25rem 1rem;">No hay contratos rescindidos o finalizados en el historial.</div>';
+    } else {
+      histEl.innerHTML = historial.map(c => {
+        const pagos = Array.isArray(c.pagosMensuales) ? c.pagosMensuales : [];
+        const totalCobrado = pagos.reduce((s, pg) => s + (pg.monto || 0), 0);
+        return `
+          <div class="list-card">
+            <div class="list-card-header">
+              <div>
+                <div class="list-card-title">${c.propNombre}${c.propArchivada ? ' <span class="badge-archived">(Archivado)</span>' : ''}</div>
+                <div class="list-card-sub">Inquilino: ${c.inquilinoNombre || 'Sin nombre'}${c.inquilinoDni ? ' (' + c.inquilinoDni + ')' : ''}</div>
+                <div class="list-card-sub">Vigencia: ${c.fechaInicioContrato ? formatFechaAR(c.fechaInicioContrato) : '-'} → ${c.fechaFinContrato ? formatFechaAR(c.fechaFinContrato) : '-'}</div>
+              </div>
+              <span class="status-badge status-cancelado">Rescindido</span>
+            </div>
+            <div class="profit-breakdown">
+              <div class="profit-row"><span>Fecha rescisión:</span><strong>${formatFechaAR(c.fechaRescision)}</strong></div>
+              <div class="profit-row"><span>Motivo:</span><span>${c.motivo || 'Sin especificar'}</span></div>
+              ${c.nota ? `<div class="profit-row"><span>Nota:</span><span>${c.nota}</span></div>` : ''}
+              <div class="profit-row net"><span>Total cobrado (${pagos.length} pagos):</span><span>${fmtMonto(totalCobrado)}</span></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+}
+
+function abrirModalRescindirContrato(propId) {
+  const p = propertyService.getById(propId);
+  if (!p || p.modalidad !== 'largo_plazo') return;
+  clearFormErrors('form-rescindir-contrato');
+  document.getElementById('resc-prop-id').value = p.id;
+  const infoEl = document.getElementById('resc-info');
+  if (infoEl) {
+    infoEl.innerHTML = `<strong>${p.nombre}</strong> &bull; Inquilino: <strong>${p.inquilinoNombre || 'Sin asignar'}</strong><br>Inicio del contrato: ${p.fechaInicioContrato ? formatFechaAR(p.fechaInicioContrato) : '-'}`;
+  }
+  const fechaEl = document.getElementById('resc-fecha');
+  if (fechaEl) fechaEl.value = toLocalISO();
+  const motEl = document.getElementById('resc-motivo');
+  if (motEl) motEl.value = 'Acuerdo mutuo';
+  const notaEl = document.getElementById('resc-nota');
+  if (notaEl) notaEl.value = '';
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
+  document.getElementById('modal-rescindir-contrato').classList.add('open');
+}
+
+function confirmarRescisionContrato(e) {
+  e.preventDefault();
+  clearFormErrors('form-rescindir-contrato');
+  const propId = document.getElementById('resc-prop-id').value;
+  const fechaRescision = document.getElementById('resc-fecha').value;
+  const motivo = document.getElementById('resc-motivo').value;
+  const nota = document.getElementById('resc-nota').value.trim();
+
+  const p = propertyService.getById(propId);
+  if (!p || p.modalidad !== 'largo_plazo') {
+    cerrarModal('modal-rescindir-contrato');
+    return;
+  }
+
+  if (!fechaRescision) {
+    setFieldError('resc-fecha', 'Seleccioná la fecha efectiva de rescisión.');
+    return;
+  }
+  if (p.fechaInicioContrato && fechaRescision < p.fechaInicioContrato) {
+    setFieldError('resc-fecha', 'La fecha de rescisión no puede ser anterior al inicio del contrato.');
+    return;
+  }
+
+  propertyService.rescindirContrato(propId, { fechaRescision, motivo, nota });
+  cerrarModal('modal-rescindir-contrato');
+  poblarSelectsPropiedades();
+  renderContratosTab();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('propiedades', renderPropiedades);
+  renderIfActive('finanzas', renderFinanzasModulo);
+  mostrarAlerta(`El contrato de "${p.nombre}" fue rescindido y archivado en el historial. El alojamiento quedó nuevamente disponible.`, 'Contrato Rescindido');
+}
+
 /* === src/ui/components/propertiesView.js === */
+function getBadgeEstadoPropiedad(estado) {
+  if (estado === 'mantenimiento') return '<span class="prop-status-badge mantenimiento">Mantenimiento</span>';
+  if (estado === 'archivado') return '<span class="prop-status-badge archivado">Archivado</span>';
+  return '<span class="prop-status-badge activa">Activo</span>';
+}
+
 function renderReservasPropiedad() {
   const list = document.getElementById('prop-det-reservas');
   if (!list) return;
   const hoyStr = toLocalISO();
   const propBookings = AppState.bookings
-    .filter(b => b.propertyId === AppState.ui.propDetalleActualId && b.fechaSalida >= hoyStr)
+    .filter(b => b.propertyId === AppState.ui.propDetalleActualId && b.estado !== 'cancelado' && b.fechaSalida >= hoyStr)
     .sort((a, b) => a.fechaEntrada.localeCompare(b.fechaEntrada));
 
   if (propBookings.length === 0) {
@@ -2928,15 +4245,16 @@ function renderReservasPropiedad() {
 function renderPropiedades() {
   const listEl = document.getElementById('propiedades-list');
   if (!listEl) return;
-  if (AppState.properties.length === 0) {
-    listEl.innerHTML = '<div class="empty-state">No tenés alojamientos registrados. Creá tu primera propiedad para empezar.</div>';
+  const visibles = propertyService.getVisibleProperties();
+  if (visibles.length === 0) {
+    listEl.innerHTML = '<div class="empty-state">No tenés alojamientos activos o en mantenimiento. Creá tu primera propiedad para empezar.</div>';
     return;
   }
 
   const hoyG = toLocalISO();
   const bookStats = new Map();
   AppState.bookings.forEach(b => {
-    if (b.fechaSalida < hoyG) return;
+    if (b.estado === 'cancelado' || b.fechaSalida < hoyG) return;
     const st = bookStats.get(b.propertyId) || { count: 0, ing: 0 };
     st.count++;
     st.ing += (b.importeCobrado || 0);
@@ -2947,30 +4265,31 @@ function renderPropiedades() {
     expStats.set(e.propertyId, (expStats.get(e.propertyId) || 0) + (e.importe || 0));
   });
 
-  listEl.innerHTML = AppState.properties.map(p => {
+  listEl.innerHTML = visibles.map(p => {
     const bs = bookStats.get(p.id) || { count: 0, ing: 0 };
     const totalIng = bs.ing;
     const totalGas = expStats.get(p.id) || 0;
     const neto = totalIng - totalGas;
+    const dirTxt = p.unidad ? `${p.direccion}, ${p.unidad}` : p.direccion;
 
     return `
       <div class="list-card">
         <div class="list-card-header">
           <div>
             <div class="list-card-title">${p.nombre}</div>
-            <div class="list-card-sub">${p.tipo} &bull; ${p.direccion}</div>
+            <div class="list-card-sub">${p.tipo} &bull; ${dirTxt}</div>
           </div>
-          <span class="channel-badge" style="background:rgba(16,185,129,0.2); color:#10b981;">Activo</span>
+          ${getBadgeEstadoPropiedad(p.estadoOperativo)}
         </div>
         <div class="profit-breakdown">
           <div class="profit-row"><span>Reservas Totales:</span> <span>${bs.count}</span></div>
           <div class="profit-row"><span>Ingresos Totales:</span> <span>${fmtMonto(totalIng)}</span></div>
-          <div class="profit-row"><span>Gastos Acumulados:</span> <span style="color:#f87171;">-${fmtMonto(totalGas)}</span></div>
+          <div class="profit-row"><span>Gastos Acumulados:</span> <span style="color:var(--color-expense);">-${fmtMonto(totalGas)}</span></div>
           <div class="profit-row net"><span>Ganancia Histórica Neta:</span> <span>${fmtMonto(neto)}</span></div>
         </div>
         <div style="display:flex; justify-content:flex-end; gap:0.4rem; margin-top:0.4rem;">
           <button class="btn btn-secondary btn-sm" onclick="editarPropiedad('${p.id}')">Editar</button>
-          <button class="btn btn-danger btn-sm" onclick="eliminarPropiedad('${p.id}')">Eliminar</button>
+          <button class="btn btn-danger btn-sm" onclick="eliminarPropiedad('${p.id}')">Archivar</button>
         </div>
       </div>
     `;
@@ -2983,13 +4302,14 @@ function renderDetalleLargoPlazo(p) {
   const pagos = Array.isArray(p.pagosMensuales) ? p.pagosMensuales : [];
   const totalCobrado = pagos.reduce((s, pg) => s + (pg.monto || 0), 0);
   const potencial = p.ingresoPotencial || ((p.valorMensual || 0) * meses);
+  const ajusteTxt = p.ajusteManual || p.ajusteIndice || 'Sin especificar';
 
   if (inqBox) {
     inqBox.innerHTML = `
       <div class="profit-row"><span>Inquilino:</span><strong>${p.inquilinoNombre || 'Sin asignar'} ${p.inquilinoDni ? '(' + p.inquilinoDni + ')' : ''}</strong></div>
       <div class="profit-row"><span>Contacto:</span><span>${p.inquilinoTel || 'Sin tel.'}${p.inquilinoEmail ? ' • ' + p.inquilinoEmail : ''}</span></div>
       <div class="profit-row"><span>Período (${meses} meses):</span><span>${p.fechaInicioContrato ? formatFechaAR(p.fechaInicioContrato) : '-'} → ${p.fechaFinContrato ? formatFechaAR(p.fechaFinContrato) : '-'}</span></div>
-      <div class="profit-row"><span>Ajuste / Depósito:</span><span>${p.ajusteFrecuencia || 'Semestral'} (${p.ajusteIndice || 'ICL'}) • Dep: ${fmtMonto(p.depositoGarantia || 0)}</span></div>
+      <div class="profit-row"><span>Ajuste / Depósito:</span><span>${p.ajusteFrecuencia || 'Semestral'} (${ajusteTxt}) • Dep: ${fmtMonto(p.depositoGarantia || 0)}</span></div>
       <div class="profit-row net"><span>Cobrado vs Potencial:</span><span>${fmtMonto(totalCobrado)} / ${fmtMonto(potencial)}</span></div>
     `;
   }
@@ -3013,7 +4333,7 @@ function renderDetalleLargoPlazo(p) {
         <div style="font-size:0.74rem;color:var(--text-muted);">Cobrado: ${pg.fechaPago ? formatFechaAR(pg.fechaPago) : '-'}${pg.nota ? ' • ' + pg.nota : ''}</div>
       </div>
       <div style="display:flex;align-items:center;gap:0.5rem;">
-        <span style="font-weight:800;color:#34d399;font-size:0.9rem;">${fmtMonto(pg.monto || 0)}</span>
+        <span style="font-weight:800;color:var(--color-positive);font-size:0.9rem;">${fmtMonto(pg.monto || 0)}</span>
         <button type="button" class="btn btn-danger btn-sm" style="padding:0.15rem 0.45rem;" onclick="eliminarPagoMensualLP('${p.id}','${pg.id}')">&times;</button>
       </div>
     </div>
@@ -3028,42 +4348,52 @@ function abrirModalPropDetalle(propId) {
   AppState.ui.calFechaActual = new Date();
   AppState.ui.calFechaActual.setDate(1);
 
+  const dirTxt = p.unidad ? `${p.direccion || 'Sin dirección'}, ${p.unidad}` : (p.direccion || 'Sin dirección');
   document.getElementById('prop-det-nombre').textContent = p.nombre;
-  document.getElementById('prop-det-sub').innerHTML = `${p.tipo || 'Alojamiento'} • ${p.direccion || 'Sin dirección'} <span class="prop-status-badge ${p.activa === false ? 'inactiva' : 'activa'}">${p.activa === false ? 'Inactiva' : 'Activa'}</span>`;
+  document.getElementById('prop-det-sub').innerHTML = `${p.tipo || 'Alojamiento'} • ${dirTxt} ${getBadgeEstadoPropiedad(p.estadoOperativo)}`;
 
   const informeEl = document.getElementById('prop-det-informe');
   if (informeEl) {
     const gf = AppState.filters.globalFilter;
     const rango = getRangoFechas(gf.preset, gf.desde, gf.hasta);
     const r = calcularResumenPropiedad(propId, rango.desde, rango.hasta, rango.dias);
+    const nextEstado = p.estadoOperativo === 'activo' ? 'mantenimiento' : 'activo';
+    const nextLabel = p.estadoOperativo === 'activo' ? 'Poner en Mantenimiento' : 'Marcar como Activo';
     informeEl.innerHTML = `
       <div class="profit-breakdown" style="margin-bottom:0.75rem;">
-        ${p.modalidad === 'largo_plazo' ? `<div class="profit-row" style="color:var(--accent-primary);"><span>Contrato Largo Plazo (${p.aniosContrato || 2} años):</span><strong>${fmtMonto(p.valorMensual || 0)}/mes • Potencial: ${fmtMonto(p.ingresoPotencial || ((p.valorMensual || 0) * 12 * (p.aniosContrato || 2)))}</strong></div>` : ''}
+        ${p.modalidad === 'largo_plazo' ? `<div class="profit-row" style="color:var(--accent-primary);"><span>Contrato Largo Plazo (${p.mesesContrato || ((p.aniosContrato || 2) * 12)} meses):</span><strong>${fmtMonto(p.valorMensual || 0)}/mes • Potencial: ${fmtMonto(p.ingresoPotencial || ((p.valorMensual || 0) * 12 * (p.aniosContrato || 2)))}</strong></div>` : ''}
         <div class="profit-row"><span>Reservas / Noches / Prom.:</span><strong>${r.cantidadReservas} res • ${r.nochesOcupadas}n (${r.promedioEstadia}n/res)</strong></div>
         <div class="profit-row"><span>Ocupación / Rentabilidad:</span><strong>${r.ocupacionPct}% ocup. • ${r.rentabilidadPct}% rent.</strong></div>
         <div class="profit-row"><span>Ingresos Brutos / Comis.:</span><span>${fmtMonto(r.ingresosBrutos)} / -${fmtMonto(r.comisiones)}</span></div>
-        <div class="profit-row"><span>Gastos Totales:</span><span style="color:#f87171;">-${fmtMonto(r.gastosTotales)}</span></div>
-        ${Object.entries(r.gastosPorCategoria).map(([cat, val]) => `<div class="profit-row" style="font-size:0.76rem;padding-left:0.5rem;"><span>• ${cat}:</span><span style="color:#f87171;">-${fmtMonto(val)}</span></div>`).join('')}<div class="profit-row net"><span>Balance Neto:</span><span>${fmtMonto(r.balanceNeto)}</span></div>
+        <div class="profit-row"><span>Gastos Totales:</span><span style="color:var(--color-expense);">-${fmtMonto(r.gastosTotales)}</span></div>
+        ${Object.entries(r.gastosPorCategoria).map(([cat, val]) => `<div class="profit-row" style="font-size:0.76rem;padding-left:0.5rem;"><span>• ${cat}:</span><span style="color:var(--color-expense);">-${fmtMonto(val)}</span></div>`).join('')}<div class="profit-row net"><span>Balance Neto:</span><span>${fmtMonto(r.balanceNeto)}</span></div>
       </div>
       <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.75rem;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');editarPropiedad('${propId}')">Editar</button>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="duplicarPropiedad('${propId}');cerrarModal('modal-prop-detalle')">Duplicar</button>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEstadoPropiedad('${propId}')">${p.activa === false ? 'Activar' : 'Desactivar'}</button>
-        <button type="button" class="btn btn-danger btn-sm" onclick="cerrarModal('modal-prop-detalle');eliminarPropiedad('${propId}')">Eliminar</button>
+        ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cambiarEstadoOperativoPropiedad('${propId}', '${nextEstado}')">${nextLabel}</button>` : ''}
+        ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-danger btn-sm" onclick="cerrarModal('modal-prop-detalle');eliminarPropiedad('${propId}')">Archivar</button>` : ''}
       </div>
     `;
   }
 
+  const tarifaInp = document.getElementById('prop-det-tarifa');
+  if (tarifaInp) tarifaInp.value = p.tarifaBase || '';
+
   const btnNueva = document.getElementById('prop-det-nueva-res');
-  btnNueva.onclick = () => {
-    cerrarModal('modal-prop-detalle');
-    abrirModalReserva();
-    const sel = document.getElementById('res-propiedad');
-    if (sel) sel.value = propId;
-  };
+  if (btnNueva) {
+    btnNueva.style.display = p.estadoOperativo === 'activo' ? 'inline-flex' : 'none';
+    btnNueva.onclick = () => {
+      cerrarModal('modal-prop-detalle');
+      abrirModalReserva();
+      const sel = document.getElementById('res-propiedad');
+      if (sel) sel.value = propId;
+    };
+  }
 
   const btnDel = document.getElementById('prop-det-eliminar');
   if (btnDel) {
+    btnDel.style.display = p.estadoOperativo !== 'archivado' ? 'inline-flex' : 'none';
+    btnDel.textContent = 'Archivar Alojamiento';
     btnDel.onclick = () => {
       cerrarModal('modal-prop-detalle');
       eliminarPropiedad(propId);
@@ -3139,10 +4469,13 @@ function toggleCamposLargoPlazo() {
 }
 
 function abrirModalPropiedad() {
+  clearFormErrors('form-propiedad');
   document.getElementById('prop-id').value = '';
   document.getElementById('prop-nombre').value = '';
   document.getElementById('prop-direccion').value = '';
+  const uniEl = document.getElementById('prop-unidad'); if (uniEl) uniEl.value = '';
   document.getElementById('prop-tipo').value = 'Apartamento';
+  const estSel = document.getElementById('prop-estado-operativo'); if (estSel) estSel.value = 'activo';
   const mSel = document.getElementById('prop-modalidad'); if (mSel) mSel.value = 'temporario';
   const mesInp = document.getElementById('prop-meses-contrato'); if (mesInp) mesInp.value = 24;
   const vInp = document.getElementById('prop-valor-mensual'); if (vInp) vInp.value = '';
@@ -3150,6 +4483,7 @@ function abrirModalPropiedad() {
   const fFin = document.getElementById('prop-fecha-fin'); if (fFin) fFin.value = '';
   const ajSel = document.getElementById('prop-ajuste-frecuencia'); if (ajSel) ajSel.value = 'Semestral';
   const indSel = document.getElementById('prop-ajuste-indice'); if (indSel) indSel.value = 'ICL';
+  const manInp = document.getElementById('prop-ajuste-manual'); if (manInp) manInp.value = '';
   const depInp = document.getElementById('prop-deposito'); if (depInp) depInp.value = '';
   const iNom = document.getElementById('prop-inq-nombre'); if (iNom) iNom.value = '';
   const iDni = document.getElementById('prop-inq-dni'); if (iDni) iDni.value = '';
@@ -3157,56 +4491,134 @@ function abrirModalPropiedad() {
   const iMail = document.getElementById('prop-inq-email'); if (iMail) iMail.value = '';
   toggleCamposLargoPlazo();
   document.getElementById('prop-modal-title').textContent = 'Nuevo Alojamiento';
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
   document.getElementById('modal-propiedad').classList.add('open');
 }
 
 function guardarPropiedad(e) {
   e.preventDefault();
-  const id = document.getElementById('prop-id').value || 'prop_' + Date.now();
+  clearFormErrors('form-propiedad');
+
+  const rawId = document.getElementById('prop-id').value;
+  const id = rawId || 'prop_' + Date.now();
   const nombre = document.getElementById('prop-nombre').value.trim();
   const direccion = document.getElementById('prop-direccion').value.trim();
+  const unidad = (document.getElementById('prop-unidad')?.value || '').trim();
   const tipo = document.getElementById('prop-tipo').value;
+  const estadoOperativo = document.getElementById('prop-estado-operativo')?.value || 'activo';
   const modalidad = document.getElementById('prop-modalidad')?.value || 'temporario';
-  const mesesContrato = Math.max(1, parseInt(document.getElementById('prop-meses-contrato')?.value, 10) || 1);
-  const valorMensual = Math.max(0, parseFloat(document.getElementById('prop-valor-mensual')?.value) || 0);
+  const mesesContrato = parseInt(document.getElementById('prop-meses-contrato')?.value, 10) || 0;
+  const valorMensual = parseFloat(document.getElementById('prop-valor-mensual')?.value) || 0;
   const fechaInicioContrato = document.getElementById('prop-fecha-inicio')?.value || '';
   const fechaFinContrato = document.getElementById('prop-fecha-fin')?.value || '';
   const ajusteFrecuencia = document.getElementById('prop-ajuste-frecuencia')?.value || 'Semestral';
-  const ajusteIndice = document.getElementById('prop-ajuste-indice')?.value || 'ICL';
-  const depositoGarantia = Math.max(0, parseFloat(document.getElementById('prop-deposito')?.value) || 0);
+  const ajusteIndiceEl = document.getElementById('prop-ajuste-indice');
+  const ajusteManualEl = document.getElementById('prop-ajuste-manual');
+  const ajusteManual = (ajusteManualEl ? ajusteManualEl.value : (ajusteIndiceEl?.value || '')).trim();
+  const depositoGarantia = parseFloat(document.getElementById('prop-deposito')?.value) || 0;
   const inquilinoNombre = (document.getElementById('prop-inq-nombre')?.value || '').trim();
   const inquilinoDni = (document.getElementById('prop-inq-dni')?.value || '').trim();
   const inquilinoTel = (document.getElementById('prop-inq-tel')?.value || '').trim();
   const inquilinoEmail = (document.getElementById('prop-inq-email')?.value || '').trim();
 
-  if (!validarFechasContratoLP(modalidad, fechaInicioContrato, fechaFinContrato)) {
-    mostrarAlerta('La fecha de fin del contrato debe ser posterior a la fecha de inicio.', 'Fechas inválidas');
-    return;
+  let hasError = false;
+  const flagError = (fieldId, msg) => {
+    setFieldError(fieldId, msg, !hasError);
+    hasError = true;
+  };
+
+  if (!nombre) flagError('prop-nombre', 'Ingresá el nombre del alojamiento.');
+  if (!direccion) flagError('prop-direccion', 'Ingresá la dirección o ubicación del inmueble.');
+
+  if (direccion) {
+    const uniq = validarUnicidadPropiedad(AppState.properties, { id, direccion, unidad });
+    if (!uniq.ok) {
+      flagError('prop-direccion', uniq.message);
+      if (document.getElementById('prop-unidad')) {
+        setFieldError('prop-unidad', 'Combinación Dirección + Unidad duplicada.', false);
+      }
+    }
   }
+
+  if (modalidad === 'largo_plazo') {
+    if (estadoOperativo === 'mantenimiento') {
+      flagError('prop-estado-operativo', 'Un alojamiento en mantenimiento no puede recibir ni mantener un contrato activo.');
+    }
+    if (mesesContrato < 1) {
+      flagError('prop-meses-contrato', 'La duración debe ser de al menos 1 mes.');
+    }
+    if (valorMensual <= 0) {
+      flagError('prop-valor-mensual', 'Ingresá un valor de alquiler mensual mayor a 0.');
+    }
+    if (depositoGarantia < 0) {
+      flagError('prop-deposito', 'El depósito en garantía no puede ser negativo.');
+    }
+    if (!fechaInicioContrato) {
+      flagError('prop-fecha-inicio', 'Ingresá la fecha de inicio del contrato.');
+    }
+    if (!fechaFinContrato) {
+      flagError('prop-fecha-fin', 'Ingresá la fecha de fin del contrato.');
+    } else if (!validarFechasContratoLP(modalidad, fechaInicioContrato, fechaFinContrato)) {
+      flagError('prop-fecha-fin', 'La fecha de fin del contrato debe ser posterior a la fecha de inicio.');
+    }
+
+    if (rawId && fechaInicioContrato && fechaFinContrato && fechaFinContrato > fechaInicioContrato) {
+      const conflictos = conflictoReservasEnContrato(id, fechaInicioContrato, fechaFinContrato);
+      if (conflictos.length > 0) {
+        const detalle = conflictos
+          .slice(0, 3)
+          .map(b => `${b.huesped || 'Reserva'} (${formatFechaAR(b.fechaEntrada)} al ${formatFechaAR(b.fechaSalida)})`)
+          .join(', ');
+        flagError('prop-modalidad', `Existen ${conflictos.length} reserva(s) temporaria(s) dentro del período del contrato: ${detalle}.`);
+      }
+    }
+
+    if (!inquilinoNombre) {
+      flagError('prop-inq-nombre', 'Ingresá el nombre y apellido del inquilino.');
+    }
+    if (inquilinoDni) {
+      const dCheck = validarDniOCuit(inquilinoDni);
+      if (!dCheck.ok) flagError('prop-inq-dni', dCheck.message);
+    }
+    if (inquilinoTel) {
+      const tCheck = validarTelefono(inquilinoTel);
+      if (!tCheck.ok) flagError('prop-inq-tel', tCheck.message);
+    }
+    if (inquilinoEmail) {
+      const eCheck = validarEmail(inquilinoEmail);
+      if (!eCheck.ok) flagError('prop-inq-email', eCheck.message);
+    }
+  }
+
+  if (hasError) return;
 
   const meses = calcularMesesContratoPropiedad();
   const ingresoPotencial = modalidad === 'largo_plazo' ? valorMensual * meses : 0;
   const existing = propertyService.getById(id) || {};
 
   propertyService.upsert({
-    activa: true,
     tarifaBase: 0,
     notas: '',
     pagosMensuales: [],
+    contratosHistorial: [],
     ...existing,
     id,
     nombre,
     direccion,
+    unidad,
     tipo,
+    estadoOperativo,
+    activa: estadoOperativo === 'activo',
     modalidad,
-    mesesContrato,
-    aniosContrato: Math.max(1, Math.round(mesesContrato / 12)),
-    valorMensual,
+    mesesContrato: Math.max(1, mesesContrato || meses),
+    aniosContrato: Math.max(1, Math.round(meses / 12)),
+    valorMensual: Math.max(0, valorMensual),
     fechaInicioContrato,
     fechaFinContrato,
     ajusteFrecuencia,
-    ajusteIndice,
-    depositoGarantia,
+    ajusteManual,
+    ajusteIndice: ajusteManual || existing.ajusteIndice || '',
+    depositoGarantia: Math.max(0, depositoGarantia),
     inquilinoNombre,
     inquilinoDni,
     inquilinoTel,
@@ -3218,16 +4630,21 @@ function guardarPropiedad(e) {
   poblarSelectsPropiedades();
   renderIfActive('dashboard', renderDashboard);
   renderIfActive('propiedades', renderPropiedades);
+  if (typeof window.renderReservas === 'function') renderIfActive('reservas', window.renderReservas);
 }
 
 function editarPropiedad(id) {
   const p = propertyService.getById(id);
   if (!p) return;
+  clearFormErrors('form-propiedad');
   const mesesDef = p.mesesContrato || ((p.aniosContrato || 2) * 12);
   document.getElementById('prop-id').value = p.id;
   document.getElementById('prop-nombre').value = p.nombre;
   document.getElementById('prop-direccion').value = p.direccion || '';
+  const uniEl = document.getElementById('prop-unidad'); if (uniEl) uniEl.value = p.unidad || '';
   document.getElementById('prop-tipo').value = p.tipo || 'Apartamento';
+  const estSel = document.getElementById('prop-estado-operativo');
+  if (estSel) estSel.value = p.estadoOperativo === 'mantenimiento' ? 'mantenimiento' : 'activo';
   const mSel = document.getElementById('prop-modalidad'); if (mSel) mSel.value = p.modalidad || 'temporario';
   const mesInp = document.getElementById('prop-meses-contrato'); if (mesInp) mesInp.value = mesesDef;
   const vInp = document.getElementById('prop-valor-mensual'); if (vInp) vInp.value = p.valorMensual || '';
@@ -3235,6 +4652,7 @@ function editarPropiedad(id) {
   const fFin = document.getElementById('prop-fecha-fin'); if (fFin) fFin.value = p.fechaFinContrato || '';
   const ajSel = document.getElementById('prop-ajuste-frecuencia'); if (ajSel) ajSel.value = p.ajusteFrecuencia || 'Semestral';
   const indSel = document.getElementById('prop-ajuste-indice'); if (indSel) indSel.value = p.ajusteIndice || 'ICL';
+  const manInp = document.getElementById('prop-ajuste-manual'); if (manInp) manInp.value = p.ajusteManual ?? p.ajusteIndice ?? '';
   const depInp = document.getElementById('prop-deposito'); if (depInp) depInp.value = p.depositoGarantia || '';
   const iNom = document.getElementById('prop-inq-nombre'); if (iNom) iNom.value = p.inquilinoNombre || '';
   const iDni = document.getElementById('prop-inq-dni'); if (iDni) iDni.value = p.inquilinoDni || '';
@@ -3243,46 +4661,63 @@ function editarPropiedad(id) {
   toggleCamposLargoPlazo();
   recalcularIngresoPotencialLargoPlazo(!p.fechaFinContrato);
   document.getElementById('prop-modal-title').textContent = 'Editar Alojamiento';
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
   document.getElementById('modal-propiedad').classList.add('open');
 }
 
 function eliminarPropiedad(id) {
-  mostrarConfirmacion('¿Eliminar esta propiedad? Se eliminarán también todas sus reservas y gastos vinculados.', () => {
-    propertyService.removeCascade(id);
-    poblarSelectsPropiedades();
-    renderIfActive('dashboard', renderDashboard);
-    renderIfActive('propiedades', renderPropiedades);
-  }, 'Eliminar Alojamiento');
+  mostrarConfirmacion(
+    '¿Archivar este alojamiento? Dejará de estar operativo y no aparecerá para nuevas reservas, pero se conservarán todas sus reservas, gastos e historial en Finanzas y Estadísticas.',
+    () => {
+      propertyService.archive(id);
+      poblarSelectsPropiedades();
+      renderIfActive('dashboard', renderDashboard);
+      renderIfActive('propiedades', renderPropiedades);
+      if (typeof window.renderReservas === 'function') renderIfActive('reservas', window.renderReservas);
+    },
+    'Archivar Alojamiento'
+  );
 }
 
-function duplicarPropiedad(id) {
-  propertyService.duplicate(id);
-  poblarSelectsPropiedades();
-  renderIfActive('dashboard', renderDashboard);
-  renderIfActive('propiedades', renderPropiedades);
-}
-
-function toggleEstadoPropiedad(id) {
-  propertyService.toggleActive(id);
+function cambiarEstadoOperativoPropiedad(id, estado) {
+  const p = propertyService.getById(id);
+  if (!p) return;
+  if (estado === 'mantenimiento' && p.modalidad === 'largo_plazo') {
+    mostrarAlerta('Este alojamiento tiene un contrato de largo plazo vigente. Rescindilo antes de pasarlo a mantenimiento.', 'Contrato activo');
+    return;
+  }
+  propertyService.setEstadoOperativo(id, estado);
   poblarSelectsPropiedades();
   renderIfActive('dashboard', renderDashboard);
   renderIfActive('propiedades', renderPropiedades);
   abrirModalPropDetalle(id);
 }
 
+function toggleEstadoPropiedad(id) {
+  const p = propertyService.getById(id);
+  if (!p) return;
+  const next = p.estadoOperativo === 'activo' ? 'mantenimiento' : 'activo';
+  cambiarEstadoOperativoPropiedad(id, next);
+}
+
 function guardarTarifaPropiedad() {
-  const val = document.getElementById('prop-det-tarifa')?.value;
-  const p = propertyService.setBaseRate(AppState.ui.propDetalleActualId, val);
+  const raw = document.getElementById('prop-det-tarifa')?.value;
+  const val = parseFloat(raw);
+  if (raw !== '' && (Number.isNaN(val) || val < 0)) {
+    mostrarAlerta('Ingresá una tarifa válida mayor o igual a 0.', 'Tarifa inválida');
+    return;
+  }
+  const p = propertyService.setBaseRate(AppState.ui.propDetalleActualId, val || 0);
   if (!p) return;
   mostrarAlerta('Tarifa sugerida guardada: ' + fmtMonto(p.tarifaBase) + ' / noche', 'Tarifa Actualizada');
 }
 
 function registrarPagoMensualLP() {
   const mes = document.getElementById('lp-pago-mes')?.value;
-  const monto = Math.max(0, parseFloat(document.getElementById('lp-pago-monto')?.value) || 0);
+  const monto = parseFloat(document.getElementById('lp-pago-monto')?.value) || 0;
   const nota = (document.getElementById('lp-pago-nota')?.value || '').trim();
   if (!mes || monto <= 0) {
-    mostrarAlerta('Ingresá un mes y un monto válido.', 'Datos incompletos');
+    mostrarAlerta('Ingresá un mes y un monto válido mayor a 0.', 'Datos incompletos');
     return;
   }
   const p = propertyService.addMonthlyPayment(AppState.ui.propDetalleActualId, mes, monto, nota);
@@ -3300,6 +4735,18 @@ function eliminarPagoMensualLP(propId, pagoId) {
   renderDetalleLargoPlazo(p);
   renderGiftcards();
   renderPropiedades();
+}
+
+function mostrarInfoAjusteManual() {
+  const modal = document.getElementById('modal-info-indices');
+  if (modal) {
+    modal.classList.add('open');
+  } else {
+    mostrarAlerta(
+      'RentaRent funciona 100% offline, por lo que no calcula automáticamente índices de ajuste (ICL/IPC) que puedan desfasarse con el tiempo.\n\nPodés consultar las fuentes oficiales vigentes e ingresar manualmente el porcentaje o criterio pactado:\n• ICL (BCRA): https://www.bcra.gob.ar\n• IPC (INDEC): https://www.indec.gob.ar',
+      'Ajuste Manual e Índices Oficiales'
+    );
+  }
 }
 
 /* === src/ui/components/contractBuilderView.js === */
@@ -3386,7 +4833,7 @@ function setContractStatus(text, isUnsaved = false) {
   const el = document.getElementById('con-saved-status');
   if (!el) return;
   el.textContent = text || '';
-  el.style.color = isUnsaved ? '#fbbf24' : 'var(--accent-primary)';
+  el.style.color = isUnsaved ? 'var(--color-warning-text)' : 'var(--accent-primary)';
 }
 
 function marcarContratoEditadoManualLP() {
@@ -3414,11 +4861,56 @@ function guardarCambiosContratoLP() {
   const ta = document.getElementById('contrato-lp-texto');
   if (!p || !ta) return;
 
+  const modalEl = document.getElementById('modal-contrato-lp');
+  clearFormErrors(modalEl);
+
+  const getV = (id) => (document.getElementById(id)?.value || '').trim();
+  const errors = [];
+  const check = (id, res) => {
+    if (!res.ok) {
+      setFieldError(id, res.message, errors.length === 0);
+      errors.push(res.message);
+    }
+  };
+
+  const locDni = getV('con-locador-dni');
+  const locCuit = getV('con-locador-cuit');
+  const locEmail = getV('con-locador-email');
+  const inqCuit = getV('con-inq-cuit');
+  const inqEmail = getV('con-inq-email');
+  const fiaDni = getV('con-fiador-dni');
+  const pagoDesde = parseInt(getV('con-pago-desde'), 10);
+  const pagoHasta = parseInt(getV('con-pago-hasta'), 10);
+  const ocupantes = parseInt(getV('con-ocupantes'), 10);
+
+  if (locDni) check('con-locador-dni', validarDni(locDni));
+  if (locCuit) check('con-locador-cuit', validarCuit(locCuit));
+  if (locEmail) check('con-locador-email', validarEmail(locEmail));
+  if (inqCuit) check('con-inq-cuit', validarCuit(inqCuit));
+  if (inqEmail) check('con-inq-email', validarEmail(inqEmail));
+  if (fiaDni) check('con-fiador-dni', validarDniOCuit(fiaDni));
+
+  if (Number.isNaN(pagoDesde) || pagoDesde < 1 || pagoDesde > 28) {
+    check('con-pago-desde', { ok: false, message: 'El día inicial de pago debe estar entre 1 y 28.' });
+  }
+  if (Number.isNaN(pagoHasta) || pagoHasta < 1 || pagoHasta > 31 || (!Number.isNaN(pagoDesde) && pagoHasta < pagoDesde)) {
+    check('con-pago-hasta', { ok: false, message: 'El día límite de pago debe ser mayor o igual al inicial (máx. 31).' });
+  }
+  if (Number.isNaN(ocupantes) || ocupantes < 1 || ocupantes > 20) {
+    check('con-ocupantes', { ok: false, message: 'La cantidad máxima de ocupantes debe estar entre 1 y 20.' });
+  }
+
+  if (errors.length > 0) {
+    mostrarAlerta('Revisá los campos marcados en rojo antes de guardar:\n• ' + errors.join('\n• '), 'Validación de contrato');
+    return;
+  }
+
   const doc = buildContractDocument(p, leerFormContratoUI(p));
   doc.renderedText = ta.value;
   doc.hasManualEdits = true;
   doc.metadata.updatedAt = new Date().toISOString();
   p.contractDocument = doc;
+  p.fechaActualizacion = doc.metadata.updatedAt;
   AppState.saveCore();
 
   setContractStatus('✓ Cambios guardados', false);
@@ -3429,8 +4921,7 @@ function agregarClausulaAdicionalLP(titulo = '', texto = '', regen = true) {
   const wrap = document.getElementById('con-clausulas-extra-list');
   if (!wrap) return;
   const item = document.createElement('div');
-  item.className = 'con-extra-item';
-  item.style.cssText = 'border:1px solid var(--border-color); border-radius:8px; padding:0.5rem; background:rgba(10,25,49,0.5);';
+  item.className = 'con-extra-item con-subcard';
   item.innerHTML = `
     <div style="display:flex; gap:0.4rem; align-items:center; margin-bottom:0.4rem;">
       <input type="text" class="form-control con-extra-titulo" placeholder="Título opcional (ej: MASCOTAS, COCHERA)" style="font-size:0.78rem;" />
@@ -3456,8 +4947,7 @@ function agregarItemInventarioLP(preset = {}, regen = true) {
   const wrap = document.getElementById('con-inventory-list');
   if (!wrap) return;
   const row = document.createElement('div');
-  row.className = 'con-inv-item';
-  row.style.cssText = 'border:1px solid var(--border-color); border-radius:8px; padding:0.45rem; background:rgba(10,25,49,0.5);';
+  row.className = 'con-inv-item con-subcard';
   row.innerHTML = `
     <div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">
       <input type="text" class="form-control con-inv-name" placeholder="Ej: Cocina Morelli / Mesa comedor" style="flex:2; min-width:140px; font-size:0.78rem;" />
@@ -3495,6 +4985,7 @@ function agregarItemInventarioLP(preset = {}, regen = true) {
     el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => generarTextoContratoLP());
   });
   wrap.appendChild(row);
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects(row);
   if (regen) generarTextoContratoLP();
 }
 
@@ -3576,6 +5067,7 @@ function abrirModalContratoLP(propId) {
   } else {
     generarTextoContratoLP(true, false);
   }
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects(document.getElementById('modal-contrato-lp'));
   document.getElementById('modal-contrato-lp').classList.add('open');
 }
 
@@ -3624,7 +5116,7 @@ function registerLegacyGlobals() {
     // Core & Utils
     toLocalISO, parseLocalDate, calcularNoches, formatFechaAR, getRangoFechas, fmtMonto, ordinalEspanol,
     // Modals & Theme
-    cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme,
+    cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme, refreshCustomSelects,
     // Navigation & Selects
     switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios,
     // Dashboard
@@ -3633,15 +5125,16 @@ function registerLegacyGlobals() {
     abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
     toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
     abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
-    duplicarPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
-    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP,
+    cambiarEstadoOperativoPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
+    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, mostrarInfoAjusteManual,
+    switchInquilinosSubtab, renderContratosTab, abrirModalRescindirContrato, confirmarRescisionContrato,
     // Contracts & Inventory
     abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, agregarClausulaAdicionalLP,
     quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
     exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
     // Rentals, Calendar & Tickets
     renderReservas, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
-    abrirModalReserva, guardarReserva, editarReserva, eliminarReserva,
+    abrirModalReserva, guardarReserva, editarReserva, cancelarReserva, eliminarReserva,
     setTipoPagoReserva, actualizarRestaPagar,
     abrirArchivoTickets, renderArchivoTickets, debouncedRenderArchivoTickets,
     verTicketArchivo, copiarTicketArchivo, eliminarTicketArchivo,
@@ -3650,11 +5143,11 @@ function registerLegacyGlobals() {
     renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
     seleccionarFechaRes, destacarReservaEnCalendario,
     // Expenses
-    renderGastos, abrirModalGasto, asociarGastoReserva, guardarGasto, eliminarGasto,
+    renderGastos, abrirModalGasto, editarGasto, asociarGastoReserva, guardarGasto, eliminarGasto,
     // Finance & Reports
     aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
     renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV,
-    renderGraficoDashboard, renderReporte, exportarCSV, exportarPDF,
+    renderGraficoDashboard, aplicarFiltroEstadisticas, renderReporte, exportarCSV, exportarPDF,
     // Licensing
     instalarPWA
   };
@@ -3685,7 +5178,10 @@ function registerLegacyGlobals() {
 /* === src/app.js === */
 registerTabRenderers({
   dashboard: renderDashboard,
-  reservas: renderReservas,
+  reservas: () => {
+    if (AppState.ui.inquilinosSubtab === 'contratos') renderContratosTab();
+    else renderReservas();
+  },
   gastos: renderGastos,
   propiedades: renderPropiedades,
   reportes: renderReporte,
@@ -3703,6 +5199,7 @@ window.addEventListener('DOMContentLoaded', () => {
   AppState.loadAll();
   poblarSelectsPropiedades();
   poblarSelectAnios();
+  initCustomSelects();
   renderDashboard();
   AppState.ui.tabRenderedVersion.dashboard = AppState.ui.dataVersion;
 });

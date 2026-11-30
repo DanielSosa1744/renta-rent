@@ -1,4 +1,4 @@
-﻿/* ---- DASHBOARD METRICS ---- */
+/* ---- DASHBOARD METRICS ---- */
     .metrics-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -49,8 +49,8 @@
     }
 
     .metric-value.net { color: var(--accent-primary); }
-    .metric-value.gross { color: #38bdf8; }
-    .metric-value.expense { color: #f87171; }
+    .metric-value.gross { color: var(--color-income); }
+    .metric-value.expense { color: var(--color-expense); }
 
     .metric-sub {
       font-size: 0.75rem;
@@ -218,6 +218,11 @@
 
     .giftcard-lp-btn:hover {
       background: rgba(255, 198, 79, 0.32);
+    }
+
+    .giftcard.giftcard-mantenimiento {
+      opacity: 0.86;
+      border-style: dashed;
     }
 
 /* ---- DESKTOP RESPONSIVE (>=1024px) ---- */

@@ -67,6 +67,12 @@ export function getRangoFechas(preset, customDesde, customHasta) {
     const fin = new Date(y, qStart + 3, 0);
     return { desde: toISO(ini), hasta: toISO(fin), dias: 90 };
   }
+  if (preset === 'semestre') {
+    const sStart = m < 6 ? 0 : 6;
+    const ini = new Date(y, sStart, 1);
+    const fin = new Date(y, sStart + 6, 0);
+    return { desde: toISO(ini), hasta: toISO(fin), dias: Math.max(1, calcularNoches(toISO(ini), toISO(fin)) + 1) };
+  }
   if (preset === 'personalizado') {
     const d1 = customDesde || '1900-01-01';
     const d2 = customHasta || '2100-12-31';

@@ -1,66 +1,317 @@
 import { AppState } from '../../state/appState.js';
+import { propertyService } from '../../properties/propertyService.js';
 import { cargarChartJS, exportarReporteCSV, exportarPDF } from '../../dashboard/reportService.js';
+import { getRangoFechas, parseLocalDate, formatFechaAR } from '../../utils/dateUtils.js';
 import { fmtMonto } from '../../utils/currencyUtils.js';
 
+const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+function destroyCharts() {
+  if (AppState.ui.chartDashInstance) {
+    AppState.ui.chartDashInstance.destroy();
+    AppState.ui.chartDashInstance = null;
+  }
+  const map = AppState.ui.chartInstances || {};
+  Object.keys(map).forEach(k => {
+    if (map[k] && typeof map[k].destroy === 'function') {
+      map[k].destroy();
+    }
+    delete map[k];
+  });
+  AppState.ui.chartInstances = map;
+}
+
+function getMonthlyPaymentEffectiveDate(pg) {
+  if (pg.fechaPago && /^\d{4}-\d{2}-\d{2}$/.test(pg.fechaPago)) return pg.fechaPago;
+  if (pg.mes && /^\d{4}-\d{2}$/.test(pg.mes)) return `${pg.mes}-01`;
+  return '';
+}
+
+function isMonthlyPaymentInRange(pg, desde, hasta) {
+  const ymDesde = (desde || '').substring(0, 7);
+  const ymHasta = (hasta || '').substring(0, 7);
+  const ym = pg.mes || (pg.fechaPago ? pg.fechaPago.substring(0, 7) : '');
+  if (!ym) return false;
+  if (pg.fechaPago && desde && hasta && (hasta.substring(0, 7) === desde.substring(0, 7))) {
+    return pg.fechaPago >= desde && pg.fechaPago <= hasta;
+  }
+  return (!ymDesde || ym >= ymDesde) && (!ymHasta || ym <= ymHasta);
+}
+
+function buildTimeBuckets(desde, hasta, dias) {
+  const d1 = parseLocalDate(desde);
+  const d2 = parseLocalDate(hasta);
+  if (!d1 || !d2 || d2 < d1) {
+    return [{ key: 'total', label: 'Período', matchDate: () => true, matchMonth: () => true }];
+  }
+
+  if (dias <= 45) {
+    const buckets = [];
+    let cur = new Date(d1.getTime());
+    let w = 1;
+    while (cur <= d2 && w <= 8) {
+      const end = new Date(cur.getTime());
+      end.setDate(end.getDate() + 6);
+      if (end > d2) end.setTime(d2.getTime());
+      const startISO = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+      const endISO = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+      buckets.push({
+        key: `${startISO}_${endISO}`,
+        label: `Sem ${w} (${startISO.slice(8)}/${startISO.slice(5, 7)})`,
+        matchDate: (iso) => iso >= startISO && iso <= endISO
+      });
+      cur = new Date(end.getTime());
+      cur.setDate(cur.getDate() + 1);
+      w++;
+    }
+    return buckets;
+  }
+
+  const buckets = [];
+  let y = d1.getFullYear();
+  let m = d1.getMonth();
+  const yEnd = d2.getFullYear();
+  const mEnd = d2.getMonth();
+  let guard = 0;
+  while ((y < yEnd || (y === yEnd && m <= mEnd)) && guard < 36) {
+    const ym = `${y}-${String(m + 1).padStart(2, '0')}`;
+    buckets.push({
+      key: ym,
+      label: `${MESES_CORTOS[m]} ${String(y).slice(-2)}`,
+      matchDate: (iso) => iso.startsWith(ym),
+      matchMonth: (payYm) => payYm === ym
+    });
+    m++;
+    if (m > 11) { m = 0; y++; }
+    guard++;
+  }
+  return buckets;
+}
+
+export function aplicarFiltroEstadisticas(preset, btnEl) {
+  const ef = AppState.filters.estadisticasFilter;
+  ef.preset = preset;
+  if (btnEl) {
+    document.querySelectorAll('#est-filter-bar .period-btn').forEach(b => b.classList.remove('active'));
+    btnEl.classList.add('active');
+  }
+  const customWrap = document.getElementById('est-custom-dates');
+  if (customWrap) customWrap.style.display = (preset === 'personalizado') ? 'flex' : 'none';
+  if (preset === 'personalizado') {
+    ef.desde = document.getElementById('est-desde')?.value || '';
+    ef.hasta = document.getElementById('est-hasta')?.value || '';
+  }
+  renderGraficoDashboard();
+}
+
 export function renderGraficoDashboard() {
+  const ef = AppState.filters.estadisticasFilter || { preset: 'anio', desde: '', hasta: '' };
+  const rango = getRangoFechas(ef.preset, ef.desde, ef.hasta);
+
+  // Corrección D y E: excluir canceladas, incluir todas las propiedades (activo, mantenimiento, archivado)
+  const reservasPeriodo = AppState.bookings.filter(
+    b => b.estado !== 'cancelado' && b.fechaEntrada >= rango.desde && b.fechaEntrada <= rango.hasta
+  );
+  const gastosPeriodo = AppState.expenses.filter(
+    e => e.fecha >= rango.desde && e.fecha <= rango.hasta
+  );
+
+  const pagosLPPeriodo = [];
+  AppState.properties.forEach(p => {
+    propertyService.getAllMonthlyPayments(p).forEach(pg => {
+      if (isMonthlyPaymentInRange(pg, rango.desde, rango.hasta)) {
+        pagosLPPeriodo.push(pg);
+      }
+    });
+  });
+
+  const ingTemporario = reservasPeriodo.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  const ingContractual = pagosLPPeriodo.reduce((s, pg) => s + (pg.monto || 0), 0);
+  const ingTotal = ingTemporario + ingContractual;
+  const gasTotal = gastosPeriodo.reduce((s, e) => s + (e.importe || 0), 0);
+  const netoTotal = ingTotal - gasTotal;
+
+  const summaryEl = document.getElementById('est-kpis-summary');
+  if (summaryEl) {
+    summaryEl.innerHTML = `
+      <div class="metric-card">
+        <div class="metric-label">Ingresos Totales</div>
+        <div class="metric-value gross">${fmtMonto(ingTotal)}</div>
+        <div class="metric-sub">${formatFechaAR(rango.desde)} al ${formatFechaAR(rango.hasta)}</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Gastos Totales</div>
+        <div class="metric-value expense">${fmtMonto(gasTotal)}</div>
+        <div class="metric-sub">${gastosPeriodo.length} movimientos</div>
+      </div>
+      <div class="metric-card highlight">
+        <div class="metric-label">Balance Neto</div>
+        <div class="metric-value net">${fmtMonto(netoTotal)}</div>
+        <div class="metric-sub">${reservasPeriodo.length} reservas + ${pagosLPPeriodo.length} cobros LP</div>
+      </div>
+    `;
+  }
+
+  const noticeEl = document.getElementById('est-offline-notice');
   if (typeof window.Chart === 'undefined') {
-    cargarChartJS().then(() => renderGraficoDashboard()).catch(() => {});
+    cargarChartJS()
+      .then(() => {
+        if (noticeEl) noticeEl.style.display = 'none';
+        renderGraficoDashboard();
+      })
+      .catch(() => {
+        if (noticeEl) {
+          noticeEl.style.display = 'block';
+          noticeEl.innerHTML = '<div class="empty-state" style="padding:1rem;">No se pudo cargar la librería gráfica offline en este entorno. Los totales numéricos se muestran arriba.</div>';
+        }
+      });
     return;
   }
-  const ctx = document.getElementById('chartDashboard');
-  if (!ctx) return;
+  if (noticeEl) noticeEl.style.display = 'none';
 
-  const mesesLabels = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-  const currentYear = new Date().getFullYear();
-  const ingPorMes = new Array(12).fill(0);
-  const gasPorMes = new Array(12).fill(0);
-  const netoPorMes = new Array(12).fill(0);
+  destroyCharts();
 
-  AppState.bookings.forEach(b => {
-    if (b.fechaEntrada.startsWith(currentYear.toString())) {
-      const m = parseInt(b.fechaEntrada.substring(5, 7), 10) - 1;
-      if (m >= 0 && m < 12) ingPorMes[m] += b.importeCobrado;
-    }
+  const isLight = document.body.classList.contains('light-mode');
+  const tickColor = isLight ? '#334155' : '#B3CFE5';
+  const gridColor = isLight ? 'rgba(32, 55, 59, 0.1)' : 'rgba(255, 255, 255, 0.08)';
+  const legendColor = isLight ? '#0f172a' : '#F6FAFD';
+
+  // 1. Ingresos vs Gastos (Barras agrupadas)
+  const buckets = buildTimeBuckets(rango.desde, rango.hasta, rango.dias);
+  const ingBuckets = new Array(buckets.length).fill(0);
+  const gasBuckets = new Array(buckets.length).fill(0);
+
+  reservasPeriodo.forEach(b => {
+    const idx = buckets.findIndex(bk => bk.matchDate(b.fechaEntrada));
+    if (idx !== -1) ingBuckets[idx] += (b.importeCobrado || 0);
+  });
+  pagosLPPeriodo.forEach(pg => {
+    const payYm = pg.mes || (pg.fechaPago ? pg.fechaPago.substring(0, 7) : '');
+    const effDate = getMonthlyPaymentEffectiveDate(pg);
+    const idx = buckets.findIndex(bk => (bk.matchMonth ? bk.matchMonth(payYm) : bk.matchDate(effDate)));
+    if (idx !== -1) ingBuckets[idx] += (pg.monto || 0);
+    else if (buckets.length > 0 && payYm === rango.desde.substring(0, 7)) ingBuckets[0] += (pg.monto || 0);
+  });
+  gastosPeriodo.forEach(e => {
+    const idx = buckets.findIndex(bk => bk.matchDate(e.fecha));
+    if (idx !== -1) gasBuckets[idx] += (e.importe || 0);
   });
 
-  AppState.expenses.forEach(e => {
-    if (e.fecha.startsWith(currentYear.toString())) {
-      const m = parseInt(e.fecha.substring(5, 7), 10) - 1;
-      if (m >= 0 && m < 12) gasPorMes[m] += e.importe;
-    }
-  });
-
-  for (let i = 0; i < 12; i++) netoPorMes[i] = ingPorMes[i] - gasPorMes[i];
-
-  if (AppState.ui.chartDashInstance) AppState.ui.chartDashInstance.destroy();
-
-  AppState.ui.chartDashInstance = new window.Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: mesesLabels,
-      datasets: [
-        { label: 'Ganancia Neta', data: netoPorMes, backgroundColor: '#10b981', borderRadius: 6 },
-        { label: 'Gastos', data: gasPorMes, backgroundColor: '#ef4444', borderRadius: 6 }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: false,
-      plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
-      scales: {
-        x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
-        y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+  const ctx1 = document.getElementById('chartIngresosGastos');
+  if (ctx1) {
+    AppState.ui.chartInstances.ingresosGastos = new window.Chart(ctx1, {
+      type: 'bar',
+      data: {
+        labels: buckets.map(b => b.label),
+        datasets: [
+          { label: 'Ingresos', data: ingBuckets, backgroundColor: isLight ? '#0d9488' : '#10b981', borderRadius: 6 },
+          { label: 'Gastos', data: gasBuckets, backgroundColor: isLight ? '#dc2626' : '#ef4444', borderRadius: 6 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: { legend: { labels: { color: legendColor, font: { size: 11, weight: '700' } } } },
+        scales: {
+          x: { ticks: { color: tickColor }, grid: { display: false } },
+          y: { ticks: { color: tickColor }, grid: { color: gridColor } }
+        }
       }
-    }
-  });
+    });
+  }
+
+  // 2. Contractuales vs Reservas Temporarias (Pastel / Dona)
+  const ctx2 = document.getElementById('chartModalidad');
+  if (ctx2) {
+    const hasModData = ingContractual > 0 || ingTemporario > 0;
+    AppState.ui.chartInstances.modalidad = new window.Chart(ctx2, {
+      type: 'doughnut',
+      data: {
+        labels: hasModData ? ['Contratos Largo Plazo', 'Reservas Temporarias'] : ['Sin ingresos en el período'],
+        datasets: [{
+          data: hasModData ? [ingContractual, ingTemporario] : [1],
+          backgroundColor: hasModData
+            ? [isLight ? '#d97706' : '#f59e0b', isLight ? '#0284c7' : '#38bdf8']
+            : [isLight ? '#cbd5e1' : 'rgba(148,163,184,0.25)'],
+          borderColor: isLight ? '#ffffff' : '#0A1931',
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { color: legendColor, font: { size: 11, weight: '700' } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                if (!hasModData) return 'Sin datos';
+                const val = ctx.raw || 0;
+                const pct = ingTotal > 0 ? ((val / ingTotal) * 100).toFixed(1) : '0.0';
+                return `${ctx.label}: ${fmtMonto(val)} (${pct}%)`;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // 3. Popularidad por Canal de Reserva (Barras)
+  const ctx3 = document.getElementById('chartCanales');
+  if (ctx3) {
+    const canales = ['Airbnb', 'Booking', 'Directo', 'Otro'];
+    const countMap = new Map(canales.map(c => [c, 0]));
+    const amountMap = new Map(canales.map(c => [c, 0]));
+    reservasPeriodo.forEach(b => {
+      const ch = canales.includes(b.canal) ? b.canal : 'Otro';
+      countMap.set(ch, (countMap.get(ch) || 0) + 1);
+      amountMap.set(ch, (amountMap.get(ch) || 0) + (b.importeCobrado || 0));
+    });
+
+    AppState.ui.chartInstances.canales = new window.Chart(ctx3, {
+      type: 'bar',
+      data: {
+        labels: canales,
+        datasets: [{
+          label: 'Cantidad de Reservas',
+          data: canales.map(c => countMap.get(c) || 0),
+          backgroundColor: ['#ff5a5f', '#3b82f6', '#8b5cf6', '#64748b'],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          legend: { labels: { color: legendColor, font: { size: 11, weight: '700' } } },
+          tooltip: {
+            callbacks: {
+              afterLabel: (ctx) => `Ingresos: ${fmtMonto(amountMap.get(ctx.label) || 0)}`
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: tickColor }, grid: { display: false } },
+          y: {
+            beginAtZero: true,
+            ticks: { color: tickColor, precision: 0 },
+            grid: { color: gridColor }
+          }
+        }
+      }
+    });
+  }
 }
 
 export function renderReporte() {
   const anio = document.getElementById('rep-anio').value || new Date().getFullYear().toString();
   const propId = document.getElementById('rep-prop').value;
 
-  let bList = AppState.bookings.filter(b => b.fechaEntrada.startsWith(anio));
+  let bList = AppState.bookings.filter(b => b.estado !== 'cancelado' && b.fechaEntrada.startsWith(anio));
   let eList = AppState.expenses.filter(e => e.fecha.startsWith(anio));
 
   if (propId) {
@@ -68,8 +319,17 @@ export function renderReporte() {
     eList = eList.filter(e => e.propertyId === propId);
   }
 
-  const ing = bList.reduce((s, b) => s + b.importeCobrado, 0);
-  const gas = eList.reduce((s, e) => s + e.importe, 0);
+  let ingLP = 0;
+  const propsToCheck = propId ? AppState.properties.filter(p => p.id === propId) : AppState.properties;
+  propsToCheck.forEach(p => {
+    propertyService.getAllMonthlyPayments(p).forEach(pg => {
+      const ym = pg.mes || (pg.fechaPago ? pg.fechaPago.substring(0, 7) : '');
+      if (ym && ym.startsWith(anio)) ingLP += (pg.monto || 0);
+    });
+  });
+
+  const ing = bList.reduce((s, b) => s + (b.importeCobrado || 0), 0) + ingLP;
+  const gas = eList.reduce((s, e) => s + (e.importe || 0), 0);
   const neto = ing - gas;
 
   document.getElementById('rep-total-ingres').textContent = fmtMonto(ing);
@@ -90,13 +350,13 @@ export function renderReporte() {
       const m = catTotals[c];
       const pct = gas > 0 ? ((m / gas) * 100).toFixed(1) : 0;
       return `
-        <div style="background:rgba(15,23,42,0.4); padding:0.6rem 0.8rem; border-radius:8px; margin-bottom:0.4rem;">
+        <div class="rep-cat-row">
           <div style="display:flex; justify-content:space-between; font-size:0.85rem; font-weight:700;">
             <span>${c}</span>
             <span>${fmtMonto(m)} (${pct}%)</span>
           </div>
-          <div style="height:6px; background:rgba(255,255,255,0.1); border-radius:3px; margin-top:0.4rem; overflow:hidden;">
-            <div style="width:${pct}%; height:100%; background:var(--accent-primary);"></div>
+          <div class="rep-cat-bar-bg">
+            <div class="rep-cat-bar-fill" style="width:${pct}%;"></div>
           </div>
         </div>
       `;

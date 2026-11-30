@@ -1,4 +1,4 @@
-﻿/* ---- MODULO FINANZAS & GRILLA EXCEL ---- */
+/* ---- MODULO FINANZAS & GRILLA EXCEL ---- */
 .excel-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -7,7 +7,8 @@
   background: rgba(10, 25, 49, 0.35);
 }
 body.light-mode .excel-table-wrap {
-  background: rgba(255, 255, 255, 0.85);
+  background: #FFFFFF;
+  border-color: #CBD5E1;
 }
 .excel-table {
   width: 100%;

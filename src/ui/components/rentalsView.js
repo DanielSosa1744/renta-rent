@@ -4,9 +4,11 @@ import { rentalService } from '../../rentals/rentalService.js';
 import { calendarEngine } from '../../rentals/calendarEngine.js';
 import { ticketService } from '../../rentals/ticketService.js';
 import { diaEnContratoLargoPlazo, conflictoLargoPlazo } from '../../properties/propertyValidations.js';
+import { propertyService } from '../../properties/propertyService.js';
 import { calcularNoches, formatFechaAR, toLocalISO } from '../../utils/dateUtils.js';
 import { fmtMonto } from '../../utils/currencyUtils.js';
 import { debounce } from '../../utils/domUtils.js';
+import { clearFormErrors, setFieldError } from '../../utils/formValidators.js';
 import { cerrarModal, mostrarAlerta, mostrarConfirmacion } from './modalManager.js';
 import { switchTab, renderIfActive, poblarSelectsPropiedades } from './tabRouter.js';
 import { renderDashboard } from './dashboardView.js';
@@ -15,11 +17,54 @@ import { renderFinanzasModulo } from './financeTableView.js';
 export function renderReservas() {
   const listEl = document.getElementById('reservas-list');
   if (!listEl) return;
-  const propFiltro = document.getElementById('filtro-reserva-prop').value;
+
+  const headerActions = document.getElementById('res-header-actions');
+  const filtrosBar = document.getElementById('res-filtros-bar');
+  const aptProps = propertyService.getTemporarioAptProperties();
+
+  if (aptProps.length === 0) {
+    if (headerActions) headerActions.style.display = 'none';
+    if (filtrosBar) filtrosBar.style.display = 'none';
+    listEl.innerHTML = `
+      <div class="empty-state" style="padding:2rem 1rem;">
+        <div style="font-size:1rem; font-weight:700; color:var(--text-main); margin-bottom:0.45rem;">Sin alojamientos aptos para reservas</div>
+        <div style="font-size:0.86rem; color:var(--text-muted); line-height:1.45; max-width:440px; margin:0 auto 1rem;">
+          Esta sección solo puede utilizarse si tenés al menos un alojamiento activo de modalidad temporaria. Los alojamientos con contrato vigente, en mantenimiento o archivados no admiten reservas temporarias.
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="switchTab('propiedades'); abrirModalPropiedad();">+ Crear Alojamiento Temporario</button>
+      </div>
+    `;
+    return;
+  }
+
+  if (headerActions) headerActions.style.display = 'flex';
+  if (filtrosBar) filtrosBar.style.display = 'block';
+
+  const propFiltro = document.getElementById('filtro-reserva-prop')?.value || '';
+  const canalFiltro = document.getElementById('filtro-reserva-canal')?.value || '';
+  const nochesFiltro = document.getElementById('filtro-reserva-noches')?.value || '';
+  const estadoFiltro = document.getElementById('filtro-reserva-estado')?.value || 'activas';
 
   const hoyStr = toLocalISO();
-  let list = AppState.bookings.filter(b => b.fechaSalida >= hoyStr);
-  if (propFiltro) list = list.filter(b => b.propertyId === propFiltro);
+  let list = AppState.bookings.filter(b => {
+    const st = rentalService.getStatus(b, hoyStr);
+    const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+
+    if (propFiltro && b.propertyId !== propFiltro) return false;
+    if (canalFiltro && b.canal !== canalFiltro) return false;
+    if (nochesFiltro) {
+      if (nochesFiltro === '1-2' && !(noches >= 1 && noches <= 2)) return false;
+      if (nochesFiltro === '3-6' && !(noches >= 3 && noches <= 6)) return false;
+      if (nochesFiltro === '7-14' && !(noches >= 7 && noches <= 14)) return false;
+      if (nochesFiltro === '15+' && !(noches >= 15)) return false;
+    }
+    if (estadoFiltro === 'activas') {
+      if (st.key !== 'proximo' && st.key !== 'en_curso') return false;
+    } else if (estadoFiltro && estadoFiltro !== 'todas') {
+      if (st.key !== estadoFiltro) return false;
+    }
+    return true;
+  });
 
   if (list.length === 0) {
     listEl.innerHTML = '<div class="empty-state">No hay reservas creadas para los filtros seleccionados.</div>';
@@ -36,61 +81,71 @@ export function renderReservas() {
     arr.push(e);
   });
 
-  listEl.innerHTML = list.sort((a, b) => a.fechaEntrada.localeCompare(b.fechaEntrada)).map(b => {
-    bookMap.set(b.id, b);
-    const prop = propMap.get(b.propertyId);
-    const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
-    const canalClass = `channel-${b.canal.toLowerCase()}`;
-    const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+  const sortAsc = estadoFiltro === 'activas' || estadoFiltro === 'proximo' || estadoFiltro === 'en_curso';
+  listEl.innerHTML = list
+    .sort((a, b) => sortAsc ? a.fechaEntrada.localeCompare(b.fechaEntrada) : b.fechaEntrada.localeCompare(a.fechaEntrada))
+    .map(b => {
+      bookMap.set(b.id, b);
+      const prop = propMap.get(b.propertyId);
+      const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
+      const canalClass = `channel-${b.canal.toLowerCase()}`;
+      const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+      const st = rentalService.getStatus(b, hoyStr);
+      const propLabel = prop ? (prop.estadoOperativo === 'archivado' ? `${prop.nombre} (Archivado)` : prop.nombre) : 'Propiedad';
 
-    return `
-      <div class="list-card">
-        <div class="list-card-header">
-          <div>
-            <div class="list-card-title">${prop ? prop.nombre : 'Propiedad'}</div>
-            <div class="list-card-sub" style="font-weight:600; color:var(--text-main); margin-top:2px;">${b.huesped || 'Reserva sin nombre'}</div>
-            <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
+      return `
+        <div class="list-card${b.estado === 'cancelado' ? ' is-canceled' : ''}">
+          <div class="list-card-header">
+            <div>
+              <div class="list-card-title">${propLabel}</div>
+              <div class="list-card-sub" style="font-weight:600; color:var(--text-main); margin-top:2px;">${b.huesped || 'Reserva sin nombre'}</div>
+              <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
+            </div>
+            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.25rem;">
+              <span class="channel-badge ${canalClass}">${b.canal}</span>
+              <span class="status-badge ${st.badgeClass}">${st.label}</span>
+            </div>
           </div>
-          <span class="channel-badge ${canalClass}">${b.canal}</span>
-        </div>
-        <div class="profit-breakdown">
-          <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
-          <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
-          <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
-          <div class="profit-row"><span>Comisión Canal:</span> <span style="color:#f87171;">-${fmtMonto(rent.comisiones)}</span></div>
-          <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:#f87171;">-${fmtMonto(rent.limpieza)}</span></div>
-          ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:#f87171;">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
-          <div class="profit-row net">
-            <span>Ganancia Real de la Reserva:</span>
-            <span>${fmtMonto(rent.neto)}</span>
+          <div class="profit-breakdown">
+            <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
+            <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
+            <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
+            <div class="profit-row"><span>Comisión Canal:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.comisiones)}</span></div>
+            <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.limpieza)}</span></div>
+            ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
+            <div class="profit-row net">
+              <span>Ganancia Real de la Reserva:</span>
+              <span>${fmtMonto(rent.neto)}</span>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.4rem;">
+            <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
+            ${b.estado !== 'cancelado' ? `<button class="btn btn-secondary btn-sm" onclick="cancelarReserva('${b.id}')">Cancelar</button>` : ''}
+            <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
           </div>
         </div>
-        <div style="display:flex; justify-content:flex-end; gap:0.4rem; margin-top:0.4rem;">
-          <button class="btn btn-secondary btn-sm" onclick="asociarGastoReserva('${b.id}', '${b.propertyId}')">+ Gasto</button>
-          <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
-          <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
-        </div>
-      </div>
-    `;
-  }).join('');
+      `;
+    }).join('');
 }
 
 export function actualizarRestaPagar() {
   const inpTotal = document.getElementById('res-costo-total');
   const inpSena = document.getElementById('res-importe');
-  let total = parseFloat(inpTotal.value) || 0;
-  let sena = parseFloat(inpSena.value) || 0;
-  if (total < 0) { total = 0; inpTotal.value = ''; }
-  if (sena < 0) { sena = 0; inpSena.value = ''; }
-  if (total > 0 && sena > total) {
-    sena = total;
-    inpSena.value = total;
-  }
+  const total = Math.max(0, parseFloat(inpTotal?.value) || 0);
+  const sena = Math.max(0, parseFloat(inpSena?.value) || 0);
   const resta = Math.max(0, total - sena);
   const grp = document.getElementById('res-resta-group');
   const el = document.getElementById('res-resta-pagar');
-  if (grp) grp.style.display = (total > 0 && sena < total) ? 'block' : 'none';
-  if (el) el.textContent = fmtMonto(resta);
+  if (grp) grp.style.display = (AppState.ui.tipoPagoReserva === 'parcial' && (total > 0 || sena > 0)) ? 'block' : 'none';
+  if (el) {
+    if (sena > total) {
+      el.textContent = 'Seña supera el total';
+      el.style.color = 'var(--color-expense)';
+    } else {
+      el.textContent = fmtMonto(resta);
+      el.style.color = 'var(--accent-warning)';
+    }
+  }
 }
 
 export function recalcularCostoReservaPorNoches(actualizarTotal = true) {
@@ -146,7 +201,7 @@ export function renderResCalendario() {
   const sal = document.getElementById('res-salida').value;
   const propId = document.getElementById('res-propiedad').value;
   const editId = document.getElementById('res-id').value;
-  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId);
+  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId && b.estado !== 'cancelado');
 
   calendarEngine.buildMonthGrid(grid, label, AppState.ui.resCalFecha, (d, dateStr, hoyStr) => {
     const cell = document.createElement('div');
@@ -189,7 +244,7 @@ export function seleccionarFechaRes(dateStr) {
   const inpOut = document.getElementById('res-salida');
   const propId = document.getElementById('res-propiedad').value;
   const editId = document.getElementById('res-id').value;
-  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId);
+  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId && b.estado !== 'cancelado');
 
   if (diaEnContratoLargoPlazo(propId, dateStr)) {
     mostrarAlerta('Esa fecha pertenece a un contrato de alquiler a largo plazo vigente.', 'Alojamiento alquilado');
@@ -230,7 +285,7 @@ export function renderCalendarioPropiedad() {
   const label = document.getElementById('cal-month-label');
   if (!grid || !label) return;
 
-  const propBookings = AppState.bookings.filter(b => b.propertyId === AppState.ui.propDetalleActualId);
+  const propBookings = AppState.bookings.filter(b => b.propertyId === AppState.ui.propDetalleActualId && b.estado !== 'cancelado');
   const hlId = AppState.ui.highlightedBookingId;
 
   calendarEngine.buildMonthGrid(grid, label, AppState.ui.calFechaActual, (d, dateStr, hoyStr) => {
@@ -283,11 +338,12 @@ export function destacarReservaEnCalendario(bookingId) {
 }
 
 export function abrirModalReserva() {
-  if (AppState.properties.length === 0) {
-    alert('Debés crear al menos un alojamiento antes de registrar una reserva.');
+  if (propertyService.getTemporarioAptProperties().length === 0) {
+    mostrarAlerta('Necesitás al menos un alojamiento activo de modalidad temporaria antes de registrar una reserva.', 'Sin alojamientos aptos');
     switchTab('propiedades');
     return;
   }
+  clearFormErrors('form-reserva');
   document.getElementById('res-id').value = '';
   document.getElementById('res-huesped').value = '';
   document.getElementById('res-canal').value = '';
@@ -306,29 +362,50 @@ export function abrirModalReserva() {
   document.getElementById('res-costo-total').value = '';
   setTipoPagoReserva('total');
   actualizarTarifaSugeridaReserva();
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
   document.getElementById('modal-reserva').classList.add('open');
 }
 
 export function guardarReserva(e) {
   e.preventDefault();
+  clearFormErrors('form-reserva');
+
   const id = document.getElementById('res-id').value || 'res_' + Date.now();
   const propertyId = document.getElementById('res-propiedad').value;
   const huesped = document.getElementById('res-huesped').value.trim();
-  const cantHuespedes = Math.max(1, parseInt(document.getElementById('res-cant-huespedes')?.value, 10) || 1);
+  const cantHuespedes = parseInt(document.getElementById('res-cant-huespedes')?.value, 10);
   const fechaEntrada = document.getElementById('res-entrada').value;
   const fechaSalida = document.getElementById('res-salida').value;
   const canal = document.getElementById('res-canal').value;
-  if (!canal) { mostrarAlerta('Por favor elegí un canal.', 'Canal requerido'); return; }
+  const rawTotal = document.getElementById('res-costo-total').value;
+  const rawSena = document.getElementById('res-importe').value;
+  const costoTotal = rawTotal === '' ? 0 : parseFloat(rawTotal);
+  const sena = rawSena === '' ? 0 : parseFloat(rawSena);
 
-  const costoTotal = Math.max(0, parseFloat(document.getElementById('res-costo-total').value) || 0);
-  let importeCobrado = (AppState.ui.tipoPagoReserva === 'total')
-    ? costoTotal
-    : Math.max(0, parseFloat(document.getElementById('res-importe').value) || 0);
-  if (costoTotal > 0 && importeCobrado > costoTotal) importeCobrado = costoTotal;
+  let hasError = false;
+  const flagError = (fid, msg) => { setFieldError(fid, msg, !hasError); hasError = true; };
+
+  if (!propertyId) flagError('res-propiedad', 'Seleccioná un alojamiento válido.');
+  if (Number.isNaN(cantHuespedes) || cantHuespedes < 1) flagError('res-cant-huespedes', 'La cantidad de huéspedes debe ser al menos 1.');
+  if (!canal) flagError('res-canal', 'Elegí un canal de reserva.');
+  if (Number.isNaN(costoTotal) || costoTotal < 0) flagError('res-costo-total', 'El costo total no puede ser negativo.');
+
+  if (AppState.ui.tipoPagoReserva === 'parcial') {
+    if (Number.isNaN(sena) || sena < 0) {
+      flagError('res-importe', 'La seña no puede ser negativa.');
+    } else if (sena > 0 && costoTotal <= 0) {
+      flagError('res-costo-total', 'Ingresá el costo total de la reserva para calcular la seña.');
+    } else if (sena > costoTotal) {
+      flagError('res-importe', 'La seña no puede ser mayor al costo total de la reserva.');
+    }
+  }
+
+  if (hasError) return;
 
   const check = rentalService.validateBooking(propertyId, fechaEntrada, fechaSalida, id);
   if (!check.ok) { mostrarAlerta(check.message, check.title); return; }
 
+  const importeCobrado = (AppState.ui.tipoPagoReserva === 'total') ? costoTotal : Math.max(0, sena);
   rentalService.upsert({ id, propertyId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal, importeCobrado });
   cerrarModal('modal-reserva');
   poblarSelectsPropiedades();
@@ -340,6 +417,7 @@ export function guardarReserva(e) {
 export function editarReserva(id) {
   const b = AppState.bookings.find(x => x.id === id);
   if (!b) return;
+  clearFormErrors('form-reserva');
   document.getElementById('res-id').value = b.id;
   document.getElementById('res-propiedad').value = b.propertyId;
   document.getElementById('res-huesped').value = b.huesped || '';
@@ -367,7 +445,18 @@ export function editarReserva(id) {
   setTipoPagoReserva(esParcial ? 'parcial' : 'total');
   document.getElementById('reserva-modal-title').textContent = 'Editar Reserva';
   AppState.ui.resSelectStep = 0;
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
   document.getElementById('modal-reserva').classList.add('open');
+}
+
+export function cancelarReserva(id) {
+  mostrarConfirmacion('¿Marcar esta reserva como cancelada? Se conservará en el historial pero no computará ocupación, ADR ni ingresos.', () => {
+    rentalService.cancel(id);
+    poblarSelectsPropiedades();
+    renderIfActive('dashboard', renderDashboard);
+    renderIfActive('reservas', renderReservas);
+    renderIfActive('finanzas', renderFinanzasModulo);
+  }, 'Cancelar Reserva');
 }
 
 export function eliminarReserva(id) {
@@ -447,6 +536,7 @@ export function eliminarTicketArchivo(id) {
 }
 
 export function generarTicketDesdeForm() {
+  clearFormErrors('form-reserva');
   const id = document.getElementById('res-id').value || 'res_' + Date.now();
   const propId = document.getElementById('res-propiedad').value;
   const p = AppState.properties.find(x => x.id === propId);
@@ -455,9 +545,14 @@ export function generarTicketDesdeForm() {
   const fechaEntrada = document.getElementById('res-entrada').value;
   const fechaSalida = document.getElementById('res-salida').value;
   const canal = document.getElementById('res-canal').value;
-  const total = parseFloat(document.getElementById('res-costo-total').value) || 0;
-  const sena = parseFloat(document.getElementById('res-importe').value) || 0;
+  const total = Math.max(0, parseFloat(document.getElementById('res-costo-total').value) || 0);
+  const sena = Math.max(0, parseFloat(document.getElementById('res-importe').value) || 0);
   const noches = (fechaEntrada && fechaSalida) ? calcularNoches(fechaEntrada, fechaSalida) : 0;
+
+  if (AppState.ui.tipoPagoReserva === 'parcial' && ((sena > 0 && total <= 0) || sena > total)) {
+    setFieldError('res-importe', 'La seña no puede superar el costo total de la reserva.');
+    return;
+  }
 
   if (fechaEntrada && fechaSalida && fechaSalida > fechaEntrada) {
     const check = rentalService.validateBooking(propId, fechaEntrada, fechaSalida, id);
@@ -465,7 +560,8 @@ export function generarTicketDesdeForm() {
       mostrarAlerta(check.message, check.title);
       return;
     }
-    rentalService.upsert({ id, propertyId: propId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal: total, importeCobrado: sena });
+    const importeCobrado = (AppState.ui.tipoPagoReserva === 'total') ? total : sena;
+    rentalService.upsert({ id, propertyId: propId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal: total, importeCobrado });
     poblarSelectsPropiedades();
     renderIfActive('dashboard', renderDashboard);
     renderIfActive('reservas', renderReservas);
@@ -548,18 +644,20 @@ export function abrirHistorialReservas(propIdFiltro = null) {
   if (!listEl) return;
   const hoyStr = toLocalISO();
   const pasadas = AppState.bookings
-    .filter(b => b.fechaSalida < hoyStr && (!propIdFiltro || b.propertyId === propIdFiltro))
+    .filter(b => (b.fechaSalida < hoyStr || b.estado === 'cancelado') && (!propIdFiltro || b.propertyId === propIdFiltro))
     .sort((a, b) => b.fechaSalida.localeCompare(a.fechaSalida));
-  const totalHist = pasadas.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  const totalHist = pasadas.filter(b => b.estado !== 'cancelado').reduce((s, b) => s + (b.importeCobrado || 0), 0);
 
   if (pasadas.length === 0) {
-    listEl.innerHTML = '<div class="empty-state" style="padding:1.5rem;">No hay reservas pasadas en el historial.</div>';
+    listEl.innerHTML = '<div class="empty-state" style="padding:1.5rem;">No hay reservas pasadas o canceladas en el historial.</div>';
   } else {
     const propMap = new Map(AppState.properties.map(x => [x.id, x]));
-    listEl.innerHTML = '<div style="font-size:0.85rem;font-weight:700;color:var(--accent-primary);margin-bottom:0.65rem;">Total histórico (' + pasadas.length + ' reservas): ' + fmtMonto(totalHist) + '</div>' + pasadas.map(b => {
+    listEl.innerHTML = '<div style="font-size:0.85rem;font-weight:700;color:var(--accent-primary);margin-bottom:0.65rem;">Total histórico vigente (' + pasadas.filter(b => b.estado !== 'cancelado').length + ' reservas): ' + fmtMonto(totalHist) + '</div>' + pasadas.map(b => {
       const p = propMap.get(b.propertyId);
       const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
-      return '<div class="list-card" style="padding:0.8rem;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + (p ? p.nombre : 'Propiedad') + '</div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + fmtMonto(b.importeCobrado || 0) + '</div><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');eliminarReserva(\'' + b.id + '\')">X</button></div></div></div>';
+      const st = rentalService.getStatus(b, hoyStr);
+      const propLabel = p ? (p.estadoOperativo === 'archivado' ? p.nombre + ' (Archivado)' : p.nombre) : 'Propiedad';
+      return '<div class="list-card" style="padding:0.8rem;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + propLabel + ' <span class="status-badge ' + st.badgeClass + '">' + st.label + '</span></div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + (b.estado === 'cancelado' ? '$0' : fmtMonto(b.importeCobrado || 0)) + '</div><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');eliminarReserva(\'' + b.id + '\')">X</button></div></div></div>';
     }).join('');
   }
   document.getElementById('modal-historial-reservas').classList.add('open');

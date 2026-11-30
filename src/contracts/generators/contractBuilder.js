@@ -96,7 +96,7 @@ export function buildContractDocument(p, formInput) {
       adjustment: {
         enabled: true,
         frequency: (p.ajusteFrecuencia || 'Semestral').toLowerCase(),
-        index: p.ajusteIndice || 'ICL'
+        index: p.ajusteManual || p.ajusteIndice || 'Criterio pactado manualmente entre las partes'
       },
       lateInterest: {
         type: tipoIntereses,

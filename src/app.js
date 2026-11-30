@@ -1,10 +1,12 @@
 import { AppState } from './state/appState.js';
 import { initLicenciaAndPWA } from './modules/licensing/licenseService.js';
 import { initThemeAndDatePickers, initBackHandler, initWheelGuard } from './ui/components/modalManager.js';
+import { initCustomSelects } from './ui/components/customSelect.js';
 import { registerTabRenderers, switchTab, poblarSelectsPropiedades, poblarSelectAnios } from './ui/components/tabRouter.js';
 import { renderDashboard } from './ui/components/dashboardView.js';
 import { renderPropiedades } from './ui/components/propertiesView.js';
 import { renderReservas } from './ui/components/rentalsView.js';
+import { renderContratosTab } from './ui/components/contractsListView.js';
 import { renderGastos } from './ui/components/expensesView.js';
 import { renderFinanzasModulo } from './ui/components/financeTableView.js';
 import { renderGraficoDashboard, renderReporte } from './ui/components/reportsView.js';
@@ -12,7 +14,10 @@ import { registerLegacyGlobals } from './ui/legacyBridge.js';
 
 registerTabRenderers({
   dashboard: renderDashboard,
-  reservas: renderReservas,
+  reservas: () => {
+    if (AppState.ui.inquilinosSubtab === 'contratos') renderContratosTab();
+    else renderReservas();
+  },
   gastos: renderGastos,
   propiedades: renderPropiedades,
   reportes: renderReporte,
@@ -30,6 +35,7 @@ window.addEventListener('DOMContentLoaded', () => {
   AppState.loadAll();
   poblarSelectsPropiedades();
   poblarSelectAnios();
+  initCustomSelects();
   renderDashboard();
   AppState.ui.tabRenderedVersion.dashboard = AppState.ui.dataVersion;
 });

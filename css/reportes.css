@@ -1,4 +1,4 @@
-﻿/* ---- BANNER / PROMO ---- */
+/* ---- BANNER / PROMO ---- */
     .promo-banner {
       background: linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(139, 92, 246, 0.15));
       border: 1px solid rgba(59, 130, 246, 0.3);
@@ -41,6 +41,11 @@
       margin-bottom: 1rem;
     }
 
+    body.light-mode .period-selector {
+      background: #E2E8F0;
+      border-color: #CBD5E1;
+    }
+
     .period-btn {
       flex: 1;
       padding: 0.45rem;
@@ -60,9 +65,40 @@
       color: var(--text-main);
     }
 
+    body.light-mode .period-btn {
+      color: #475569;
+    }
+
+    body.light-mode .period-btn.active {
+      background: #FFFFFF;
+      color: #0F172A;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+    }
+
     .chart-container {
       position: relative;
       height: 220px;
       width: 100%;
+    }
+
+    .rep-cat-row {
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-color);
+      padding: 0.6rem 0.8rem;
+      border-radius: 8px;
+      margin-bottom: 0.4rem;
+    }
+
+    .rep-cat-bar-bg {
+      height: 6px;
+      background: var(--border-color);
+      border-radius: 3px;
+      margin-top: 0.4rem;
+      overflow: hidden;
+    }
+
+    .rep-cat-bar-fill {
+      height: 100%;
+      background: var(--accent-primary);
     }
 

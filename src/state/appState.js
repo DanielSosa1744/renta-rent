@@ -1,6 +1,6 @@
 import { STORAGE_KEYS } from '../config/constants.js';
 import { storageService } from '../storage/storageService.js';
-import { migrateProperties, migrateBookings, createSeedData } from '../storage/migrations.js';
+import { migrateProperties, migrateBookings, migrateExpenses, createSeedData } from '../storage/migrations.js';
 import { debounce } from '../utils/domUtils.js';
 
 export const AppState = {
@@ -11,6 +11,11 @@ export const AppState = {
 
   filters: {
     periodoFiltro: 'mes',
+    estadisticasFilter: {
+      preset: 'anio',
+      desde: '',
+      hasta: ''
+    },
     globalFilter: {
       preset: 'mes',
       desde: '',
@@ -31,6 +36,7 @@ export const AppState = {
     resSelectStep: 0,
     tipoPagoReserva: 'total',
     chartDashInstance: null,
+    chartInstances: {},
     lastTicketCanvas: null,
     dataVersion: 1,
     tabRenderedVersion: {}
@@ -71,7 +77,7 @@ export const AppState = {
 
     this.properties = migrateProperties(Array.isArray(props) ? props : []);
     this.bookings = migrateBookings(Array.isArray(books) ? books : []);
-    this.expenses = Array.isArray(exps) ? exps : [];
+    this.expenses = migrateExpenses(Array.isArray(exps) ? exps : []);
     this.tickets = storageService.load(STORAGE_KEYS.TICKETS, []) || [];
 
     if (this.properties.length === 0) {

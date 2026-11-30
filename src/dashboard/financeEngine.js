@@ -1,4 +1,5 @@
 import { AppState } from '../state/appState.js';
+import { propertyService } from '../properties/propertyService.js';
 import { calcularNoches, formatFechaAR, getRangoFechas, toLocalISO } from '../utils/dateUtils.js';
 import { downloadBlob } from '../utils/domUtils.js';
 
@@ -26,16 +27,32 @@ export function calcularRentabilidadReserva(reservaId, bookingMap, expByBookingM
 }
 
 export function calcularResumenPropiedad(propId, desde, hasta, diasPeriodo = 30) {
-  const res = AppState.bookings.filter(b => b.propertyId === propId && b.fechaEntrada >= desde && b.fechaEntrada <= hasta);
+  const res = AppState.bookings.filter(
+    b => b.propertyId === propId &&
+      b.estado !== 'cancelado' &&
+      b.fechaEntrada >= desde &&
+      b.fechaEntrada <= hasta
+  );
   const gas = AppState.expenses.filter(e => e.propertyId === propId && e.fecha >= desde && e.fecha <= hasta);
 
   let nochesOcupadas = 0;
-  let ingresosBrutos = 0;
+  let ingresosTemporarios = 0;
   let comisiones = 0;
   res.forEach(b => {
     nochesOcupadas += calcularNoches(b.fechaEntrada, b.fechaSalida);
-    ingresosBrutos += (b.importeCobrado || 0);
+    ingresosTemporarios += (b.importeCobrado || 0);
   });
+
+  const prop = propertyService.getById(propId);
+  const ymDesde = (desde || '').substring(0, 7);
+  const ymHasta = (hasta || '').substring(0, 7);
+  const pagosLP = propertyService.getAllMonthlyPayments(prop).filter(pg => {
+    const mes = pg.mes || (pg.fechaPago ? pg.fechaPago.substring(0, 7) : '');
+    if (!mes) return false;
+    return (!ymDesde || mes >= ymDesde) && (!ymHasta || mes <= ymHasta);
+  });
+  const ingresosContractuales = pagosLP.reduce((s, pg) => s + (pg.monto || 0), 0);
+  const ingresosBrutos = ingresosTemporarios + ingresosContractuales;
 
   const gastosPorCategoria = {};
   let gastosTotales = 0;
@@ -55,7 +72,8 @@ export function calcularResumenPropiedad(propId, desde, hasta, diasPeriodo = 30)
 
   return {
     cantidadReservas, nochesOcupadas, promedioEstadia, ocupacionPct,
-    ingresosBrutos, comisiones, ingresosNetos,
+    ingresosBrutos, ingresosTemporarios, ingresosContractuales, cobrosContractuales: pagosLP.length,
+    comisiones, ingresosNetos,
     gastosTotales, gastosPorCategoria,
     balanceNeto, rentabilidadPct
   };
@@ -83,12 +101,14 @@ export function exportarExcelCSVData(propFiltro = '', canalFiltro = '') {
   rows.forEach(b => {
     bookMap.set(b.id, b);
     const p = propMap.get(b.propertyId);
+    const esCancelada = b.estado === 'cancelado';
     const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
-    const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+    const noches = esCancelada ? 0 : calcularNoches(b.fechaEntrada, b.fechaSalida);
     const total = b.costoTotal || b.importeCobrado || 0;
-    const pagado = b.importeCobrado || 0;
-    const estado = (total > 0 && pagado < total) ? 'Seña' : 'Pagado';
-    csv += `${formatFechaAR(b.fechaEntrada)};"${p ? p.nombre : 'Propiedad'}";"${b.huesped || 'Sin nombre'}";${b.canal};${formatFechaAR(b.fechaEntrada)};${formatFechaAR(b.fechaSalida)};${noches};${rent.bruto};${rent.totalGastos};${rent.neto};${estado}\r\n`;
+    const pagado = esCancelada ? 0 : (b.importeCobrado || 0);
+    const estado = esCancelada ? 'Cancelado' : ((total > 0 && pagado < total) ? 'Seña' : 'Pagado');
+    const propLabel = p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'Propiedad';
+    csv += `${formatFechaAR(b.fechaEntrada)};"${propLabel}";"${b.huesped || 'Sin nombre'}";${b.canal};${formatFechaAR(b.fechaEntrada)};${formatFechaAR(b.fechaSalida)};${noches};${pagado};${rent.totalGastos};${pagado - rent.totalGastos};${estado}\r\n`;
   });
 
   downloadBlob(csv, `Planilla_Finanzas_RentaRent_${toLocalISO()}.csv`, 'text/csv;charset=utf-8;');

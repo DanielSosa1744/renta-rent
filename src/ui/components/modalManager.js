@@ -36,6 +36,10 @@ export function toggleTheme() {
   storageService.save(STORAGE_KEYS.THEME, isLight ? 'light' : 'dark');
   const btn = document.getElementById('theme-toggle-btn');
   if (btn) btn.textContent = isLight ? '🌙' : '☀️';
+  const grafTab = document.getElementById('tab-graficos');
+  if (grafTab && grafTab.classList.contains('active') && typeof window.renderGraficoDashboard === 'function') {
+    window.renderGraficoDashboard();
+  }
 }
 
 export function initThemeAndDatePickers() {
@@ -81,13 +85,15 @@ export function initBackHandler(onSwitchDashboard) {
 }
 
 export function initWheelGuard() {
-  document.addEventListener('wheel', (e) => {
+  const handleWheel = (e) => {
     const active = document.activeElement;
     if (active && active.tagName === 'INPUT' && active.type === 'number') {
       active.blur();
     }
-    if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'number') {
+    const targetNum = e.target && e.target.closest ? e.target.closest('input[type="number"]') : null;
+    if (targetNum || (active && active.tagName === 'INPUT' && active.type === 'number')) {
       e.preventDefault();
     }
-  }, { passive: false });
+  };
+  document.addEventListener('wheel', handleWheel, { passive: false, capture: true });
 }

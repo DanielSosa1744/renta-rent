@@ -20,7 +20,7 @@ export const BASE_CLAUSES = {
   RENT_ADJUSTMENT: {
     render: (doc) => ({
       titulo: 'AJUSTE',
-      body: `El canon locativo se actualizará de forma ${doc.financials.adjustment.frequency} según ${doc.financials.adjustment.index}, conforme lo libremente acordado entre las partes en los términos del DNU N.° 70/2023. El nuevo valor se calculará multiplicando el canon vigente por la variación acumulada del índice en el período de actualización, tomando los valores publicados por el organismo oficial competente correspondientes al período inmediato anterior al ajuste. En caso de que el índice no hubiera sido publicado a la fecha de vencimiento del período, se aplicará el último valor disponible, ajustándose retroactivamente una vez publicado el definitivo.`
+      body: `El canon locativo se actualizará de forma ${doc.financials.adjustment.frequency} conforme el criterio acordado manualmente entre las partes (${doc.financials.adjustment.index}), en los términos de la normativa vigente (DNU N.° 70/2023 y CCyCN). En caso de haberse pactado un índice oficial de referencia (como ICL del BCRA o IPC del INDEC), las partes verificarán manualmente su publicación oficial correspondiente al período inmediato anterior al ajuste, dejándose constancia escrita del nuevo monto resultante.`
     })
   },
   PAYMENT_METHOD: {

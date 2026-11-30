@@ -32,23 +32,26 @@ export function renderGrillaExcel() {
     .map(b => {
       bookMap.set(b.id, b);
       const p = propMap.get(b.propertyId);
+      const esCancelada = b.estado === 'cancelado';
       const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
-      const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+      const noches = esCancelada ? 0 : calcularNoches(b.fechaEntrada, b.fechaSalida);
       const total = b.costoTotal || b.importeCobrado || 0;
-      const pagado = b.importeCobrado || 0;
-      const estado = (total > 0 && pagado < total) ? 'Seña' : 'Pagado';
+      const pagado = esCancelada ? 0 : (b.importeCobrado || 0);
+      const estado = esCancelada ? 'Cancelado' : ((total > 0 && pagado < total) ? 'Seña' : 'Pagado');
+      const propLabel = p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'Propiedad';
       return {
         id: b.id,
+        cancelada: esCancelada,
         fecha: b.fechaEntrada,
-        propiedad: p ? p.nombre : 'Propiedad',
+        propiedad: propLabel,
         huesped: b.huesped || 'Sin nombre',
         canal: b.canal || '-',
         checkin: b.fechaEntrada,
         checkout: b.fechaSalida,
         noches,
-        ingreso: rent.bruto,
+        ingreso: pagado,
         gasto: rent.totalGastos,
-        resultado: rent.neto,
+        resultado: pagado - rent.totalGastos,
         estado
       };
     });
@@ -75,7 +78,7 @@ export function renderGrillaExcel() {
     const sumGas = rows.reduce((s, r) => s + r.gasto, 0);
     const sumRes = rows.reduce((s, r) => s + r.resultado, 0);
     const sumNoches = rows.reduce((s, r) => s + r.noches, 0);
-    consTotEl.innerHTML = `Reservas: <strong>${rows.length}</strong> | Noches: <strong>${sumNoches}</strong> | Ingresos: <strong style="color:#38bdf8;">${fmtMonto(sumIng)}</strong> | Gastos: <strong style="color:#f87171;">-${fmtMonto(sumGas)}</strong> | Neto: <strong style="color:var(--accent-primary);">${fmtMonto(sumRes)}</strong>`;
+    consTotEl.innerHTML = `Reservas: <strong>${rows.length}</strong> | Noches: <strong>${sumNoches}</strong> | Ingresos: <strong style="color:var(--color-income);">${fmtMonto(sumIng)}</strong> | Gastos: <strong style="color:var(--color-expense);">-${fmtMonto(sumGas)}</strong> | Neto: <strong style="color:var(--accent-primary);">${fmtMonto(sumRes)}</strong>`;
   }
 
   if (rows.length === 0) {
@@ -92,8 +95,8 @@ export function renderGrillaExcel() {
       <td>${formatFechaAR(r.checkin)}</td>
       <td>${formatFechaAR(r.checkout)}</td>
       <td>${r.noches}</td>
-      <td style="color:#38bdf8;font-weight:700;">${fmtMonto(r.ingreso)}</td>
-      <td style="color:#f87171;">-${fmtMonto(r.gasto)}</td>
+      <td style="color:var(--color-income);font-weight:700;">${fmtMonto(r.ingreso)}</td>
+      <td style="color:var(--color-expense);">-${fmtMonto(r.gasto)}</td>
       <td style="color:var(--accent-primary);font-weight:800;">${fmtMonto(r.resultado)}</td>
       <td>${r.estado}</td>
       <td style="display:flex;gap:0.3rem;"><button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.5rem;font-size:0.72rem;" onclick="generarTicketReserva('${r.id}')">Ver</button><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="eliminarReserva('${r.id}')">X</button></td>
@@ -117,15 +120,17 @@ export function renderFinanzasModulo() {
       totIng += r.ingresosBrutos;
       totGas += r.gastosTotales;
       totRes += r.balanceNeto;
+      const badgeCls = p.estadoOperativo === 'archivado' ? 'archivado' : (p.estadoOperativo === 'mantenimiento' ? 'mantenimiento' : 'activa');
+      const badgeLbl = p.estadoOperativo === 'archivado' ? 'Archivado' : (p.estadoOperativo === 'mantenimiento' ? 'Mantenimiento' : 'Activa');
       return `
         <div class="list-card" style="padding:0.9rem;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
             <strong style="font-size:0.95rem;">${p.nombre}</strong>
-            <span class="prop-status-badge ${p.activa === false ? 'inactiva' : 'activa'}">${p.activa === false ? 'Inactiva' : 'Activa'}</span>
+            <span class="prop-status-badge ${badgeCls}">${badgeLbl}</span>
           </div>
           <div class="profit-breakdown" style="margin-top:0.25rem;">
-            <div class="profit-row"><span>Ingresos (${r.cantidadReservas} res / ${r.nochesOcupadas}n • ${r.ocupacionPct}% ocup.):</span><span style="color:#38bdf8;font-weight:700;">${fmtMonto(r.ingresosBrutos)}</span></div>
-            <div class="profit-row"><span>Gastos totales:</span><span style="color:#f87171;">-${fmtMonto(r.gastosTotales)}</span></div>
+            <div class="profit-row"><span>Ingresos (${r.cantidadReservas} res / ${r.nochesOcupadas}n • ${r.ocupacionPct}% ocup.${r.cobrosContractuales > 0 ? ` + ${r.cobrosContractuales} cobros LP` : ''}):</span><span style="color:var(--color-income);font-weight:700;">${fmtMonto(r.ingresosBrutos)}</span></div>
+            <div class="profit-row"><span>Gastos totales:</span><span style="color:var(--color-expense);">-${fmtMonto(r.gastosTotales)}</span></div>
             <div class="profit-row net"><span>Resultado Neto (${r.rentabilidadPct}%):</span><span>${fmtMonto(r.balanceNeto)}</span></div>
           </div>
         </div>
@@ -139,7 +144,7 @@ export function renderFinanzasModulo() {
       if (genGas > 0) {
         totGas += genGas;
         totRes -= genGas;
-        html += `<div class="list-card" style="padding:0.75rem;"><div class="profit-row"><span>Gastos Generales (sin propiedad):</span><span style="color:#f87171;">-${fmtMonto(genGas)}</span></div></div>`;
+        html += `<div class="list-card" style="padding:0.75rem;"><div class="profit-row"><span>Gastos Generales (sin propiedad):</span><span style="color:var(--color-expense);">-${fmtMonto(genGas)}</span></div></div>`;
       }
     }
 
@@ -147,8 +152,8 @@ export function renderFinanzasModulo() {
       <div class="metric-card highlight" style="margin-top:0.5rem;">
         <div class="metric-label">TOTAL GENERAL (${formatFechaAR(rango.desde)} al ${formatFechaAR(rango.hasta)})</div>
         <div style="display:flex;justify-content:space-between;margin-top:0.4rem;font-size:0.85rem;">
-          <span>Ingresos: <strong style="color:#38bdf8;">${fmtMonto(totIng)}</strong></span>
-          <span>Gastos: <strong style="color:#f87171;">-${fmtMonto(totGas)}</strong></span>
+          <span>Ingresos: <strong style="color:var(--color-income);">${fmtMonto(totIng)}</strong></span>
+          <span>Gastos: <strong style="color:var(--color-expense);">-${fmtMonto(totGas)}</strong></span>
         </div>
         <div class="metric-value net" style="margin-top:0.3rem;">${fmtMonto(totRes)}</div>
       </div>

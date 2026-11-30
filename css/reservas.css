@@ -1,4 +1,12 @@
-﻿/* ---- CALENDARIO MENSUAL EN MODAL ---- */
+/* ---- CALENDARIO MENSUAL EN MODAL ---- */
+    .cal-wrap {
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 0.85rem;
+      margin-bottom: 1rem;
+    }
+
     .cal-header {
       display: flex;
       justify-content: space-between;

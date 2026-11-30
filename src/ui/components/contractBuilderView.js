@@ -6,6 +6,14 @@ import { buildContractDocument } from '../../contracts/generators/contractBuilde
 import { DOCUMENT_RENDERER } from '../../contracts/generators/documentRenderer.js';
 import { pdfExporter } from '../../contracts/generators/pdfExporter.js';
 import { propertyService } from '../../properties/propertyService.js';
+import {
+  clearFormErrors,
+  setFieldError,
+  validarDni,
+  validarCuit,
+  validarDniOCuit,
+  validarEmail
+} from '../../utils/formValidators.js';
 import { mostrarAlerta } from './modalManager.js';
 
 function leerClausulasAdicionalesUI() {
@@ -91,7 +99,7 @@ function setContractStatus(text, isUnsaved = false) {
   const el = document.getElementById('con-saved-status');
   if (!el) return;
   el.textContent = text || '';
-  el.style.color = isUnsaved ? '#fbbf24' : 'var(--accent-primary)';
+  el.style.color = isUnsaved ? 'var(--color-warning-text)' : 'var(--accent-primary)';
 }
 
 export function marcarContratoEditadoManualLP() {
@@ -119,11 +127,56 @@ export function guardarCambiosContratoLP() {
   const ta = document.getElementById('contrato-lp-texto');
   if (!p || !ta) return;
 
+  const modalEl = document.getElementById('modal-contrato-lp');
+  clearFormErrors(modalEl);
+
+  const getV = (id) => (document.getElementById(id)?.value || '').trim();
+  const errors = [];
+  const check = (id, res) => {
+    if (!res.ok) {
+      setFieldError(id, res.message, errors.length === 0);
+      errors.push(res.message);
+    }
+  };
+
+  const locDni = getV('con-locador-dni');
+  const locCuit = getV('con-locador-cuit');
+  const locEmail = getV('con-locador-email');
+  const inqCuit = getV('con-inq-cuit');
+  const inqEmail = getV('con-inq-email');
+  const fiaDni = getV('con-fiador-dni');
+  const pagoDesde = parseInt(getV('con-pago-desde'), 10);
+  const pagoHasta = parseInt(getV('con-pago-hasta'), 10);
+  const ocupantes = parseInt(getV('con-ocupantes'), 10);
+
+  if (locDni) check('con-locador-dni', validarDni(locDni));
+  if (locCuit) check('con-locador-cuit', validarCuit(locCuit));
+  if (locEmail) check('con-locador-email', validarEmail(locEmail));
+  if (inqCuit) check('con-inq-cuit', validarCuit(inqCuit));
+  if (inqEmail) check('con-inq-email', validarEmail(inqEmail));
+  if (fiaDni) check('con-fiador-dni', validarDniOCuit(fiaDni));
+
+  if (Number.isNaN(pagoDesde) || pagoDesde < 1 || pagoDesde > 28) {
+    check('con-pago-desde', { ok: false, message: 'El día inicial de pago debe estar entre 1 y 28.' });
+  }
+  if (Number.isNaN(pagoHasta) || pagoHasta < 1 || pagoHasta > 31 || (!Number.isNaN(pagoDesde) && pagoHasta < pagoDesde)) {
+    check('con-pago-hasta', { ok: false, message: 'El día límite de pago debe ser mayor o igual al inicial (máx. 31).' });
+  }
+  if (Number.isNaN(ocupantes) || ocupantes < 1 || ocupantes > 20) {
+    check('con-ocupantes', { ok: false, message: 'La cantidad máxima de ocupantes debe estar entre 1 y 20.' });
+  }
+
+  if (errors.length > 0) {
+    mostrarAlerta('Revisá los campos marcados en rojo antes de guardar:\n• ' + errors.join('\n• '), 'Validación de contrato');
+    return;
+  }
+
   const doc = buildContractDocument(p, leerFormContratoUI(p));
   doc.renderedText = ta.value;
   doc.hasManualEdits = true;
   doc.metadata.updatedAt = new Date().toISOString();
   p.contractDocument = doc;
+  p.fechaActualizacion = doc.metadata.updatedAt;
   AppState.saveCore();
 
   setContractStatus('✓ Cambios guardados', false);
@@ -134,8 +187,7 @@ export function agregarClausulaAdicionalLP(titulo = '', texto = '', regen = true
   const wrap = document.getElementById('con-clausulas-extra-list');
   if (!wrap) return;
   const item = document.createElement('div');
-  item.className = 'con-extra-item';
-  item.style.cssText = 'border:1px solid var(--border-color); border-radius:8px; padding:0.5rem; background:rgba(10,25,49,0.5);';
+  item.className = 'con-extra-item con-subcard';
   item.innerHTML = `
     <div style="display:flex; gap:0.4rem; align-items:center; margin-bottom:0.4rem;">
       <input type="text" class="form-control con-extra-titulo" placeholder="Título opcional (ej: MASCOTAS, COCHERA)" style="font-size:0.78rem;" />
@@ -161,8 +213,7 @@ export function agregarItemInventarioLP(preset = {}, regen = true) {
   const wrap = document.getElementById('con-inventory-list');
   if (!wrap) return;
   const row = document.createElement('div');
-  row.className = 'con-inv-item';
-  row.style.cssText = 'border:1px solid var(--border-color); border-radius:8px; padding:0.45rem; background:rgba(10,25,49,0.5);';
+  row.className = 'con-inv-item con-subcard';
   row.innerHTML = `
     <div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">
       <input type="text" class="form-control con-inv-name" placeholder="Ej: Cocina Morelli / Mesa comedor" style="flex:2; min-width:140px; font-size:0.78rem;" />
@@ -200,6 +251,7 @@ export function agregarItemInventarioLP(preset = {}, regen = true) {
     el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => generarTextoContratoLP());
   });
   wrap.appendChild(row);
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects(row);
   if (regen) generarTextoContratoLP();
 }
 
@@ -281,6 +333,7 @@ export function abrirModalContratoLP(propId) {
   } else {
     generarTextoContratoLP(true, false);
   }
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects(document.getElementById('modal-contrato-lp'));
   document.getElementById('modal-contrato-lp').classList.add('open');
 }
 
