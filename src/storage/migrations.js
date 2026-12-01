@@ -17,8 +17,11 @@ export function migrateProperties(props = []) {
       activa: estadoOperativo === 'activo',
       contratosHistorial: Array.isArray(p.contratosHistorial) ? p.contratosHistorial : [],
       ajusteManual: p.ajusteManual ?? p.ajusteIndice ?? '',
+      icalExportToken: p.icalExportToken || '',
+      icalExportEnabled: p.icalExportEnabled !== false,
+      icalFeeds: Array.isArray(p.icalFeeds) ? p.icalFeeds : [],
       fechaCreacion,
-      fechaActualizacion
+      fechaActualizacion: p.fechaActualizacion || fechaCreacion
     };
   });
 }
@@ -30,6 +33,11 @@ export function migrateBookings(bookings = []) {
     return {
       estado: 'confirmada',
       ...b,
+      origen: b.origen || 'manual',
+      feedId: b.feedId || null,
+      externalUid: b.externalUid || '',
+      externalSummary: b.externalSummary || '',
+      requiereRevision: Boolean(b.requiereRevision),
       fechaCreacion,
       fechaActualizacion: b.fechaActualizacion || fechaCreacion
     };

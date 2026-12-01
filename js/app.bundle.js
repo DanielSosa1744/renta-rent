@@ -12,7 +12,13 @@ const STORAGE_KEYS = {
   THEME: 'rentarent_theme_v1',
   TRIAL: 'rentarent_trial_start_v1',
   LICENSE: 'rentarent_license_cr_v1',
-  DEVICE: 'rentarent_device_id_v1'
+  DEVICE: 'rentarent_device_id_v1',
+  SYNC_META: 'rentarent_sync_meta_v1'
+};
+
+const SUPABASE_CONFIG = {
+  url: 'https://cabnygodqqqscneqziie.supabase.co',
+  publishableKey: 'sb_publishable_hPE9Fr4K_F4aJ6Y6TvQszQ_PcUB3Z68'
 };
 
 const CONTRACT_SCHEMA_VERSION = '1.0.0';
@@ -437,8 +443,11 @@ function migrateProperties(props = []) {
       activa: estadoOperativo === 'activo',
       contratosHistorial: Array.isArray(p.contratosHistorial) ? p.contratosHistorial : [],
       ajusteManual: p.ajusteManual ?? p.ajusteIndice ?? '',
+      icalExportToken: p.icalExportToken || '',
+      icalExportEnabled: p.icalExportEnabled !== false,
+      icalFeeds: Array.isArray(p.icalFeeds) ? p.icalFeeds : [],
       fechaCreacion,
-      fechaActualizacion
+      fechaActualizacion: p.fechaActualizacion || fechaCreacion
     };
   });
 }
@@ -450,6 +459,11 @@ function migrateBookings(bookings = []) {
     return {
       estado: 'confirmada',
       ...b,
+      origen: b.origen || 'manual',
+      feedId: b.feedId || null,
+      externalUid: b.externalUid || '',
+      externalSummary: b.externalSummary || '',
+      requiereRevision: Boolean(b.requiereRevision),
       fechaCreacion,
       fechaActualizacion: b.fechaActualizacion || fechaCreacion
     };
@@ -598,6 +612,663 @@ const AppState = {
   saveCoreDebounced: debounce(function () {
     AppState.saveCore();
   }, 250)
+};
+
+/* === src/cloud/cloudSyncService.js === */
+let _client = null;
+let _currentUser = null;
+let _isSyncing = false;
+let _applyingRemote = false;
+let _listeners = new Set();
+
+function notifyStatus(extra = {}) {
+  const status = {
+    configured: isConfigured(),
+    user: _currentUser,
+    online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+    syncing: _isSyncing,
+    meta: loadMeta(),
+    ...extra
+  };
+  _listeners.forEach(fn => {
+    try { fn(status); } catch (_) {}
+  });
+}
+
+function loadMeta() {
+  return storageService.load(STORAGE_KEYS.SYNC_META, {
+    everSynced: false,
+    lastSyncAt: null,
+    deletedBookingIds: [],
+    deletedExpenseIds: []
+  }) || {
+    everSynced: false,
+    lastSyncAt: null,
+    deletedBookingIds: [],
+    deletedExpenseIds: []
+  };
+}
+
+function saveMeta(meta) {
+  storageService.save(STORAGE_KEYS.SYNC_META, meta);
+}
+
+function isConfigured() {
+  return Boolean(
+    SUPABASE_CONFIG.url &&
+    SUPABASE_CONFIG.publishableKey &&
+    typeof window !== 'undefined' &&
+    window.supabase &&
+    typeof window.supabase.createClient === 'function'
+  );
+}
+
+function getClient() {
+  if (!isConfigured()) return null;
+  if (!_client) {
+    _client = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.publishableKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
+      }
+    });
+  }
+  return _client;
+}
+
+function toTimestamp(iso) {
+  const t = iso ? Date.parse(iso) : 0;
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function propertyToRow(p, userId) {
+  const contractData = {
+    mesesContrato: p.mesesContrato || 24,
+    aniosContrato: p.aniosContrato || 2,
+    valorMensual: p.valorMensual || 0,
+    fechaInicioContrato: p.fechaInicioContrato || '',
+    fechaFinContrato: p.fechaFinContrato || '',
+    ajusteFrecuencia: p.ajusteFrecuencia || 'Semestral',
+    ajusteManual: p.ajusteManual ?? p.ajusteIndice ?? '',
+    ajusteIndice: p.ajusteIndice || '',
+    depositoGarantia: p.depositoGarantia || 0,
+    inquilinoNombre: p.inquilinoNombre || '',
+    inquilinoDni: p.inquilinoDni || '',
+    inquilinoTel: p.inquilinoTel || '',
+    inquilinoEmail: p.inquilinoEmail || '',
+    ingresoPotencial: p.ingresoPotencial || 0,
+    pagosMensuales: Array.isArray(p.pagosMensuales) ? p.pagosMensuales : [],
+    contratosHistorial: Array.isArray(p.contratosHistorial) ? p.contratosHistorial : [],
+    contractDocument: p.contractDocument || null,
+    fechaEliminacion: p.fechaEliminacion || null
+  };
+
+  const row = {
+    user_id: userId,
+    id: p.id,
+    nombre: p.nombre || 'Alojamiento',
+    direccion: p.direccion || '',
+    unidad: p.unidad || '',
+    tipo: p.tipo || 'Apartamento',
+    estado_operativo: p.estadoOperativo || 'activo',
+    modalidad: p.modalidad === 'largo_plazo' ? 'largo_plazo' : 'temporario',
+    tarifa_base: Number(p.tarifaBase) || 0,
+    notas: p.notas || '',
+    contract_data: contractData,
+    ical_export_enabled: p.icalExportEnabled !== false,
+    created_at: p.fechaCreacion || new Date().toISOString(),
+    updated_at: p.fechaActualizacion || p.fechaCreacion || new Date().toISOString()
+  };
+
+  if (p.icalExportToken) {
+    row.ical_export_token = p.icalExportToken;
+  }
+  return row;
+}
+
+function rowToProperty(row, feeds = []) {
+  const cd = row.contract_data || {};
+  const estadoOperativo = ['activo', 'mantenimiento', 'archivado'].includes(row.estado_operativo)
+    ? row.estado_operativo
+    : 'activo';
+
+  return {
+    id: row.id,
+    nombre: row.nombre,
+    direccion: row.direccion || '',
+    unidad: row.unidad || '',
+    tipo: row.tipo || 'Apartamento',
+    estadoOperativo,
+    activa: estadoOperativo === 'activo',
+    modalidad: row.modalidad || 'temporario',
+    tarifaBase: Number(row.tarifa_base) || 0,
+    notas: row.notas || '',
+    mesesContrato: cd.mesesContrato || 24,
+    aniosContrato: cd.aniosContrato || 2,
+    valorMensual: cd.valorMensual || 0,
+    fechaInicioContrato: cd.fechaInicioContrato || '',
+    fechaFinContrato: cd.fechaFinContrato || '',
+    ajusteFrecuencia: cd.ajusteFrecuencia || 'Semestral',
+    ajusteManual: cd.ajusteManual ?? cd.ajusteIndice ?? '',
+    ajusteIndice: cd.ajusteIndice || '',
+    depositoGarantia: cd.depositoGarantia || 0,
+    inquilinoNombre: cd.inquilinoNombre || '',
+    inquilinoDni: cd.inquilinoDni || '',
+    inquilinoTel: cd.inquilinoTel || '',
+    inquilinoEmail: cd.inquilinoEmail || '',
+    ingresoPotencial: cd.ingresoPotencial || 0,
+    pagosMensuales: Array.isArray(cd.pagosMensuales) ? cd.pagosMensuales : [],
+    contratosHistorial: Array.isArray(cd.contratosHistorial) ? cd.contratosHistorial : [],
+    contractDocument: cd.contractDocument || null,
+    fechaEliminacion: cd.fechaEliminacion || null,
+    icalExportToken: row.ical_export_token || '',
+    icalExportEnabled: row.ical_export_enabled !== false,
+    icalFeeds: feeds.filter(f => f.property_id === row.id),
+    fechaCreacion: row.created_at,
+    fechaActualizacion: row.updated_at
+  };
+}
+
+function bookingToRow(b, userId) {
+  return {
+    user_id: userId,
+    id: b.id,
+    property_id: b.propertyId,
+    huesped: b.huesped || '',
+    cant_huespedes: Math.max(1, parseInt(b.cantHuespedes, 10) || 1),
+    fecha_entrada: b.fechaEntrada,
+    fecha_salida: b.fechaSalida,
+    canal: b.canal || 'Directo',
+    costo_total: Number(b.costoTotal) || 0,
+    importe_cobrado: Number(b.importeCobrado) || 0,
+    estado: b.estado === 'cancelado' ? 'cancelado' : 'confirmada',
+    origen: b.origen === 'ical' ? 'ical' : 'manual',
+    feed_id: b.feedId || null,
+    external_uid: b.externalUid || null,
+    external_summary: b.externalSummary || null,
+    requiere_revision: Boolean(b.requiereRevision),
+    created_at: b.fechaCreacion || new Date().toISOString(),
+    updated_at: b.fechaActualizacion || b.fechaCreacion || new Date().toISOString()
+  };
+}
+
+function rowToBooking(row) {
+  return {
+    id: row.id,
+    propertyId: row.property_id,
+    huesped: row.huesped || '',
+    cantHuespedes: row.cant_huespedes || 1,
+    fechaEntrada: row.fecha_entrada,
+    fechaSalida: row.fecha_salida,
+    canal: row.canal || 'Directo',
+    costoTotal: Number(row.costo_total) || 0,
+    importeCobrado: Number(row.importe_cobrado) || 0,
+    estado: row.estado || 'confirmada',
+    origen: row.origen || 'manual',
+    feedId: row.feed_id || null,
+    externalUid: row.external_uid || '',
+    externalSummary: row.external_summary || '',
+    requiereRevision: Boolean(row.requiere_revision),
+    fechaCreacion: row.created_at,
+    fechaActualizacion: row.updated_at
+  };
+}
+
+function expenseToRow(e, userId) {
+  return {
+    user_id: userId,
+    id: e.id,
+    property_id: e.propertyId,
+    booking_id: e.bookingId || '',
+    categoria: e.categoria || 'Otros',
+    importe: Number(e.importe) || 0,
+    fecha: e.fecha,
+    descripcion: e.descripcion || '',
+    created_at: e.fechaCreacion || new Date().toISOString(),
+    updated_at: e.fechaActualizacion || e.fechaCreacion || new Date().toISOString()
+  };
+}
+
+function rowToExpense(row) {
+  return {
+    id: row.id,
+    propertyId: row.property_id,
+    bookingId: row.booking_id || '',
+    categoria: row.categoria || 'Otros',
+    importe: Number(row.importe) || 0,
+    fecha: row.fecha,
+    descripcion: row.descripcion || '',
+    fechaCreacion: row.created_at,
+    fechaActualizacion: row.updated_at
+  };
+}
+
+function isUntouchedSeedData() {
+  const seedPropIds = new Set(['prop_1', 'prop_2', 'prop_3', 'prop_4', 'prop_5', 'prop_6']);
+  const seedBookIds = new Set(['res_1', 'res_2', 'res_3', 'res_4']);
+  const seedExpIds = new Set(['gas_1', 'gas_2', 'gas_3', 'gas_4']);
+  const onlySeedProps = AppState.properties.every(p => seedPropIds.has(p.id) && p.fechaActualizacion === p.fechaCreacion && p.modalidad !== 'largo_plazo');
+  const onlySeedBooks = AppState.bookings.every(b => seedBookIds.has(b.id) && b.fechaActualizacion === b.fechaCreacion);
+  const onlySeedExps = AppState.expenses.every(e => seedExpIds.has(e.id) && e.fechaActualizacion === e.fechaCreacion);
+  return onlySeedProps && onlySeedBooks && onlySeedExps;
+}
+
+function mergeByTimestamp(localList, remoteList, toLocalFn, deletedIds = new Set()) {
+  const map = new Map();
+  remoteList.forEach(r => {
+    const item = toLocalFn(r);
+    if (!deletedIds.has(item.id)) map.set(item.id, item);
+  });
+  const toPush = [];
+  localList.forEach(loc => {
+    if (deletedIds.has(loc.id)) return;
+    const rem = map.get(loc.id);
+    if (!rem) {
+      map.set(loc.id, loc);
+      toPush.push(loc);
+    } else if (toTimestamp(loc.fechaActualizacion) > toTimestamp(rem.fechaActualizacion)) {
+      map.set(loc.id, {
+        ...rem,
+        ...loc,
+        icalExportToken: loc.icalExportToken || rem.icalExportToken || '',
+        icalFeeds: Array.isArray(rem.icalFeeds) && rem.icalFeeds.length > 0 ? rem.icalFeeds : (loc.icalFeeds || [])
+      });
+      toPush.push(map.get(loc.id));
+    }
+  });
+  return { merged: Array.from(map.values()), toPush };
+}
+
+const cloudSyncService = {
+  isConfigured,
+  getUser() {
+    return _currentUser;
+  },
+  getMeta: loadMeta,
+
+  subscribe(fn) {
+    _listeners.add(fn);
+    return () => _listeners.delete(fn);
+  },
+
+  async init() {
+    const sb = getClient();
+    if (!sb) {
+      notifyStatus();
+      return null;
+    }
+
+    try {
+      const { data } = await sb.auth.getSession();
+      _currentUser = data?.session?.user || null;
+    } catch (_) {
+      _currentUser = null;
+    }
+
+    sb.auth.onAuthStateChange((_event, session) => {
+      _currentUser = session?.user || null;
+      notifyStatus();
+    });
+
+    AppState.subscribe((_state, slice) => {
+      if (_applyingRemote || slice !== 'core') return;
+      if (_currentUser) this.pushChangesDebounced();
+    });
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('online', () => {
+        notifyStatus();
+        if (_currentUser) this.syncAll().catch(() => {});
+      });
+      window.addEventListener('offline', () => notifyStatus());
+    }
+
+    notifyStatus();
+    if (_currentUser && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      this.syncAll().catch(() => {});
+    }
+    return _currentUser;
+  },
+
+  async signIn(email, password) {
+    const sb = getClient();
+    if (!sb) return { ok: false, message: 'SDK de Supabase no disponible offline.' };
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return { ok: false, message: error.message };
+    _currentUser = data.user;
+    notifyStatus();
+    const syncRes = await this.syncAll();
+    return { ok: true, user: data.user, syncRes };
+  },
+
+  async signUp(email, password) {
+    const sb = getClient();
+    if (!sb) return { ok: false, message: 'SDK de Supabase no disponible offline.' };
+    const { data, error } = await sb.auth.signUp({ email, password });
+    if (error) return { ok: false, message: error.message };
+    if (data.session && data.user) {
+      _currentUser = data.user;
+      notifyStatus();
+      await this.syncAll();
+      return { ok: true, user: data.user, requiresConfirmation: false };
+    }
+    return { ok: true, user: data.user, requiresConfirmation: true };
+  },
+
+  async signOut() {
+    const sb = getClient();
+    if (sb) {
+      try { await sb.auth.signOut(); } catch (_) {}
+    }
+    _currentUser = null;
+    const meta = loadMeta();
+    meta.everSynced = false;
+    meta.lastSyncAt = null;
+    saveMeta(meta);
+    notifyStatus();
+  },
+
+  async syncAll(onAfterApply = null) {
+    const sb = getClient();
+    if (!sb || !_currentUser) return { ok: false, reason: 'unauthenticated' };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, offline: true };
+    if (_isSyncing) return { ok: false, reason: 'busy' };
+
+    _isSyncing = true;
+    notifyStatus();
+
+    try {
+      const userId = _currentUser.id;
+      const meta = loadMeta();
+
+      // 1. Flush pending deletions first
+      if (meta.deletedBookingIds?.length) {
+        await sb.from('bookings').delete().eq('user_id', userId).in('id', meta.deletedBookingIds);
+        meta.deletedBookingIds = [];
+      }
+      if (meta.deletedExpenseIds?.length) {
+        await sb.from('expenses').delete().eq('user_id', userId).in('id', meta.deletedExpenseIds);
+        meta.deletedExpenseIds = [];
+      }
+
+      // 2. Fetch remote snapshot
+      const [propsRes, booksRes, expsRes, feedsRes] = await Promise.all([
+        sb.from('properties').select('*').eq('user_id', userId),
+        sb.from('bookings').select('*').eq('user_id', userId),
+        sb.from('expenses').select('*').eq('user_id', userId),
+        sb.from('ical_feeds').select('*').eq('user_id', userId).order('created_at', { ascending: true })
+      ]);
+
+      if (propsRes.error) throw propsRes.error;
+      if (booksRes.error) throw booksRes.error;
+      if (expsRes.error) throw expsRes.error;
+      if (feedsRes.error) throw feedsRes.error;
+
+      const remoteProps = propsRes.data || [];
+      const remoteBooks = booksRes.data || [];
+      const remoteExps = expsRes.data || [];
+      const remoteFeeds = feedsRes.data || [];
+
+      const replaceSeedWithCloud = !meta.everSynced && remoteProps.length > 0 && isUntouchedSeedData();
+
+      let finalProps, finalBooks, finalExps;
+
+      if (replaceSeedWithCloud) {
+        finalProps = remoteProps.map(r => rowToProperty(r, remoteFeeds));
+        finalBooks = remoteBooks.map(rowToBooking);
+        finalExps = remoteExps.map(rowToExpense);
+      } else {
+        const pMerge = mergeByTimestamp(AppState.properties, remoteProps, r => rowToProperty(r, remoteFeeds));
+        const bMerge = mergeByTimestamp(AppState.bookings, remoteBooks, rowToBooking, new Set(meta.deletedBookingIds));
+        const eMerge = mergeByTimestamp(AppState.expenses, remoteExps, rowToExpense, new Set(meta.deletedExpenseIds));
+
+        if (pMerge.toPush.length > 0) {
+          const { data: upProps, error: upPErr } = await sb
+            .from('properties')
+            .upsert(pMerge.toPush.map(p => propertyToRow(p, userId)), { onConflict: 'user_id,id' })
+            .select('*');
+          if (upPErr) throw upPErr;
+          (upProps || []).forEach(r => {
+            const idx = pMerge.merged.findIndex(x => x.id === r.id);
+            if (idx !== -1) {
+              pMerge.merged[idx].icalExportToken = r.ical_export_token || pMerge.merged[idx].icalExportToken;
+            }
+          });
+        }
+
+        if (bMerge.toPush.length > 0) {
+          const validPropIds = new Set(pMerge.merged.map(p => p.id));
+          const rows = bMerge.toPush.filter(b => validPropIds.has(b.propertyId)).map(b => bookingToRow(b, userId));
+          if (rows.length > 0) {
+            const { error: upBErr } = await sb.from('bookings').upsert(rows, { onConflict: 'user_id,id' });
+            if (upBErr) throw upBErr;
+          }
+        }
+
+        if (eMerge.toPush.length > 0) {
+          const validPropIds = new Set(pMerge.merged.map(p => p.id));
+          const rows = eMerge.toPush.filter(e => validPropIds.has(e.propertyId)).map(e => expenseToRow(e, userId));
+          if (rows.length > 0) {
+            const { error: upEErr } = await sb.from('expenses').upsert(rows, { onConflict: 'user_id,id' });
+            if (upEErr) throw upEErr;
+          }
+        }
+
+        finalProps = pMerge.merged;
+        finalBooks = bMerge.merged;
+        finalExps = eMerge.merged;
+      }
+
+      _applyingRemote = true;
+      AppState.properties = migrateProperties(finalProps);
+      AppState.bookings = migrateBookings(finalBooks);
+      AppState.expenses = migrateExpenses(finalExps);
+      AppState.saveCore();
+      _applyingRemote = false;
+
+      meta.everSynced = true;
+      meta.lastSyncAt = new Date().toISOString();
+      saveMeta(meta);
+
+      if (typeof onAfterApply === 'function') onAfterApply();
+      if (typeof window !== 'undefined' && typeof window.onCloudDataApplied === 'function') {
+        window.onCloudDataApplied();
+      }
+
+      return { ok: true, properties: finalProps.length, bookings: finalBooks.length, expenses: finalExps.length };
+    } catch (err) {
+      _applyingRemote = false;
+      return { ok: false, message: err instanceof Error ? err.message : String(err) };
+    } finally {
+      _isSyncing = false;
+      notifyStatus();
+    }
+  },
+
+  pushChangesDebounced: debounce(function () {
+    cloudSyncService.pushLocalSnapshot().catch(() => {});
+  }, 1400),
+
+  async pushLocalSnapshot() {
+    const sb = getClient();
+    if (!sb || !_currentUser || _isSyncing) return { ok: false };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, offline: true };
+
+    const userId = _currentUser.id;
+    const validPropIds = new Set(AppState.properties.map(p => p.id));
+
+    if (AppState.properties.length > 0) {
+      const { data: upProps, error: pErr } = await sb
+        .from('properties')
+        .upsert(AppState.properties.map(p => propertyToRow(p, userId)), { onConflict: 'user_id,id' })
+        .select('id, ical_export_token');
+      if (pErr) return { ok: false, message: pErr.message };
+      if (upProps) {
+        _applyingRemote = true;
+        let changed = false;
+        upProps.forEach(r => {
+          const p = AppState.properties.find(x => x.id === r.id);
+          if (p && !p.icalExportToken && r.ical_export_token) {
+            p.icalExportToken = r.ical_export_token;
+            changed = true;
+          }
+        });
+        if (changed) AppState.saveCore();
+        _applyingRemote = false;
+      }
+    }
+
+    const bookingRows = AppState.bookings.filter(b => validPropIds.has(b.propertyId)).map(b => bookingToRow(b, userId));
+    if (bookingRows.length > 0) {
+      await sb.from('bookings').upsert(bookingRows, { onConflict: 'user_id,id' });
+    }
+
+    const expenseRows = AppState.expenses.filter(e => validPropIds.has(e.propertyId)).map(e => expenseToRow(e, userId));
+    if (expenseRows.length > 0) {
+      await sb.from('expenses').upsert(expenseRows, { onConflict: 'user_id,id' });
+    }
+
+    const meta = loadMeta();
+    meta.lastSyncAt = new Date().toISOString();
+    meta.everSynced = true;
+    saveMeta(meta);
+    notifyStatus();
+    return { ok: true };
+  },
+
+  async pushDeleteBooking(id) {
+    const meta = loadMeta();
+    const sb = getClient();
+    if (sb && _currentUser && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      const { error } = await sb.from('bookings').delete().eq('user_id', _currentUser.id).eq('id', id);
+      if (!error) return { ok: true };
+    }
+    if (!meta.deletedBookingIds.includes(id)) meta.deletedBookingIds.push(id);
+    saveMeta(meta);
+    return { ok: true, queued: true };
+  },
+
+  async pushDeleteExpense(id) {
+    const meta = loadMeta();
+    const sb = getClient();
+    if (sb && _currentUser && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      const { error } = await sb.from('expenses').delete().eq('user_id', _currentUser.id).eq('id', id);
+      if (!error) return { ok: true };
+    }
+    if (!meta.deletedExpenseIds.includes(id)) meta.deletedExpenseIds.push(id);
+    saveMeta(meta);
+    return { ok: true, queued: true };
+  },
+
+  getExportUrl(prop) {
+    if (!prop || !prop.icalExportToken) return '';
+    return `${SUPABASE_CONFIG.url}/functions/v1/ical-export/${prop.icalExportToken}.ics`;
+  },
+
+  async ensurePropertyToken(propId) {
+    await this.pushLocalSnapshot();
+    const p = AppState.properties.find(x => x.id === propId);
+    if (p && p.icalExportToken) return p.icalExportToken;
+    const sb = getClient();
+    if (!sb || !_currentUser) return '';
+    const { data } = await sb
+      .from('properties')
+      .select('ical_export_token')
+      .eq('user_id', _currentUser.id)
+      .eq('id', propId)
+      .maybeSingle();
+    if (data?.ical_export_token && p) {
+      _applyingRemote = true;
+      p.icalExportToken = data.ical_export_token;
+      AppState.saveCore();
+      _applyingRemote = false;
+      return data.ical_export_token;
+    }
+    return '';
+  },
+
+  async addIcalFeed(propertyId, canal, nombre, icalUrl) {
+    const sb = getClient();
+    if (!sb || !_currentUser) return { ok: false, message: 'Iniciá sesión en la nube para vincular calendarios externos.' };
+    await this.ensurePropertyToken(propertyId);
+
+    const { data, error } = await sb
+      .from('ical_feeds')
+      .insert({
+        user_id: _currentUser.id,
+        property_id: propertyId,
+        canal,
+        nombre: nombre || canal,
+        ical_url: icalUrl
+      })
+      .select('*')
+      .single();
+
+    if (error) return { ok: false, message: error.message };
+
+    const p = AppState.properties.find(x => x.id === propertyId);
+    if (p) {
+      _applyingRemote = true;
+      if (!Array.isArray(p.icalFeeds)) p.icalFeeds = [];
+      p.icalFeeds.push(data);
+      AppState.saveCore();
+      _applyingRemote = false;
+    }
+
+    const syncRes = await this.triggerIcalSync(propertyId, data.id);
+    return { ok: true, feed: data, syncRes };
+  },
+
+  async removeIcalFeed(feedId, propertyId) {
+    const sb = getClient();
+    if (!sb || !_currentUser) return { ok: false, message: 'Iniciá sesión en la nube para administrar calendarios.' };
+    const { error } = await sb
+      .from('ical_feeds')
+      .delete()
+      .eq('user_id', _currentUser.id)
+      .eq('id', feedId);
+    if (error) return { ok: false, message: error.message };
+
+    const p = AppState.properties.find(x => x.id === propertyId);
+    if (p && Array.isArray(p.icalFeeds)) {
+      _applyingRemote = true;
+      p.icalFeeds = p.icalFeeds.filter(f => f.id !== feedId);
+      AppState.saveCore();
+      _applyingRemote = false;
+    }
+    return { ok: true };
+  },
+
+  async triggerIcalSync(propertyId = null, feedId = null) {
+    const sb = getClient();
+    if (!sb || !_currentUser) return { ok: false, message: 'Iniciá sesión en la nube primero.' };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { ok: false, message: 'Sin conexión a internet. Se sincronizará automáticamente al reconectar.' };
+    }
+
+    const { data: sessData } = await sb.auth.getSession();
+    const token = sessData?.session?.access_token;
+    if (!token) return { ok: false, message: 'Sesión expirada. Volvé a iniciar sesión.' };
+
+    const res = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/ical-sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+        'apikey': SUPABASE_CONFIG.publishableKey
+      },
+      body: JSON.stringify({ propertyId, feedId })
+    });
+
+    const payload = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+    if (!res.ok || !payload.ok) {
+      return { ok: false, message: payload.error || `Error HTTP ${res.status}` };
+    }
+
+    await this.syncAll();
+    return { ok: true, ...payload };
+  }
 };
 
 /* === src/inventory/inventoryService.js === */
@@ -2993,6 +3664,7 @@ function guardarGasto(e) {
 function eliminarGasto(id) {
   mostrarConfirmacion('¿Eliminar este gasto?', () => {
     expenseService.remove(id);
+    cloudSyncService.pushDeleteExpense(id);
     renderIfActive('dashboard', renderDashboard);
     renderIfActive('gastos', renderGastos);
     if (typeof window.renderReservas === 'function') renderIfActive('reservas', window.renderReservas);
@@ -3258,7 +3930,7 @@ function renderGraficoDashboard() {
   // 3. Popularidad por Canal de Reserva (Barras)
   const ctx3 = document.getElementById('chartCanales');
   if (ctx3) {
-    const canales = ['Airbnb', 'Booking', 'Directo', 'Otro'];
+    const canales = ['Airbnb', 'Booking', 'Vrbo', 'Directo', 'Otro'];
     const countMap = new Map(canales.map(c => [c, 0]));
     const amountMap = new Map(canales.map(c => [c, 0]));
     reservasPeriodo.forEach(b => {
@@ -3274,7 +3946,7 @@ function renderGraficoDashboard() {
         datasets: [{
           label: 'Cantidad de Reservas',
           data: canales.map(c => countMap.get(c) || 0),
-          backgroundColor: ['#ff5a5f', '#3b82f6', '#8b5cf6', '#64748b'],
+          backgroundColor: ['#ff5a5f', '#3b82f6', '#06b6d4', '#8b5cf6', '#64748b'],
           borderRadius: 6
         }]
       },
@@ -3441,14 +4113,17 @@ function renderReservas() {
       const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
       const st = rentalService.getStatus(b, hoyStr);
       const propLabel = prop ? (prop.estadoOperativo === 'archivado' ? `${prop.nombre} (Archivado)` : prop.nombre) : 'Propiedad';
+      const esIcal = b.origen === 'ical';
+      const faltaMonto = esIcal && b.requiereRevision && (!b.importeCobrado || b.importeCobrado === 0) && b.estado !== 'cancelado';
 
       return `
         <div class="list-card${b.estado === 'cancelado' ? ' is-canceled' : ''}">
           <div class="list-card-header">
             <div>
-              <div class="list-card-title">${propLabel}</div>
+              <div class="list-card-title">${propLabel} ${esIcal ? '<span class="badge-ical">🔗 iCal</span>' : ''}</div>
               <div class="list-card-sub" style="font-weight:600; color:var(--text-main); margin-top:2px;">${b.huesped || 'Reserva sin nombre'}</div>
               <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
+              ${faltaMonto ? '<div class="badge-review">Completar tarifa/monto</div>' : ''}
             </div>
             <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.25rem;">
               <span class="channel-badge ${canalClass}">${b.canal}</span>
@@ -3572,6 +4247,7 @@ function renderResCalendario() {
       const ch = (existingBook.canal || '').toLowerCase();
       if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
       else if (ch.includes('booking')) cell.classList.add('booked-booking');
+      else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
       else cell.classList.add('booked-directo');
     }
 
@@ -3653,6 +4329,7 @@ function renderCalendarioPropiedad() {
       const ch = (booking.canal || '').toLowerCase();
       if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
       else if (ch.includes('booking')) cell.classList.add('booked-booking');
+      else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
       else cell.classList.add('booked-directo');
     }
     if (booking) cell.title = `${booking.huesped} (${booking.canal})`;
@@ -3755,7 +4432,9 @@ function guardarReserva(e) {
   if (!check.ok) { mostrarAlerta(check.message, check.title); return; }
 
   const importeCobrado = (AppState.ui.tipoPagoReserva === 'total') ? costoTotal : Math.max(0, sena);
-  rentalService.upsert({ id, propertyId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal, importeCobrado });
+  const existing = AppState.bookings.find(x => x.id === id);
+  const requiereRevision = existing?.origen === 'ical' ? (importeCobrado <= 0 && costoTotal <= 0) : false;
+  rentalService.upsert({ id, propertyId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal, importeCobrado, requiereRevision });
   cerrarModal('modal-reserva');
   poblarSelectsPropiedades();
   renderIfActive('dashboard', renderDashboard);
@@ -3811,6 +4490,7 @@ function cancelarReserva(id) {
 function eliminarReserva(id) {
   mostrarConfirmacion('¿Eliminar esta reserva? Se conservarán los gastos pero se desvincularán.', () => {
     rentalService.remove(id);
+    cloudSyncService.pushDeleteBooking(id);
     poblarSelectsPropiedades();
     renderIfActive('dashboard', renderDashboard);
     renderIfActive('reservas', renderReservas);
@@ -4370,6 +5050,7 @@ function abrirModalPropDetalle(propId) {
       </div>
       <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.75rem;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');editarPropiedad('${propId}')">Editar</button>
+        ${p.modalidad !== 'largo_plazo' && p.estadoOperativo === 'activo' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');abrirModalIcalSync('${propId}')">🔄 Calendarios iCal</button>` : ''}
         ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cambiarEstadoOperativoPropiedad('${propId}', '${nextEstado}')">${nextLabel}</button>` : ''}
         ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-danger btn-sm" onclick="cerrarModal('modal-prop-detalle');eliminarPropiedad('${propId}')">Archivar</button>` : ''}
       </div>
@@ -5110,6 +5791,384 @@ function imprimirContratoLP() {
   pdfExporter.printPdf(ta.value);
 }
 
+/* === src/ui/components/cloudSyncView.js === */
+let _authMode = 'login';
+
+function refreshAllViewsAfterCloudSync() {
+  poblarSelectsPropiedades();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('propiedades', renderPropiedades);
+  renderIfActive('reservas', () => {
+    if (AppState.ui.inquilinosSubtab === 'contratos') renderContratosTab();
+    else renderReservas();
+  });
+  renderIfActive('gastos', renderGastos);
+  renderIfActive('finanzas', renderFinanzasModulo);
+  renderIfActive('graficos', renderGraficoDashboard);
+  renderIfActive('reportes', renderReporte);
+
+  const icalModal = document.getElementById('modal-ical-sync');
+  if (icalModal && icalModal.classList.contains('open')) {
+    renderIcalSyncPanel();
+  }
+  const authModal = document.getElementById('modal-cloud-auth');
+  if (authModal && authModal.classList.contains('open')) {
+    renderCloudAuthModalBody();
+  }
+}
+
+function updateHeaderCloudButton(status) {
+  const btn = document.getElementById('cloud-sync-btn');
+  if (!btn) return;
+  if (!status.configured) {
+    btn.textContent = '☁️ Local';
+    btn.classList.remove('is-connected', 'is-syncing');
+    return;
+  }
+  if (status.syncing) {
+    btn.textContent = '🔄 Sync...';
+    btn.classList.add('is-syncing');
+    return;
+  }
+  btn.classList.remove('is-syncing');
+  if (status.user) {
+    btn.textContent = status.online ? '☁️ Conectado' : '☁️ Offline';
+    btn.classList.toggle('is-connected', status.online);
+  } else {
+    btn.textContent = '☁️ Nube / iCal';
+    btn.classList.remove('is-connected');
+  }
+}
+
+function initCloudSyncUI() {
+  if (typeof window !== 'undefined') {
+    window.onCloudDataApplied = refreshAllViewsAfterCloudSync;
+  }
+  cloudSyncService.subscribe(updateHeaderCloudButton);
+  cloudSyncService.init().catch(() => {});
+}
+
+function switchCloudAuthMode(mode) {
+  _authMode = mode === 'signup' ? 'signup' : 'login';
+  const btnLogin = document.getElementById('btn-auth-login');
+  const btnSignup = document.getElementById('btn-auth-signup');
+  const submitBtn = document.getElementById('cloud-auth-submit-btn');
+  if (btnLogin) btnLogin.classList.toggle('active', _authMode === 'login');
+  if (btnSignup) btnSignup.classList.toggle('active', _authMode === 'signup');
+  if (submitBtn) submitBtn.textContent = _authMode === 'signup' ? 'Crear Cuenta en la Nube' : 'Iniciar Sesión';
+}
+
+function renderCloudAuthModalBody() {
+  const user = cloudSyncService.getUser();
+  const loggedOutWrap = document.getElementById('cloud-logged-out-wrap');
+  const loggedInWrap = document.getElementById('cloud-logged-in-wrap');
+  const emailLbl = document.getElementById('cloud-user-email-lbl');
+  const lastSyncLbl = document.getElementById('cloud-last-sync-lbl');
+
+  if (user) {
+    if (loggedOutWrap) loggedOutWrap.style.display = 'none';
+    if (loggedInWrap) loggedInWrap.style.display = 'block';
+    if (emailLbl) emailLbl.textContent = user.email || 'Usuario autenticado';
+    const meta = cloudSyncService.getMeta();
+    if (lastSyncLbl) {
+      lastSyncLbl.textContent = meta.lastSyncAt
+        ? new Date(meta.lastSyncAt).toLocaleString('es-AR')
+        : 'Aún sin sincronizar';
+    }
+  } else {
+    if (loggedOutWrap) loggedOutWrap.style.display = 'block';
+    if (loggedInWrap) loggedInWrap.style.display = 'none';
+    switchCloudAuthMode(_authMode);
+  }
+}
+
+function abrirModalCloudAuth() {
+  clearFormErrors('form-cloud-auth');
+  renderCloudAuthModalBody();
+  document.getElementById('modal-cloud-auth').classList.add('open');
+}
+
+async function submitCloudAuth(e) {
+  e.preventDefault();
+  clearFormErrors('form-cloud-auth');
+
+  const email = (document.getElementById('cloud-auth-email')?.value || '').trim();
+  const pass = document.getElementById('cloud-auth-pass')?.value || '';
+
+  const eCheck = validarEmail(email);
+  if (!eCheck.ok) {
+    setFieldError('cloud-auth-email', eCheck.message);
+    return;
+  }
+  if (!pass || pass.length < 6) {
+    setFieldError('cloud-auth-pass', 'La contraseña debe tener al menos 6 caracteres.');
+    return;
+  }
+
+  const btn = document.getElementById('cloud-auth-submit-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = _authMode === 'signup'
+      ? await cloudSyncService.signUp(eCheck.normalized, pass)
+      : await cloudSyncService.signIn(eCheck.normalized, pass);
+
+    if (!res.ok) {
+      mostrarAlerta(res.message || 'No se pudo autenticar la cuenta.', 'Error de acceso');
+      return;
+    }
+
+    if (res.requiresConfirmation) {
+      mostrarAlerta(
+        'Te enviamos un correo de confirmación. Revisá tu casilla para activar la cuenta y luego iniciá sesión.',
+        'Confirmá tu email'
+      );
+      switchCloudAuthMode('login');
+      return;
+    }
+
+    renderCloudAuthModalBody();
+    refreshAllViewsAfterCloudSync();
+    mostrarAlerta('Cuenta conectada y datos sincronizados correctamente.', 'Sincronización activa');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function sincronizarNubeManual() {
+  const res = await cloudSyncService.syncAll(refreshAllViewsAfterCloudSync);
+  renderCloudAuthModalBody();
+  if (!res.ok) {
+    mostrarAlerta(res.message || 'No se pudo sincronizar en este momento (verificá tu conexión).', 'Sincronización');
+  } else {
+    mostrarAlerta(
+      `Datos sincronizados (${res.properties} alojamientos, ${res.bookings} reservas, ${res.expenses} gastos).`,
+      'Sincronización completa'
+    );
+  }
+}
+
+async function cerrarSesionCloud() {
+  await cloudSyncService.signOut();
+  renderCloudAuthModalBody();
+  mostrarAlerta('Sesión cerrada. La app continúa funcionando en modo local offline con los datos guardados en el dispositivo.', 'Sesión cerrada');
+}
+
+async function abrirModalIcalSync(propId = null) {
+  const aptProps = propertyService.getTemporarioAptProperties();
+  if (aptProps.length === 0) {
+    mostrarAlerta(
+      'Necesitás al menos un alojamiento activo de modalidad temporaria para configurar la sincronización iCal.',
+      'Sin alojamientos temporarios'
+    );
+    return;
+  }
+
+  const sel = document.getElementById('ical-prop-select');
+  if (sel) {
+    sel.innerHTML = aptProps.map(p => `<option value="${p.id}">${p.nombre} (${p.tipo})</option>`).join('');
+    if (propId && aptProps.some(p => p.id === propId)) sel.value = propId;
+    if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
+  }
+
+  const user = cloudSyncService.getUser();
+  if (user && sel?.value) {
+    await cloudSyncService.ensurePropertyToken(sel.value).catch(() => {});
+  }
+
+  renderIcalSyncPanel();
+  document.getElementById('modal-ical-sync').classList.add('open');
+}
+
+async function renderIcalSyncPanel() {
+  const wrap = document.getElementById('ical-sync-content');
+  const sel = document.getElementById('ical-prop-select');
+  if (!wrap || !sel) return;
+
+  const propId = sel.value;
+  const prop = propertyService.getById(propId);
+  if (!prop) {
+    wrap.innerHTML = '';
+    return;
+  }
+
+  const user = cloudSyncService.getUser();
+  if (!user) {
+    wrap.innerHTML = `
+      <div class="surface-panel" style="padding:1rem; text-align:center;">
+        <div style="font-weight:700; color:var(--text-main); margin-bottom:0.45rem;">Conectá tu cuenta en la nube</div>
+        <p style="font-size:0.84rem; color:var(--text-muted); line-height:1.45; margin-bottom:0.9rem;">
+          Airbnb, Booking y Vrbo necesitan una URL pública <code>.ics</code> en internet para leer tus fechas y un servidor que importe sus calendarios cada 15 minutos. Iniciá sesión o creá tu cuenta gratuita para activar la sincronización de <strong>${prop.nombre}</strong>.
+        </p>
+        <button type="button" class="btn btn-primary btn-sm" onclick="cerrarModal('modal-ical-sync'); abrirModalCloudAuth();">☁️ Conectar cuenta RentaRent</button>
+      </div>
+    `;
+    return;
+  }
+
+  if (!prop.icalExportToken) {
+    await cloudSyncService.ensurePropertyToken(prop.id).catch(() => {});
+  }
+
+  const exportUrl = cloudSyncService.getExportUrl(prop);
+  const feeds = Array.isArray(prop.icalFeeds) ? prop.icalFeeds : [];
+
+  const feedsHtml = feeds.length === 0
+    ? '<div class="empty-state" style="padding:1rem;">Aún no vinculaste calendarios externos de Airbnb, Booking o Vrbo para este alojamiento.</div>'
+    : feeds.map(f => {
+        const badgeCls = f.last_status === 'ok'
+          ? 'status-encurso'
+          : (f.last_status === 'error' ? 'status-cancelado' : 'status-proximo');
+        const badgeLbl = f.last_status === 'ok' ? 'OK' : (f.last_status === 'error' ? 'Error' : 'Pendiente');
+        const lastTime = f.last_synced_at ? new Date(f.last_synced_at).toLocaleString('es-AR') : 'Nunca';
+        return `
+          <div class="list-card" style="padding:0.75rem;">
+            <div class="list-card-header">
+              <div style="min-width:0; flex:1;">
+                <div class="list-card-title" style="font-size:0.9rem;">${f.canal}${f.nombre && f.nombre !== f.canal ? ' • ' + f.nombre : ''}</div>
+                <div class="list-card-sub" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${f.ical_url}</div>
+                <div class="list-card-sub">Última sync: ${lastTime} • Eventos: ${f.events_imported_count || 0}</div>
+                ${f.last_error ? `<div class="field-error-msg" style="margin-top:0.25rem;">${f.last_error}</div>` : ''}
+              </div>
+              <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.35rem;">
+                <span class="status-badge ${badgeCls}">${badgeLbl}</span>
+                <button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;" onclick="eliminarFeedIcal('${f.id}', '${prop.id}')">Quitar</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+  wrap.innerHTML = `
+    <div class="surface-panel" style="padding:0.85rem; margin-bottom:0.9rem;">
+      <div style="font-size:0.84rem; font-weight:800; color:var(--text-main); margin-bottom:0.35rem;">1. Exportar calendario de RentaRent (.ics)</div>
+      <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:0.55rem; line-height:1.4;">
+        Copiá esta URL y pegala en <strong>Importar calendario</strong> dentro de Airbnb, Booking.com o Vrbo para bloquear tus fechas automáticamente:
+      </div>
+      <div style="display:flex; gap:0.4rem; align-items:center;">
+        <input type="text" id="ical-export-url-inp" class="form-control" readonly value="${exportUrl || 'Generando token...'}" style="font-size:0.76rem; font-family:monospace;" />
+        <button type="button" class="btn btn-primary btn-sm" onclick="copiarUrlExportIcal(this)">Copiar</button>
+      </div>
+    </div>
+
+    <div class="surface-panel" style="padding:0.85rem; margin-bottom:0.9rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.65rem; flex-wrap:wrap;">
+        <span style="font-size:0.84rem; font-weight:800; color:var(--text-main);">2. Importar calendarios externos (.ics)</span>
+        <button type="button" id="btn-ical-sync-now" class="btn btn-secondary btn-sm" onclick="sincronizarIcalPropiedad()">🔄 Sincronizar ahora</button>
+      </div>
+      <form id="form-ical-feed" onsubmit="agregarFeedIcal(event)" novalidate>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Plataforma</label>
+            <select id="ical-feed-canal" class="form-control">
+              <option value="Airbnb">Airbnb</option>
+              <option value="Booking">Booking</option>
+              <option value="Vrbo">Vrbo</option>
+              <option value="Otro">Otro</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Etiqueta (Opcional)</label>
+            <input type="text" id="ical-feed-nombre" class="form-control" placeholder="Ej: Anuncio Principal" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>URL iCal (.ics) de la plataforma</label>
+          <input type="url" id="ical-feed-url" class="form-control" placeholder="https://www.airbnb.com/calendar/ical/..." required />
+        </div>
+        <button type="submit" id="btn-add-ical-feed" class="btn btn-primary btn-full btn-sm">+ Vincular y Sincronizar Calendario</button>
+      </form>
+      <div class="item-list" style="margin-top:0.85rem;">${feedsHtml}</div>
+      <div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.65rem;">
+        ⏱️ Los calendarios vinculados se sincronizan automáticamente en la nube cada 15 minutos.
+      </div>
+    </div>
+  `;
+
+  if (typeof window.refreshCustomSelects === 'function') {
+    window.refreshCustomSelects(wrap);
+  }
+}
+
+function copiarUrlExportIcal(btnEl) {
+  const inp = document.getElementById('ical-export-url-inp');
+  if (!inp || !inp.value) return;
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(inp.value).then(() => {
+      if (btnEl) btnEl.textContent = 'Copiado ✓';
+    });
+  } else {
+    inp.select();
+    document.execCommand('copy');
+    if (btnEl) btnEl.textContent = 'Copiado ✓';
+  }
+}
+
+async function agregarFeedIcal(e) {
+  e.preventDefault();
+  clearFormErrors('form-ical-feed');
+  const propId = document.getElementById('ical-prop-select')?.value;
+  const canal = document.getElementById('ical-feed-canal')?.value || 'Airbnb';
+  const nombre = (document.getElementById('ical-feed-nombre')?.value || '').trim();
+  const icalUrl = (document.getElementById('ical-feed-url')?.value || '').trim();
+
+  if (!/^https?:\/\/.+/i.test(icalUrl)) {
+    setFieldError('ical-feed-url', 'Ingresá una URL válida que empiece con https:// o http://');
+    return;
+  }
+
+  const btn = document.getElementById('btn-add-ical-feed');
+  if (btn) { btn.disabled = true; btn.textContent = 'Sincronizando...'; }
+  try {
+    const res = await cloudSyncService.addIcalFeed(propId, canal, nombre, icalUrl);
+    if (!res.ok) {
+      mostrarAlerta(res.message || 'No se pudo vincular el calendario.', 'Error iCal');
+      return;
+    }
+    await renderIcalSyncPanel();
+    refreshAllViewsAfterCloudSync();
+    const s = res.syncRes;
+    if (s && s.ok) {
+      mostrarAlerta(`Calendario vinculado. Importadas: ${s.imported}, actualizadas: ${s.updated}.`, 'iCal Sincronizado');
+    } else if (s && s.message) {
+      mostrarAlerta('El calendario se vinculó, pero la primera descarga dio error: ' + s.message, 'Advertencia iCal');
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '+ Vincular y Sincronizar Calendario'; }
+  }
+}
+
+async function sincronizarIcalPropiedad() {
+  const propId = document.getElementById('ical-prop-select')?.value || null;
+  const btn = document.getElementById('btn-ical-sync-now');
+  if (btn) { btn.disabled = true; btn.textContent = '🔄 Sincronizando...'; }
+  try {
+    const res = await cloudSyncService.triggerIcalSync(propId);
+    await renderIcalSyncPanel();
+    refreshAllViewsAfterCloudSync();
+    if (!res.ok) {
+      mostrarAlerta(res.message || 'No se pudo sincronizar iCal.', 'Error de sincronización');
+    } else {
+      mostrarAlerta(
+        `Sincronización finalizada (${res.syncedFeeds} feed/s): +${res.imported} nuevas, ${res.updated} actualizadas, ${res.canceled} canceladas.`,
+        'Sincronización iCal'
+      );
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔄 Sincronizar ahora'; }
+  }
+}
+
+function eliminarFeedIcal(feedId, propId) {
+  mostrarConfirmacion('¿Desvincular este calendario externo? Las reservas ya importadas se conservarán.', async () => {
+    const res = await cloudSyncService.removeIcalFeed(feedId, propId);
+    if (!res.ok) {
+      mostrarAlerta(res.message || 'No se pudo eliminar el feed.', 'Error');
+      return;
+    }
+    await renderIcalSyncPanel();
+  }, 'Desvincular Calendario');
+}
+
 /* === src/ui/legacyBridge.js === */
 function registerLegacyGlobals() {
   const api = {
@@ -5148,8 +6207,12 @@ function registerLegacyGlobals() {
     aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
     renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV,
     renderGraficoDashboard, aplicarFiltroEstadisticas, renderReporte, exportarCSV, exportarPDF,
-    // Licensing
-    instalarPWA
+    // Licensing & Cloud Sync
+    instalarPWA,
+    abrirModalCloudAuth, switchCloudAuthMode, submitCloudAuth,
+    sincronizarNubeManual, cerrarSesionCloud,
+    abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
+    agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal
   };
 
   Object.assign(window, api);
@@ -5157,6 +6220,7 @@ function registerLegacyGlobals() {
   window.RentaRent = {
     AppState,
     storageService,
+    cloudSyncService,
     guestService,
     inventoryService,
     ticketService,
@@ -5202,6 +6266,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initCustomSelects();
   renderDashboard();
   AppState.ui.tabRenderedVersion.dashboard = AppState.ui.dataVersion;
+  initCloudSyncUI();
 });
 
 })();

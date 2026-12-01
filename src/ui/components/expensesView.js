@@ -1,6 +1,7 @@
 import { AppState } from '../../state/appState.js';
 import { expenseService } from '../../modules/expenses/expenseService.js';
 import { propertyService } from '../../properties/propertyService.js';
+import { cloudSyncService } from '../../cloud/cloudSyncService.js';
 import { formatFechaAR, toLocalISO } from '../../utils/dateUtils.js';
 import { fmtMonto } from '../../utils/currencyUtils.js';
 import { clearFormErrors, setFieldError } from '../../utils/formValidators.js';
@@ -142,6 +143,7 @@ export function guardarGasto(e) {
 export function eliminarGasto(id) {
   mostrarConfirmacion('¿Eliminar este gasto?', () => {
     expenseService.remove(id);
+    cloudSyncService.pushDeleteExpense(id);
     renderIfActive('dashboard', renderDashboard);
     renderIfActive('gastos', renderGastos);
     if (typeof window.renderReservas === 'function') renderIfActive('reservas', window.renderReservas);

@@ -8,7 +8,13 @@ export const STORAGE_KEYS = {
   THEME: 'rentarent_theme_v1',
   TRIAL: 'rentarent_trial_start_v1',
   LICENSE: 'rentarent_license_cr_v1',
-  DEVICE: 'rentarent_device_id_v1'
+  DEVICE: 'rentarent_device_id_v1',
+  SYNC_META: 'rentarent_sync_meta_v1'
+};
+
+export const SUPABASE_CONFIG = {
+  url: 'https://cabnygodqqqscneqziie.supabase.co',
+  publishableKey: 'sb_publishable_hPE9Fr4K_F4aJ6Y6TvQszQ_PcUB3Z68'
 };
 
 export const CONTRACT_SCHEMA_VERSION = '1.0.0';

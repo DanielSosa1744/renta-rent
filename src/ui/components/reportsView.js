@@ -262,7 +262,7 @@ export function renderGraficoDashboard() {
   // 3. Popularidad por Canal de Reserva (Barras)
   const ctx3 = document.getElementById('chartCanales');
   if (ctx3) {
-    const canales = ['Airbnb', 'Booking', 'Directo', 'Otro'];
+    const canales = ['Airbnb', 'Booking', 'Vrbo', 'Directo', 'Otro'];
     const countMap = new Map(canales.map(c => [c, 0]));
     const amountMap = new Map(canales.map(c => [c, 0]));
     reservasPeriodo.forEach(b => {
@@ -278,7 +278,7 @@ export function renderGraficoDashboard() {
         datasets: [{
           label: 'Cantidad de Reservas',
           data: canales.map(c => countMap.get(c) || 0),
-          backgroundColor: ['#ff5a5f', '#3b82f6', '#8b5cf6', '#64748b'],
+          backgroundColor: ['#ff5a5f', '#3b82f6', '#06b6d4', '#8b5cf6', '#64748b'],
           borderRadius: 6
         }]
       },

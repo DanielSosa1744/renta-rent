@@ -5,6 +5,7 @@ import { calendarEngine } from '../../rentals/calendarEngine.js';
 import { ticketService } from '../../rentals/ticketService.js';
 import { diaEnContratoLargoPlazo, conflictoLargoPlazo } from '../../properties/propertyValidations.js';
 import { propertyService } from '../../properties/propertyService.js';
+import { cloudSyncService } from '../../cloud/cloudSyncService.js';
 import { calcularNoches, formatFechaAR, toLocalISO } from '../../utils/dateUtils.js';
 import { fmtMonto } from '../../utils/currencyUtils.js';
 import { debounce } from '../../utils/domUtils.js';
@@ -92,14 +93,17 @@ export function renderReservas() {
       const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
       const st = rentalService.getStatus(b, hoyStr);
       const propLabel = prop ? (prop.estadoOperativo === 'archivado' ? `${prop.nombre} (Archivado)` : prop.nombre) : 'Propiedad';
+      const esIcal = b.origen === 'ical';
+      const faltaMonto = esIcal && b.requiereRevision && (!b.importeCobrado || b.importeCobrado === 0) && b.estado !== 'cancelado';
 
       return `
         <div class="list-card${b.estado === 'cancelado' ? ' is-canceled' : ''}">
           <div class="list-card-header">
             <div>
-              <div class="list-card-title">${propLabel}</div>
+              <div class="list-card-title">${propLabel} ${esIcal ? '<span class="badge-ical">🔗 iCal</span>' : ''}</div>
               <div class="list-card-sub" style="font-weight:600; color:var(--text-main); margin-top:2px;">${b.huesped || 'Reserva sin nombre'}</div>
               <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
+              ${faltaMonto ? '<div class="badge-review">Completar tarifa/monto</div>' : ''}
             </div>
             <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.25rem;">
               <span class="channel-badge ${canalClass}">${b.canal}</span>
@@ -223,6 +227,7 @@ export function renderResCalendario() {
       const ch = (existingBook.canal || '').toLowerCase();
       if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
       else if (ch.includes('booking')) cell.classList.add('booked-booking');
+      else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
       else cell.classList.add('booked-directo');
     }
 
@@ -304,6 +309,7 @@ export function renderCalendarioPropiedad() {
       const ch = (booking.canal || '').toLowerCase();
       if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
       else if (ch.includes('booking')) cell.classList.add('booked-booking');
+      else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
       else cell.classList.add('booked-directo');
     }
     if (booking) cell.title = `${booking.huesped} (${booking.canal})`;
@@ -406,7 +412,9 @@ export function guardarReserva(e) {
   if (!check.ok) { mostrarAlerta(check.message, check.title); return; }
 
   const importeCobrado = (AppState.ui.tipoPagoReserva === 'total') ? costoTotal : Math.max(0, sena);
-  rentalService.upsert({ id, propertyId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal, importeCobrado });
+  const existing = AppState.bookings.find(x => x.id === id);
+  const requiereRevision = existing?.origen === 'ical' ? (importeCobrado <= 0 && costoTotal <= 0) : false;
+  rentalService.upsert({ id, propertyId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal, importeCobrado, requiereRevision });
   cerrarModal('modal-reserva');
   poblarSelectsPropiedades();
   renderIfActive('dashboard', renderDashboard);
@@ -462,6 +470,7 @@ export function cancelarReserva(id) {
 export function eliminarReserva(id) {
   mostrarConfirmacion('¿Eliminar esta reserva? Se conservarán los gastos pero se desvincularán.', () => {
     rentalService.remove(id);
+    cloudSyncService.pushDeleteBooking(id);
     poblarSelectsPropiedades();
     renderIfActive('dashboard', renderDashboard);
     renderIfActive('reservas', renderReservas);

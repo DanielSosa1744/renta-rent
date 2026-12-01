@@ -196,6 +196,12 @@
       color: #1E40AF;
     }
 
+    body.light-mode .cal-day.booked-vrbo {
+      background: rgba(8, 145, 178, 0.16);
+      border-color: rgba(8, 145, 178, 0.45) !important;
+      color: #0E7490;
+    }
+
     body.light-mode .cal-day.booked-directo {
       background: rgba(124, 58, 237, 0.15);
       border-color: rgba(124, 58, 237, 0.45) !important;

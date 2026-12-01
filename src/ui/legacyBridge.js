@@ -48,6 +48,13 @@ import {
   renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV
 } from './components/financeTableView.js';
 import { renderGraficoDashboard, aplicarFiltroEstadisticas, renderReporte, exportarCSV, exportarPDF } from './components/reportsView.js';
+import { cloudSyncService } from '../cloud/cloudSyncService.js';
+import {
+  abrirModalCloudAuth, switchCloudAuthMode, submitCloudAuth,
+  sincronizarNubeManual, cerrarSesionCloud,
+  abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
+  agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal
+} from './components/cloudSyncView.js';
 
 export function registerLegacyGlobals() {
   const api = {
@@ -86,8 +93,12 @@ export function registerLegacyGlobals() {
     aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
     renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV,
     renderGraficoDashboard, aplicarFiltroEstadisticas, renderReporte, exportarCSV, exportarPDF,
-    // Licensing
-    instalarPWA
+    // Licensing & Cloud Sync
+    instalarPWA,
+    abrirModalCloudAuth, switchCloudAuthMode, submitCloudAuth,
+    sincronizarNubeManual, cerrarSesionCloud,
+    abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
+    agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal
   };
 
   Object.assign(window, api);
@@ -95,6 +106,7 @@ export function registerLegacyGlobals() {
   window.RentaRent = {
     AppState,
     storageService,
+    cloudSyncService,
     guestService,
     inventoryService,
     ticketService,

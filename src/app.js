@@ -2,6 +2,7 @@ import { AppState } from './state/appState.js';
 import { initLicenciaAndPWA } from './modules/licensing/licenseService.js';
 import { initThemeAndDatePickers, initBackHandler, initWheelGuard } from './ui/components/modalManager.js';
 import { initCustomSelects } from './ui/components/customSelect.js';
+import { initCloudSyncUI } from './ui/components/cloudSyncView.js';
 import { registerTabRenderers, switchTab, poblarSelectsPropiedades, poblarSelectAnios } from './ui/components/tabRouter.js';
 import { renderDashboard } from './ui/components/dashboardView.js';
 import { renderPropiedades } from './ui/components/propertiesView.js';
@@ -38,4 +39,5 @@ window.addEventListener('DOMContentLoaded', () => {
   initCustomSelects();
   renderDashboard();
   AppState.ui.tabRenderedVersion.dashboard = AppState.ui.dataVersion;
+  initCloudSyncUI();
 });

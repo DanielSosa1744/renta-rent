@@ -1,0 +1,475 @@
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS'
+};
+
+function getSecretKey(): string {
+  try {
+    const raw = Deno.env.get('SUPABASE_SECRET_KEYS');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.default) return parsed.default;
+    }
+  } catch (_) {}
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+}
+
+function getPublishableKey(): string {
+  try {
+    const raw = Deno.env.get('SUPABASE_PUBLISHABLE_KEYS');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.default) return parsed.default;
+    }
+  } catch (_) {}
+  return Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+}
+
+function jsonResponse(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+  });
+}
+
+function isPrivateOrBlockedHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.localhost') ||
+    host === '::1' ||
+    host.startsWith('fe80:') ||
+    host.startsWith('fc00:') ||
+    host.startsWith('fd')
+  ) {
+    return true;
+  }
+
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [, a, b] = ipv4.map(Number);
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function validateSafeUrl(rawUrl: string): URL {
+  const u = new URL(rawUrl);
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') {
+    throw new Error('La URL iCal debe usar http:// o https://');
+  }
+  if (u.username || u.password) {
+    throw new Error('No se permiten credenciales embebidas en la URL');
+  }
+  if (isPrivateOrBlockedHost(u.hostname)) {
+    throw new Error('Host no permitido por seguridad');
+  }
+  return u;
+}
+
+function addDaysISO(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+function parseIcalDate(rawVal: string): string | null {
+  const val = rawVal.trim();
+  const m = val.match(/^(\d{4})(\d{2})(\d{2})/);
+  if (!m) return null;
+  return `${m[1]}-${m[2]}-${m[3]}`;
+}
+
+function unescapeIcalText(str: string): string {
+  return str
+    .replace(/\\n/gi, ' ')
+    .replace(/\\,/g, ',')
+    .replace(/\\;/g, ';')
+    .replace(/\\\\/g, '\\')
+    .trim();
+}
+
+interface ParsedEvent {
+  uid: string;
+  start: string;
+  end: string;
+  summary: string;
+  status: string;
+  isGenericBlock: boolean;
+}
+
+function parseIcsEvents(icsText: string): ParsedEvent[] {
+  const unfolded = icsText.replace(/\r?\n[ \t]/g, '');
+  const rawLines = unfolded.split(/\r?\n/);
+  const events: ParsedEvent[] = [];
+
+  let inEvent = false;
+  let cur: Record<string, string> = {};
+
+  for (const line of rawLines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed === 'BEGIN:VEVENT') {
+      inEvent = true;
+      cur = {};
+      continue;
+    }
+    if (trimmed === 'END:VEVENT') {
+      if (inEvent && cur.UID && cur.DTSTART) {
+        const start = parseIcalDate(cur.DTSTART);
+        if (start) {
+          let end = cur.DTEND ? parseIcalDate(cur.DTEND) : null;
+          if (!end || end <= start) end = addDaysISO(start, 1);
+          const summary = unescapeIcalText(cur.SUMMARY || '');
+          const status = (cur.STATUS || 'CONFIRMED').toUpperCase();
+          const uid = cur.UID.trim();
+
+          // Anti-echo: ignore events originally exported by RentaRent
+          if (!uid.includes('@rentarent.app') && !summary.includes('[RentaRent]')) {
+            const sumLow = summary.toLowerCase();
+            const isGenericBlock =
+              !sumLow ||
+              sumLow.includes('not available') ||
+              sumLow.includes('no disponible') ||
+              sumLow.includes('closed') ||
+              sumLow.includes('blocked') ||
+              sumLow.includes('unavailable') ||
+              sumLow === 'reserved';
+            events.push({ uid, start, end, summary, status, isGenericBlock });
+          }
+        }
+      }
+      inEvent = false;
+      cur = {};
+      continue;
+    }
+    if (!inEvent) continue;
+
+    const colonIdx = trimmed.indexOf(':');
+    if (colonIdx === -1) continue;
+    const keyPart = trimmed.slice(0, colonIdx);
+    const valPart = trimmed.slice(colonIdx + 1);
+    const baseKey = keyPart.split(';')[0].toUpperCase();
+    cur[baseKey] = valPart;
+  }
+
+  return events;
+}
+
+async function shortHash(input: string): Promise<string> {
+  const data = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .slice(0, 10)
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function buildGuestLabel(ev: ParsedEvent, canal: string): string {
+  const s = ev.summary.trim();
+  const low = s.toLowerCase();
+  if (!s || low === 'reserved') return `Reserva ${canal} (iCal)`;
+  if (low.includes('not available') || low.includes('no disponible') || low.includes('closed') || low.includes('blocked') || low.includes('unavailable')) {
+    return `Bloqueo ${canal} (iCal)`;
+  }
+  return `${s} (${canal})`;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: CORS_HEADERS });
+  }
+  if (req.method !== 'POST') {
+    return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+  }
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+  const secretKey = getSecretKey();
+  const pubKey = getPublishableKey();
+  if (!supabaseUrl || !secretKey) {
+    return jsonResponse({ ok: false, error: 'Server configuration error' }, 500);
+  }
+
+  const supabaseAdmin = createClient(supabaseUrl, secretKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+
+  let userIdFilter: string | null = null;
+  let isCron = false;
+
+  const cronSecret = req.headers.get('x-cron-secret') || '';
+  if (cronSecret) {
+    const { data: validCron, error: cronErr } = await supabaseAdmin.rpc('verify_cron_secret', { candidate: cronSecret });
+    if (cronErr || !validCron) {
+      return jsonResponse({ ok: false, error: 'Unauthorized cron caller' }, 401);
+    }
+    isCron = true;
+  } else {
+    const authHeader = req.headers.get('authorization') || '';
+    const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!jwt || !pubKey) {
+      return jsonResponse({ ok: false, error: 'Missing Authorization token' }, 401);
+    }
+    const userClient = createClient(supabaseUrl, pubKey, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const { data: userData, error: userErr } = await userClient.auth.getUser(jwt);
+    if (userErr || !userData?.user?.id) {
+      return jsonResponse({ ok: false, error: 'Invalid user token' }, 401);
+    }
+    userIdFilter = userData.user.id;
+  }
+
+  let body: { propertyId?: string; feedId?: string } = {};
+  try {
+    body = await req.json();
+  } catch (_) {}
+
+  let feedsQuery = supabaseAdmin
+    .from('ical_feeds')
+    .select('id, user_id, property_id, canal, nombre, ical_url, enabled, properties!inner(estado_operativo, modalidad)')
+    .eq('enabled', true)
+    .eq('properties.estado_operativo', 'activo');
+
+  if (!isCron && userIdFilter) {
+    feedsQuery = feedsQuery.eq('user_id', userIdFilter);
+  }
+  if (body.propertyId) {
+    feedsQuery = feedsQuery.eq('property_id', body.propertyId);
+  }
+  if (body.feedId) {
+    feedsQuery = feedsQuery.eq('id', body.feedId);
+  }
+
+  const { data: feeds, error: feedsErr } = await feedsQuery;
+  if (feedsErr) {
+    return jsonResponse({ ok: false, error: feedsErr.message }, 500);
+  }
+
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const pastCutoffISO = addDaysISO(todayISO, -7);
+
+  let totalImported = 0;
+  let totalUpdated = 0;
+  let totalCanceled = 0;
+  const results: Array<Record<string, unknown>> = [];
+
+  for (const feed of feeds || []) {
+    const nowISO = new Date().toISOString();
+    let imported = 0;
+    let updated = 0;
+    let canceled = 0;
+
+    try {
+      const safeUrl = validateSafeUrl(feed.ical_url);
+      const res = await fetch(safeUrl.toString(), {
+        headers: { 'User-Agent': 'RentaRent-iCal-Sync/1.0', Accept: 'text/calendar, */*' },
+        signal: AbortSignal.timeout(12000)
+      });
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} al descargar calendario`);
+      }
+
+      const icsText = await res.text();
+      if (icsText.length > 2_000_000) {
+        throw new Error('El archivo .ics supera el tamaño máximo permitido (2 MB)');
+      }
+      if (!icsText.includes('BEGIN:VCALENDAR')) {
+        throw new Error('La respuesta no contiene un formato iCalendar (.ics) válido');
+      }
+
+      const events = parseIcsEvents(icsText);
+
+      // Load existing bookings for this property
+      const { data: propBookings, error: bkErr } = await supabaseAdmin
+        .from('bookings')
+        .select('*')
+        .eq('user_id', feed.user_id)
+        .eq('property_id', feed.property_id);
+
+      if (bkErr) throw new Error(bkErr.message);
+
+      const byFeedUid = new Map<string, any>();
+      const activeOtherBookings: any[] = [];
+      for (const b of propBookings || []) {
+        if (b.feed_id === feed.id && b.external_uid) {
+          byFeedUid.set(b.external_uid, b);
+        } else if (b.estado !== 'cancelado') {
+          activeOtherBookings.push(b);
+        }
+      }
+
+      const seenUids = new Set<string>();
+
+      for (const ev of events) {
+        seenUids.add(ev.uid);
+        const existing = byFeedUid.get(ev.uid);
+
+        if (existing) {
+          if (ev.status === 'CANCELLED') {
+            if (existing.estado !== 'cancelado') {
+              await supabaseAdmin
+                .from('bookings')
+                .update({ estado: 'cancelado', updated_at: nowISO })
+                .eq('user_id', feed.user_id)
+                .eq('id', existing.id);
+              canceled++;
+            }
+          } else if (
+            existing.fecha_entrada !== ev.start ||
+            existing.fecha_salida !== ev.end ||
+            existing.estado !== 'confirmada' ||
+            existing.external_summary !== ev.summary
+          ) {
+            await supabaseAdmin
+              .from('bookings')
+              .update({
+                fecha_entrada: ev.start,
+                fecha_salida: ev.end,
+                estado: 'confirmada',
+                external_summary: ev.summary,
+                updated_at: nowISO
+              })
+              .eq('user_id', feed.user_id)
+              .eq('id', existing.id);
+            updated++;
+          }
+          continue;
+        }
+
+        if (ev.status === 'CANCELLED' || ev.end < pastCutoffISO) {
+          continue;
+        }
+
+        // Prevent echo bounce if another OTA re-emits an exact-date generic block already covered in RentaRent
+        const sameRangeOther = activeOtherBookings.some(
+          b => b.fecha_entrada === ev.start && b.fecha_salida === ev.end
+        );
+        if (sameRangeOther && ev.isGenericBlock) {
+          continue;
+        }
+
+        const hash = await shortHash(`${feed.id}:${ev.uid}`);
+        const newId = `ical_${hash}`;
+        const guestLabel = buildGuestLabel(ev, feed.canal);
+
+        const { error: insErr } = await supabaseAdmin.from('bookings').upsert({
+          user_id: feed.user_id,
+          id: newId,
+          property_id: feed.property_id,
+          huesped: guestLabel,
+          cant_huespedes: 1,
+          fecha_entrada: ev.start,
+          fecha_salida: ev.end,
+          canal: feed.canal,
+          costo_total: 0,
+          importe_cobrado: 0,
+          estado: 'confirmada',
+          origen: 'ical',
+          feed_id: feed.id,
+          external_uid: ev.uid,
+          external_summary: ev.summary,
+          requiere_revision: true,
+          created_at: nowISO,
+          updated_at: nowISO
+        }, { onConflict: 'user_id,id' });
+
+        if (insErr) throw new Error(insErr.message);
+        imported++;
+      }
+
+      // Cancel future iCal bookings from this feed that disappeared from the feed
+      for (const [uid, existing] of byFeedUid.entries()) {
+        if (!seenUids.has(uid) && existing.estado === 'confirmada' && existing.fecha_salida >= todayISO) {
+          await supabaseAdmin
+            .from('bookings')
+            .update({ estado: 'cancelado', updated_at: nowISO })
+            .eq('user_id', feed.user_id)
+            .eq('id', existing.id);
+          canceled++;
+        }
+      }
+
+      await supabaseAdmin
+        .from('ical_feeds')
+        .update({
+          last_synced_at: nowISO,
+          last_status: 'ok',
+          last_error: null,
+          events_imported_count: seenUids.size,
+          updated_at: nowISO
+        })
+        .eq('id', feed.id);
+
+      await supabaseAdmin.from('ical_sync_logs').insert({
+        user_id: feed.user_id,
+        feed_id: feed.id,
+        property_id: feed.property_id,
+        status: 'ok',
+        imported_count: imported,
+        updated_count: updated,
+        canceled_count: canceled,
+        message: `Eventos procesados: ${seenUids.size}`
+      });
+
+      totalImported += imported;
+      totalUpdated += updated;
+      totalCanceled += canceled;
+      results.push({ feedId: feed.id, propertyId: feed.property_id, canal: feed.canal, status: 'ok', imported, updated, canceled });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      await supabaseAdmin
+        .from('ical_feeds')
+        .update({
+          last_synced_at: nowISO,
+          last_status: 'error',
+          last_error: msg,
+          updated_at: nowISO
+        })
+        .eq('id', feed.id);
+
+      await supabaseAdmin.from('ical_sync_logs').insert({
+        user_id: feed.user_id,
+        feed_id: feed.id,
+        property_id: feed.property_id,
+        status: 'error',
+        imported_count: 0,
+        updated_count: 0,
+        canceled_count: 0,
+        message: msg
+      });
+
+      results.push({ feedId: feed.id, propertyId: feed.property_id, canal: feed.canal, status: 'error', error: msg });
+    }
+  }
+
+  return jsonResponse({
+    ok: true,
+    syncedFeeds: (feeds || []).length,
+    imported: totalImported,
+    updated: totalUpdated,
+    canceled: totalCanceled,
+    results
+  });
+});

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rentarent-v2.17';
+const CACHE_NAME = 'rentarent-v2.18';
 const ASSETS = [
   '/',
   '/index.html',
@@ -10,7 +10,8 @@ const ASSETS = [
   '/rentarent_logo.jpg',
   '/css/app.bundle.css',
   '/js/app.bundle.js',
-  '/js/vendor/chart.umd.min.js'
+  '/js/vendor/chart.umd.min.js',
+  '/js/vendor/supabase.min.js'
 ];
 
 self.addEventListener('install', (e) => {

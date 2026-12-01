@@ -61,7 +61,7 @@
       box-shadow: inset 0 0 0 1px var(--accent-primary);
     }
 
-    .cal-day.booked-airbnb, .cal-day.booked-booking, .cal-day.booked-directo { box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35); border-color: rgba(16, 185, 129, 0.6) !important; } .cal-day.booked-airbnb {
+    .cal-day.booked-airbnb, .cal-day.booked-booking, .cal-day.booked-vrbo, .cal-day.booked-directo { box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35); border-color: rgba(16, 185, 129, 0.6) !important; } .cal-day.booked-airbnb {
       background: rgba(255, 90, 95, 0.28);
       border-color: rgba(255, 90, 95, 0.6);
       color: #fecaca;
@@ -71,6 +71,12 @@
       background: rgba(59, 130, 246, 0.3);
       border-color: rgba(59, 130, 246, 0.65);
       color: #bfdbfe;
+    }
+
+    .cal-day.booked-vrbo {
+      background: rgba(6, 182, 212, 0.28);
+      border-color: rgba(6, 182, 212, 0.65);
+      color: #cffafe;
     }
 
     .cal-day.booked-directo {

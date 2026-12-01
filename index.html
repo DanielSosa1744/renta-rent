@@ -57,13 +57,15 @@
 
   <!-- APP HEADER -->
   <header class="app-header">
-    <div class="brand">
+    <div class="brand" style="width:100%;">
       <img class="brand-logo-img" src="rentarent_logo.jpg" alt="RentaRent Logo" />
       <div class="brand-title">RentaRent <span id="app-version" style="font-size:0.68rem;font-weight:600;opacity:0.75;margin-left:4px;">v2.04</span></div>
-      <button id="install-pwa-btn" class="btn btn-primary btn-sm" style="display:none; margin-left:auto; margin-right:0.4rem; padding:0.35rem 0.65rem; font-size:0.75rem;" onclick="instalarPWA()">Instalar App</button>
-      <button id="theme-toggle-btn" class="btn btn-secondary btn-sm" onclick="toggleTheme()" title="Alternar modo claro/oscuro" style="margin-left:auto; padding:0.4rem 0.65rem; font-size:1rem;">☀️</button>
+      <div style="margin-left:auto; display:flex; align-items:center; gap:0.4rem;">
+        <button id="install-pwa-btn" class="btn btn-primary btn-sm" style="display:none; padding:0.35rem 0.65rem; font-size:0.75rem;" onclick="instalarPWA()">Instalar App</button>
+        <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm cloud-sync-btn" onclick="abrirModalCloudAuth()" title="Cuenta en la nube y sincronización iCal" style="padding:0.4rem 0.65rem; font-size:0.78rem;">☁️ Nube / iCal</button>
+        <button id="theme-toggle-btn" class="btn btn-secondary btn-sm" onclick="toggleTheme()" title="Alternar modo claro/oscuro" style="padding:0.4rem 0.65rem; font-size:1rem;">☀️</button>
+      </div>
     </div>
-    
   </header>
 
   <main class="container">
@@ -146,7 +148,8 @@
         <div class="card">
           <div class="card-title">
             <span>Gestión de Reservas</span>
-            <div id="res-header-actions" style="display:flex; gap:0.4rem;">
+            <div id="res-header-actions" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+              <button class="btn btn-secondary btn-sm" onclick="abrirModalIcalSync()">🔄 iCal</button>
               <button class="btn btn-secondary btn-sm" onclick="abrirHistorialReservas()">Historial</button>
               <button class="btn btn-secondary btn-sm" onclick="abrirArchivoTickets()">Archivo Tickets</button>
             </div>
@@ -165,6 +168,7 @@
                   <option value="">Todos los canales</option>
                   <option value="Airbnb">Airbnb</option>
                   <option value="Booking">Booking</option>
+                  <option value="Vrbo">Vrbo</option>
                   <option value="Directo">Directo</option>
                   <option value="Otro">Otro</option>
                 </select>
@@ -404,6 +408,7 @@
           <option value="">Todos los canales</option>
           <option value="Airbnb">Airbnb</option>
           <option value="Booking">Booking</option>
+          <option value="Vrbo">Vrbo</option>
           <option value="Directo">Directo</option>
           <option value="Otro">Otro</option>
         </select>
@@ -576,9 +581,10 @@
           <div>Lu</div><div>Ma</div><div>Mi</div><div>Ju</div><div>Vi</div><div>Sa</div><div>Do</div>
         </div>
         <div class="cal-grid" id="prop-det-calendario"></div>
-        <div style="display:flex; gap:0.75rem; justify-content:center; font-size:0.7rem; color:var(--text-muted);">
+        <div style="display:flex; gap:0.75rem; justify-content:center; flex-wrap:wrap; font-size:0.7rem; color:var(--text-muted);">
           <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#ff5a5f;margin-right:4px;"></span>Airbnb</span>
           <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#3b82f6;margin-right:4px;"></span>Booking</span>
+          <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#06b6d4;margin-right:4px;"></span>Vrbo</span>
           <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#8b5cf6;margin-right:4px;"></span>Directo</span>
         </div>
       </div>
@@ -662,6 +668,7 @@
               <option value="" disabled selected>Elegir canal</option>
               <option value="Airbnb">Airbnb</option>
               <option value="Booking">Booking</option>
+              <option value="Vrbo">Vrbo</option>
               <option value="Directo">Directo (Sin comisión)</option>
               <option value="Otro">Otro</option>
             </select>
@@ -1104,6 +1111,71 @@
     </div>
   </div>
 
+  <!-- MODAL CUENTA CLOUD & SINCRONIZACION -->
+  <div class="modal-overlay" id="modal-cloud-auth" style="z-index: 235;">
+    <div class="modal-box" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 class="modal-title">☁️ Nube &amp; Sincronización</h3>
+        <button class="modal-close" onclick="cerrarModal('modal-cloud-auth')">&times;</button>
+      </div>
+
+      <div id="cloud-logged-out-wrap">
+        <p style="font-size:0.84rem; color:var(--text-muted); line-height:1.45; margin-bottom:0.85rem;">
+          Conectá tu cuenta de RentaRent (Supabase) para respaldar tus datos en la nube, usar varios dispositivos en modo <strong>offline-first</strong> y activar la sincronización automática <strong>iCal</strong> con Airbnb, Booking y Vrbo.
+        </p>
+        <div class="segmented-toggle">
+          <button type="button" id="btn-auth-login" class="segmented-btn active" onclick="switchCloudAuthMode('login')">Iniciar Sesión</button>
+          <button type="button" id="btn-auth-signup" class="segmented-btn" onclick="switchCloudAuthMode('signup')">Crear Cuenta</button>
+        </div>
+        <form id="form-cloud-auth" onsubmit="submitCloudAuth(event)" novalidate>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" id="cloud-auth-email" class="form-control" placeholder="tu@correo.com" required />
+          </div>
+          <div class="form-group">
+            <label>Contraseña</label>
+            <input type="password" id="cloud-auth-pass" class="form-control" placeholder="Mínimo 6 caracteres" required />
+          </div>
+          <button type="submit" id="cloud-auth-submit-btn" class="btn btn-primary btn-full">Iniciar Sesión</button>
+        </form>
+      </div>
+
+      <div id="cloud-logged-in-wrap" style="display:none;">
+        <div class="surface-panel" style="padding:0.85rem; margin-bottom:0.9rem;">
+          <div class="profit-row"><span>Cuenta conectada:</span><strong id="cloud-user-email-lbl">-</strong></div>
+          <div class="profit-row"><span>Última sincronización:</span><span id="cloud-last-sync-lbl">-</span></div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:0.5rem;">
+          <button type="button" class="btn btn-primary btn-full" onclick="sincronizarNubeManual()">🔄 Sincronizar Datos Ahora</button>
+          <button type="button" class="btn btn-secondary btn-full" onclick="cerrarModal('modal-cloud-auth'); abrirModalIcalSync();">📅 Configurar Calendarios iCal (OTAs)</button>
+          <button type="button" class="btn btn-danger btn-full" onclick="cerrarSesionCloud()">Cerrar Sesión</button>
+        </div>
+      </div>
+
+      <div class="modal-footer-back">
+        <button type="button" class="modal-back-btn" onclick="cerrarModal('modal-cloud-auth')">&larr; Atrás</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SINCRONIZACION ICAL (AIRBNB / BOOKING / VRBO) -->
+  <div class="modal-overlay" id="modal-ical-sync" style="z-index: 236;">
+    <div class="modal-box" style="max-width: 540px;">
+      <div class="modal-header">
+        <h3 class="modal-title">🔄 Sincronización iCal (OTAs)</h3>
+        <button class="modal-close" onclick="cerrarModal('modal-ical-sync')">&times;</button>
+      </div>
+      <div class="form-group">
+        <label>Alojamiento Temporario</label>
+        <select id="ical-prop-select" class="form-control" onchange="renderIcalSyncPanel()"></select>
+      </div>
+      <div id="ical-sync-content"></div>
+      <div class="modal-footer-back">
+        <button type="button" class="modal-back-btn" onclick="cerrarModal('modal-ical-sync')">&larr; Atrás</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL PREMIUM / PROMO -->
   <div class="modal-overlay" id="modal-premium">
     <div class="modal-box" style="text-align: center;">
@@ -1127,6 +1199,7 @@
   <!-- ========================================== -->
   <!-- JAVASCRIPT LOGIC MVP -->
   <!-- ========================================== -->
+  <script defer src="js/vendor/supabase.min.js"></script>
   <script defer src="js/app.bundle.js"></script>
 </body>
 </html>

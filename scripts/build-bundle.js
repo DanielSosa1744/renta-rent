@@ -14,6 +14,7 @@ const JS_ORDER = [
   'src/storage/storageService.js',
   'src/storage/migrations.js',
   'src/state/appState.js',
+  'src/cloud/cloudSyncService.js',
   'src/inventory/inventoryService.js',
   'src/contracts/templates/contractTemplates.js',
   'src/contracts/clauses/baseClauses.js',
@@ -42,6 +43,7 @@ const JS_ORDER = [
   'src/ui/components/contractsListView.js',
   'src/ui/components/propertiesView.js',
   'src/ui/components/contractBuilderView.js',
+  'src/ui/components/cloudSyncView.js',
   'src/ui/legacyBridge.js',
   'src/app.js'
 ];
