@@ -525,6 +525,49 @@ function createSeedData() {
   return { properties, bookings, expenses };
 }
 
+const DEMO_PROP_NAMES = {
+  prop_1: 'Depto Centro 2B',
+  prop_2: 'Loft Palermo Soho',
+  prop_3: 'Cabaña del Lago',
+  prop_4: 'Studio Recoleta',
+  prop_5: 'Casa Quinta Norte',
+  prop_6: 'Dúplex Puerto Madero'
+};
+
+const DEMO_BOOKING_GUESTS = {
+  res_1: 'Martín Gómez',
+  res_2: 'Laura Rossi',
+  res_3: 'Carlos Méndez',
+  res_4: 'Sofía Castro'
+};
+
+const DEMO_EXPENSE_DESCS = {
+  gas_1: 'Comisión de plataforma 15%',
+  gas_2: 'Limpieza check-out',
+  gas_3: 'Comisión de plataforma 18%',
+  gas_4: 'Wifi & Luz departamento'
+};
+
+function isDemoSeedProperty(p) {
+  if (!p || !DEMO_PROP_NAMES[p.id]) return false;
+  if (p.nombre !== DEMO_PROP_NAMES[p.id]) return false;
+  if (p.modalidad === 'largo_plazo' || Number(p.tarifaBase) > 0) return false;
+  if (p.inquilinoNombre || p.fechaInicioContrato) return false;
+  if (Array.isArray(p.icalFeeds) && p.icalFeeds.length > 0) return false;
+  if (Array.isArray(p.pagosMensuales) && p.pagosMensuales.length > 0) return false;
+  return true;
+}
+
+function isDemoSeedBooking(b) {
+  if (!b || !DEMO_BOOKING_GUESTS[b.id]) return false;
+  return b.huesped === DEMO_BOOKING_GUESTS[b.id] && b.origen !== 'ical';
+}
+
+function isDemoSeedExpense(e) {
+  if (!e || !DEMO_EXPENSE_DESCS[e.id]) return false;
+  return e.descripcion === DEMO_EXPENSE_DESCS[e.id];
+}
+
 /* === src/state/appState.js === */
 const AppState = {
   properties: [],
@@ -608,6 +651,20 @@ const AppState = {
       this.bookings = [];
       this.expenses = [];
       this.saveCore();
+    } else {
+      const cleanProps = this.properties.filter(p => !isDemoSeedProperty(p));
+      const cleanBooks = this.bookings.filter(b => !isDemoSeedBooking(b));
+      const cleanExps = this.expenses.filter(e => !isDemoSeedExpense(e));
+      if (
+        cleanProps.length !== this.properties.length ||
+        cleanBooks.length !== this.bookings.length ||
+        cleanExps.length !== this.expenses.length
+      ) {
+        this.properties = cleanProps;
+        this.bookings = cleanBooks;
+        this.expenses = cleanExps;
+        this.saveCore();
+      }
     }
   },
 
@@ -1075,10 +1132,36 @@ const cloudSyncService = {
       if (expsRes.error) throw expsRes.error;
       if (feedsRes.error) throw feedsRes.error;
 
-      const remoteProps = propsRes.data || [];
-      const remoteBooks = booksRes.data || [];
-      const remoteExps = expsRes.data || [];
       const remoteFeeds = feedsRes.data || [];
+      const rawRemoteProps = propsRes.data || [];
+      const rawRemoteBooks = booksRes.data || [];
+      const rawRemoteExps = expsRes.data || [];
+
+      const demoExpIds = rawRemoteExps.filter(r => isDemoSeedExpense(rowToExpense(r))).map(r => r.id);
+      const demoBookIds = rawRemoteBooks.filter(r => isDemoSeedBooking(rowToBooking(r))).map(r => r.id);
+      const demoPropIds = rawRemoteProps.filter(r => isDemoSeedProperty(rowToProperty(r, remoteFeeds))).map(r => r.id);
+
+      if (demoExpIds.length > 0) {
+        await sb.from('expenses').delete().eq('user_id', userId).in('id', demoExpIds);
+      }
+      if (demoBookIds.length > 0) {
+        await sb.from('bookings').delete().eq('user_id', userId).in('id', demoBookIds);
+      }
+      if (demoPropIds.length > 0) {
+        await sb.from('properties').delete().eq('user_id', userId).in('id', demoPropIds);
+      }
+
+      const demoExpSet = new Set(demoExpIds);
+      const demoBookSet = new Set(demoBookIds);
+      const demoPropSet = new Set(demoPropIds);
+
+      const remoteProps = rawRemoteProps.filter(r => !demoPropSet.has(r.id));
+      const remoteBooks = rawRemoteBooks.filter(r => !demoBookSet.has(r.id) && !demoPropSet.has(r.property_id));
+      const remoteExps = rawRemoteExps.filter(r => !demoExpSet.has(r.id) && !demoPropSet.has(r.property_id));
+
+      const localCleanProps = AppState.properties.filter(p => !isDemoSeedProperty(p));
+      const localCleanBooks = AppState.bookings.filter(b => !isDemoSeedBooking(b));
+      const localCleanExps = AppState.expenses.filter(e => !isDemoSeedExpense(e));
 
       const replaceSeedWithCloud = !meta.everSynced && remoteProps.length > 0 && isUntouchedSeedData();
 
@@ -1089,9 +1172,9 @@ const cloudSyncService = {
         finalBooks = remoteBooks.map(rowToBooking);
         finalExps = remoteExps.map(rowToExpense);
       } else {
-        const pMerge = mergeByTimestamp(AppState.properties, remoteProps, r => rowToProperty(r, remoteFeeds));
-        const bMerge = mergeByTimestamp(AppState.bookings, remoteBooks, rowToBooking, new Set(meta.deletedBookingIds));
-        const eMerge = mergeByTimestamp(AppState.expenses, remoteExps, rowToExpense, new Set(meta.deletedExpenseIds));
+        const pMerge = mergeByTimestamp(localCleanProps, remoteProps, r => rowToProperty(r, remoteFeeds));
+        const bMerge = mergeByTimestamp(localCleanBooks, remoteBooks, rowToBooking, new Set(meta.deletedBookingIds));
+        const eMerge = mergeByTimestamp(localCleanExps, remoteExps, rowToExpense, new Set(meta.deletedExpenseIds));
 
         if (pMerge.toPush.length > 0) {
           const { data: upProps, error: upPErr } = await sb

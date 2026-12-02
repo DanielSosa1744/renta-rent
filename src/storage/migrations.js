@@ -98,3 +98,46 @@ export function createSeedData() {
 
   return { properties, bookings, expenses };
 }
+
+const DEMO_PROP_NAMES = {
+  prop_1: 'Depto Centro 2B',
+  prop_2: 'Loft Palermo Soho',
+  prop_3: 'Cabaña del Lago',
+  prop_4: 'Studio Recoleta',
+  prop_5: 'Casa Quinta Norte',
+  prop_6: 'Dúplex Puerto Madero'
+};
+
+const DEMO_BOOKING_GUESTS = {
+  res_1: 'Martín Gómez',
+  res_2: 'Laura Rossi',
+  res_3: 'Carlos Méndez',
+  res_4: 'Sofía Castro'
+};
+
+const DEMO_EXPENSE_DESCS = {
+  gas_1: 'Comisión de plataforma 15%',
+  gas_2: 'Limpieza check-out',
+  gas_3: 'Comisión de plataforma 18%',
+  gas_4: 'Wifi & Luz departamento'
+};
+
+export function isDemoSeedProperty(p) {
+  if (!p || !DEMO_PROP_NAMES[p.id]) return false;
+  if (p.nombre !== DEMO_PROP_NAMES[p.id]) return false;
+  if (p.modalidad === 'largo_plazo' || Number(p.tarifaBase) > 0) return false;
+  if (p.inquilinoNombre || p.fechaInicioContrato) return false;
+  if (Array.isArray(p.icalFeeds) && p.icalFeeds.length > 0) return false;
+  if (Array.isArray(p.pagosMensuales) && p.pagosMensuales.length > 0) return false;
+  return true;
+}
+
+export function isDemoSeedBooking(b) {
+  if (!b || !DEMO_BOOKING_GUESTS[b.id]) return false;
+  return b.huesped === DEMO_BOOKING_GUESTS[b.id] && b.origen !== 'ical';
+}
+
+export function isDemoSeedExpense(e) {
+  if (!e || !DEMO_EXPENSE_DESCS[e.id]) return false;
+  return e.descripcion === DEMO_EXPENSE_DESCS[e.id];
+}

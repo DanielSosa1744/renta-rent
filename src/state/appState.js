@@ -1,6 +1,13 @@
 import { STORAGE_KEYS } from '../config/constants.js';
 import { storageService } from '../storage/storageService.js';
-import { migrateProperties, migrateBookings, migrateExpenses } from '../storage/migrations.js';
+import {
+  migrateProperties,
+  migrateBookings,
+  migrateExpenses,
+  isDemoSeedProperty,
+  isDemoSeedBooking,
+  isDemoSeedExpense
+} from '../storage/migrations.js';
 import { debounce } from '../utils/domUtils.js';
 
 export const AppState = {
@@ -85,6 +92,20 @@ export const AppState = {
       this.bookings = [];
       this.expenses = [];
       this.saveCore();
+    } else {
+      const cleanProps = this.properties.filter(p => !isDemoSeedProperty(p));
+      const cleanBooks = this.bookings.filter(b => !isDemoSeedBooking(b));
+      const cleanExps = this.expenses.filter(e => !isDemoSeedExpense(e));
+      if (
+        cleanProps.length !== this.properties.length ||
+        cleanBooks.length !== this.bookings.length ||
+        cleanExps.length !== this.expenses.length
+      ) {
+        this.properties = cleanProps;
+        this.bookings = cleanBooks;
+        this.expenses = cleanExps;
+        this.saveCore();
+      }
     }
   },
 

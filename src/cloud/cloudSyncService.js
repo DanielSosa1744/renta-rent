@@ -1,6 +1,13 @@
 import { STORAGE_KEYS, SUPABASE_CONFIG } from '../config/constants.js';
 import { storageService } from '../storage/storageService.js';
-import { migrateProperties, migrateBookings, migrateExpenses } from '../storage/migrations.js';
+import {
+  migrateProperties,
+  migrateBookings,
+  migrateExpenses,
+  isDemoSeedProperty,
+  isDemoSeedBooking,
+  isDemoSeedExpense
+} from '../storage/migrations.js';
 import { AppState } from '../state/appState.js';
 import { debounce } from '../utils/domUtils.js';
 
@@ -435,10 +442,36 @@ export const cloudSyncService = {
       if (expsRes.error) throw expsRes.error;
       if (feedsRes.error) throw feedsRes.error;
 
-      const remoteProps = propsRes.data || [];
-      const remoteBooks = booksRes.data || [];
-      const remoteExps = expsRes.data || [];
       const remoteFeeds = feedsRes.data || [];
+      const rawRemoteProps = propsRes.data || [];
+      const rawRemoteBooks = booksRes.data || [];
+      const rawRemoteExps = expsRes.data || [];
+
+      const demoExpIds = rawRemoteExps.filter(r => isDemoSeedExpense(rowToExpense(r))).map(r => r.id);
+      const demoBookIds = rawRemoteBooks.filter(r => isDemoSeedBooking(rowToBooking(r))).map(r => r.id);
+      const demoPropIds = rawRemoteProps.filter(r => isDemoSeedProperty(rowToProperty(r, remoteFeeds))).map(r => r.id);
+
+      if (demoExpIds.length > 0) {
+        await sb.from('expenses').delete().eq('user_id', userId).in('id', demoExpIds);
+      }
+      if (demoBookIds.length > 0) {
+        await sb.from('bookings').delete().eq('user_id', userId).in('id', demoBookIds);
+      }
+      if (demoPropIds.length > 0) {
+        await sb.from('properties').delete().eq('user_id', userId).in('id', demoPropIds);
+      }
+
+      const demoExpSet = new Set(demoExpIds);
+      const demoBookSet = new Set(demoBookIds);
+      const demoPropSet = new Set(demoPropIds);
+
+      const remoteProps = rawRemoteProps.filter(r => !demoPropSet.has(r.id));
+      const remoteBooks = rawRemoteBooks.filter(r => !demoBookSet.has(r.id) && !demoPropSet.has(r.property_id));
+      const remoteExps = rawRemoteExps.filter(r => !demoExpSet.has(r.id) && !demoPropSet.has(r.property_id));
+
+      const localCleanProps = AppState.properties.filter(p => !isDemoSeedProperty(p));
+      const localCleanBooks = AppState.bookings.filter(b => !isDemoSeedBooking(b));
+      const localCleanExps = AppState.expenses.filter(e => !isDemoSeedExpense(e));
 
       const replaceSeedWithCloud = !meta.everSynced && remoteProps.length > 0 && isUntouchedSeedData();
 
@@ -449,9 +482,9 @@ export const cloudSyncService = {
         finalBooks = remoteBooks.map(rowToBooking);
         finalExps = remoteExps.map(rowToExpense);
       } else {
-        const pMerge = mergeByTimestamp(AppState.properties, remoteProps, r => rowToProperty(r, remoteFeeds));
-        const bMerge = mergeByTimestamp(AppState.bookings, remoteBooks, rowToBooking, new Set(meta.deletedBookingIds));
-        const eMerge = mergeByTimestamp(AppState.expenses, remoteExps, rowToExpense, new Set(meta.deletedExpenseIds));
+        const pMerge = mergeByTimestamp(localCleanProps, remoteProps, r => rowToProperty(r, remoteFeeds));
+        const bMerge = mergeByTimestamp(localCleanBooks, remoteBooks, rowToBooking, new Set(meta.deletedBookingIds));
+        const eMerge = mergeByTimestamp(localCleanExps, remoteExps, rowToExpense, new Set(meta.deletedExpenseIds));
 
         if (pMerge.toPush.length > 0) {
           const { data: upProps, error: upPErr } = await sb
