@@ -146,7 +146,17 @@ function attachTouchDrag(handle, card, propId, grid) {
   handle.addEventListener('touchcancel', cleanup);
 }
 
+function syncDashboardEmptyState() {
+  const isEmpty = AppState.properties.length === 0;
+  const emptyEl = document.getElementById('dash-empty-onboarding');
+  const contentEl = document.getElementById('dash-content-wrap');
+  if (emptyEl) emptyEl.style.display = isEmpty ? 'flex' : 'none';
+  if (contentEl) contentEl.style.display = isEmpty ? 'none' : '';
+  return isEmpty;
+}
+
 export function renderGiftcards() {
+  if (syncDashboardEmptyState()) return;
   const grid = document.getElementById('dash-giftcards-grid');
   if (!grid) return;
   grid.innerHTML = '';
@@ -154,7 +164,7 @@ export function renderGiftcards() {
 
   const visibles = AppState.properties.filter(p => p.estadoOperativo !== 'archivado');
   if (visibles.length === 0) {
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:1rem;">No hay alojamientos. Crea uno con "+ Nuevo Alojamiento".</div>';
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:1rem;">No hay alojamientos activos. Crea uno con "+ Nuevo Alojamiento".</div>';
     return;
   }
 
@@ -419,6 +429,7 @@ export function saveGiftcardColor() {
 }
 
 export function renderDashboard(opts) {
+  if (syncDashboardEmptyState()) return;
   if (!(opts && opts.skipGiftcards)) renderGiftcards();
   const hoy = new Date();
   const mesActual = toLocalISO(hoy).substring(0, 7);

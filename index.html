@@ -77,7 +77,21 @@
     <!-- TAB 1: DASHBOARD MAIN -->
     <!-- ========================================== -->
     <div id="tab-dashboard" class="tab-content active">
-      
+
+      <div id="dash-empty-onboarding" class="dash-empty-onboarding" style="display:none;">
+        <div class="dash-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5L12 3l9 7.5"></path>
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+            <path d="M9 21v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"></path>
+          </svg>
+        </div>
+        <h2 class="dash-empty-title">Creá tu primer alojamiento</h2>
+        <p class="dash-empty-sub">Comenzá agregando una propiedad para gestionar tus reservas, ingresos, gastos y contratos desde un solo lugar.</p>
+        <button type="button" class="btn btn-primary dash-empty-cta" onclick="abrirModalPropiedad()">+ Nuevo Alojamiento</button>
+      </div>
+
+      <div id="dash-content-wrap">
       <!-- GIFTCARDS DE ALOJAMIENTOS -->
       <div class="giftcards-header">
         <h2>Mis Alojamientos</h2>
@@ -89,7 +103,7 @@
       </div>
       <div id="giftcards-customize-hint" class="giftcards-customize-hint" style="display:none;"></div>
       <div id="dash-giftcards-grid" class="giftcards-grid">
-        <!-- Dinámico: 6 por defecto + nuevos -->
+        <!-- Dinámico -->
       </div>
 
       <!-- Selector de periodo -->
@@ -137,6 +151,7 @@
         <div id="dash-reservas-list" class="item-list">
           <!-- Dinámico -->
         </div>
+      </div>
       </div>
     </div>
 

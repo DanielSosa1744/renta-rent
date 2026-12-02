@@ -1,6 +1,6 @@
 import { STORAGE_KEYS } from '../config/constants.js';
 import { storageService } from '../storage/storageService.js';
-import { migrateProperties, migrateBookings, migrateExpenses, createSeedData } from '../storage/migrations.js';
+import { migrateProperties, migrateBookings, migrateExpenses } from '../storage/migrations.js';
 import { debounce } from '../utils/domUtils.js';
 
 export const AppState = {
@@ -80,13 +80,29 @@ export const AppState = {
     this.expenses = migrateExpenses(Array.isArray(exps) ? exps : []);
     this.tickets = storageService.load(STORAGE_KEYS.TICKETS, []) || [];
 
-    if (this.properties.length === 0) {
-      const seed = createSeedData();
-      this.properties = seed.properties;
-      this.bookings = seed.bookings;
-      this.expenses = seed.expenses;
+    if (this._isUntouchedLegacySeed()) {
+      this.properties = [];
+      this.bookings = [];
+      this.expenses = [];
       this.saveCore();
     }
+  },
+
+  _isUntouchedLegacySeed() {
+    if (this.properties.length === 0) return false;
+    const seedPropIds = new Set(['prop_1', 'prop_2', 'prop_3', 'prop_4', 'prop_5', 'prop_6']);
+    const seedBookIds = new Set(['res_1', 'res_2', 'res_3', 'res_4']);
+    const seedExpIds = new Set(['gas_1', 'gas_2', 'gas_3', 'gas_4']);
+    const onlySeedProps = this.properties.every(
+      p => seedPropIds.has(p.id) && p.fechaActualizacion === p.fechaCreacion && p.modalidad !== 'largo_plazo'
+    );
+    const onlySeedBooks = this.bookings.every(
+      b => seedBookIds.has(b.id) && b.fechaActualizacion === b.fechaCreacion
+    );
+    const onlySeedExps = this.expenses.every(
+      e => seedExpIds.has(e.id) && e.fechaActualizacion === e.fechaCreacion
+    );
+    return onlySeedProps && onlySeedBooks && onlySeedExps;
   },
 
   saveCore() {

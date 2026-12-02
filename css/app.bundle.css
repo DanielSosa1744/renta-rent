@@ -1270,6 +1270,54 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
     grid-column: 1 / -1;
   }
 }
+.dash-empty-onboarding {
+  max-width: 460px;
+  margin: 2.5rem auto 1rem;
+  padding: 2.75rem 1.5rem;
+  text-align: center;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+}
+.dash-empty-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  color: var(--accent-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.25rem;
+}
+.dash-empty-icon svg {
+  width: 30px;
+  height: 30px;
+}
+.dash-empty-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+}
+.dash-empty-sub {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  max-width: 34ch;
+}
+.dash-empty-cta {
+  margin-top: 0.45rem;
+  padding: 0.75rem 1.5rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
 .prop-status-badge {
   font-size: 0.68rem;
   font-weight: 700;
