@@ -5,8 +5,8 @@ import { clearFormErrors, setFieldError, validarEmail } from '../../utils/formVa
 import { cerrarModal, mostrarAlerta, mostrarConfirmacion } from './modalManager.js';
 import { poblarSelectsPropiedades, renderIfActive } from './tabRouter.js';
 import { renderDashboard } from './dashboardView.js';
-import { renderPropiedades } from './propertiesView.js';
-import { renderReservas } from './rentalsView.js';
+import { renderPropiedades, renderReservasPropiedad } from './propertiesView.js';
+import { renderReservas, renderCalendarioPropiedad, onCambioPropiedadReserva } from './rentalsView.js';
 import { renderContratosTab } from './contractsListView.js';
 import { renderGastos } from './expensesView.js';
 import { renderFinanzasModulo } from './financeTableView.js';
@@ -27,6 +27,15 @@ export function refreshAllViewsAfterCloudSync() {
   renderIfActive('graficos', renderGraficoDashboard);
   renderIfActive('reportes', renderReporte);
 
+  const propModal = document.getElementById('modal-prop-detalle');
+  if (propModal && propModal.classList.contains('open')) {
+    renderCalendarioPropiedad();
+    renderReservasPropiedad();
+  }
+  const resModal = document.getElementById('modal-reserva');
+  if (resModal && resModal.classList.contains('open')) {
+    onCambioPropiedadReserva({ preservePricing: true });
+  }
   const icalModal = document.getElementById('modal-ical-sync');
   if (icalModal && icalModal.classList.contains('open')) {
     renderIcalSyncPanel();
@@ -379,12 +388,17 @@ export async function sincronizarIcalPropiedad() {
 }
 
 export function eliminarFeedIcal(feedId, propId) {
-  mostrarConfirmacion('¿Desvincular este calendario externo? Las reservas ya importadas se conservarán.', async () => {
-    const res = await cloudSyncService.removeIcalFeed(feedId, propId);
-    if (!res.ok) {
-      mostrarAlerta(res.message || 'No se pudo eliminar el feed.', 'Error');
-      return;
-    }
-    await renderIcalSyncPanel();
-  }, 'Desvincular Calendario');
+  mostrarConfirmacion(
+    '¿Desvincular este calendario externo? Se quitarán los bloqueos automáticos sin tarifa importados desde este feed (las reservas confirmadas con monto se conservarán).',
+    async () => {
+      const res = await cloudSyncService.removeIcalFeed(feedId, propId);
+      if (!res.ok) {
+        mostrarAlerta(res.message || 'No se pudo eliminar el feed.', 'Error');
+        return;
+      }
+      await renderIcalSyncPanel();
+      refreshAllViewsAfterCloudSync();
+    },
+    'Desvincular Calendario'
+  );
 }

@@ -269,6 +269,21 @@ function mergeByTimestamp(localList, remoteList, toLocalFn, deletedIds = new Set
   return { merged: Array.from(map.values()), toPush };
 }
 
+async function upsertBookingsWithFallback(sb, rows) {
+  if (!rows || rows.length === 0) return { error: null, rejectedIds: [] };
+  const { error } = await sb.from('bookings').upsert(rows, { onConflict: 'user_id,id' });
+  if (!error) return { error: null, rejectedIds: [] };
+  if (error.code === '23P01' || (error.message && error.message.includes('superponen'))) {
+    const rejectedIds = [];
+    for (const row of rows) {
+      const { error: singleErr } = await sb.from('bookings').upsert(row, { onConflict: 'user_id,id' });
+      if (singleErr) rejectedIds.push({ id: row.id, message: singleErr.message, code: singleErr.code });
+    }
+    return { error: null, rejectedIds };
+  }
+  return { error, rejectedIds: [] };
+}
+
 export const cloudSyncService = {
   isConfigured,
   getUser() {
@@ -429,10 +444,8 @@ export const cloudSyncService = {
         if (bMerge.toPush.length > 0) {
           const validPropIds = new Set(pMerge.merged.map(p => p.id));
           const rows = bMerge.toPush.filter(b => validPropIds.has(b.propertyId)).map(b => bookingToRow(b, userId));
-          if (rows.length > 0) {
-            const { error: upBErr } = await sb.from('bookings').upsert(rows, { onConflict: 'user_id,id' });
-            if (upBErr) throw upBErr;
-          }
+          const { error: upBErr } = await upsertBookingsWithFallback(sb, rows);
+          if (upBErr) throw upBErr;
         }
 
         if (eMerge.toPush.length > 0) {
@@ -509,9 +522,7 @@ export const cloudSyncService = {
     }
 
     const bookingRows = AppState.bookings.filter(b => validPropIds.has(b.propertyId)).map(b => bookingToRow(b, userId));
-    if (bookingRows.length > 0) {
-      await sb.from('bookings').upsert(bookingRows, { onConflict: 'user_id,id' });
-    }
+    await upsertBookingsWithFallback(sb, bookingRows);
 
     const expenseRows = AppState.expenses.filter(e => validPropIds.has(e.propertyId)).map(e => expenseToRow(e, userId));
     if (expenseRows.length > 0) {
@@ -612,6 +623,14 @@ export const cloudSyncService = {
   async removeIcalFeed(feedId, propertyId) {
     const sb = getClient();
     if (!sb || !_currentUser) return { ok: false, message: 'Iniciá sesión en la nube para administrar calendarios.' };
+    await sb
+      .from('bookings')
+      .delete()
+      .eq('user_id', _currentUser.id)
+      .eq('feed_id', feedId)
+      .eq('origen', 'ical')
+      .eq('requiere_revision', true);
+
     const { error } = await sb
       .from('ical_feeds')
       .delete()
@@ -619,13 +638,16 @@ export const cloudSyncService = {
       .eq('id', feedId);
     if (error) return { ok: false, message: error.message };
 
+    _applyingRemote = true;
     const p = AppState.properties.find(x => x.id === propertyId);
     if (p && Array.isArray(p.icalFeeds)) {
-      _applyingRemote = true;
       p.icalFeeds = p.icalFeeds.filter(f => f.id !== feedId);
-      AppState.saveCore();
-      _applyingRemote = false;
     }
+    AppState.bookings = AppState.bookings.filter(
+      b => !(b.feedId === feedId && b.origen === 'ical' && b.requiereRevision === true)
+    );
+    AppState.saveCore();
+    _applyingRemote = false;
     return { ok: true };
   },
 

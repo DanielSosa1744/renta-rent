@@ -133,6 +133,26 @@
       border-color: var(--accent-primary);
     }
 
+    .cal-day.occupied {
+      cursor: not-allowed;
+      opacity: 0.72;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 5px,
+        rgba(255, 255, 255, 0.06) 5px,
+        rgba(255, 255, 255, 0.06) 10px
+      );
+    }
+
+    .cal-day.occupied:hover {
+      transform: none;
+    }
+
+    .cal-day.checkout-morning {
+      box-shadow: inset 3px 0 0 rgba(239, 68, 68, 0.75);
+    }
+
     .modal-footer-back {
       display: flex;
       justify-content: flex-start;

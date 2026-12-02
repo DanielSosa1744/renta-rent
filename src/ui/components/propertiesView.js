@@ -191,12 +191,10 @@ export function abrirModalPropDetalle(propId) {
 
   const btnNueva = document.getElementById('prop-det-nueva-res');
   if (btnNueva) {
-    btnNueva.style.display = p.estadoOperativo === 'activo' ? 'inline-flex' : 'none';
+    btnNueva.style.display = (p.estadoOperativo === 'activo' && p.modalidad !== 'largo_plazo') ? 'inline-flex' : 'none';
     btnNueva.onclick = () => {
       cerrarModal('modal-prop-detalle');
-      abrirModalReserva();
-      const sel = document.getElementById('res-propiedad');
-      if (sel) sel.value = propId;
+      abrirModalReserva(propId);
     };
   }
 

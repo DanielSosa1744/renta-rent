@@ -1,15 +1,45 @@
 import { AppState } from '../state/appState.js';
 import { conflictoLargoPlazo } from '../properties/propertyValidations.js';
+import { formatFechaAR } from '../utils/dateUtils.js';
 
 export const rentalService = {
-  hasOverlap(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
-    return AppState.bookings.some(
+  getActiveBookingsForProperty(propertyId, excludeId = '') {
+    return AppState.bookings.filter(
       b => b.propertyId === propertyId &&
         b.id !== excludeId &&
-        b.estado !== 'cancelado' &&
-        fechaEntrada < b.fechaSalida &&
-        fechaSalida > b.fechaEntrada
+        b.estado !== 'cancelado'
     );
+  },
+
+  getOccupyingBookingOnDate(propertyId, dateStr, excludeId = '') {
+    if (!propertyId || !dateStr) return null;
+    return this.getActiveBookingsForProperty(propertyId, excludeId).find(
+      b => dateStr >= b.fechaEntrada && dateStr < b.fechaSalida
+    ) || null;
+  },
+
+  isNightOccupied(propertyId, dateStr, excludeId = '') {
+    return Boolean(this.getOccupyingBookingOnDate(propertyId, dateStr, excludeId));
+  },
+
+  getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
+    if (!propertyId || !fechaEntrada || !fechaSalida) return null;
+    return this.getActiveBookingsForProperty(propertyId, excludeId).find(
+      b => fechaEntrada < b.fechaSalida && fechaSalida > b.fechaEntrada
+    ) || null;
+  },
+
+  getMaxCheckoutDate(propertyId, fechaEntrada, excludeId = '') {
+    if (!propertyId || !fechaEntrada) return null;
+    const futureStarts = this.getActiveBookingsForProperty(propertyId, excludeId)
+      .filter(b => b.fechaEntrada > fechaEntrada)
+      .map(b => b.fechaEntrada)
+      .sort();
+    return futureStarts.length > 0 ? futureStarts[0] : null;
+  },
+
+  hasOverlap(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
+    return Boolean(this.getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId));
   },
 
   validateBooking(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
@@ -36,8 +66,14 @@ export const rentalService = {
         message: 'No se puede crear una reserva temporaria porque el alojamiento tiene un contrato de largo plazo vigente en esas fechas.'
       };
     }
-    if (this.hasOverlap(propertyId, fechaEntrada, fechaSalida, excludeId)) {
-      return { ok: false, title: 'Fechas ocupadas', message: 'Las fechas seleccionadas se superponen con otra reserva existente.' };
+    const conflict = this.getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId);
+    if (conflict) {
+      const label = conflict.huesped || conflict.canal || 'Otra reserva';
+      return {
+        ok: false,
+        title: 'Fechas ocupadas',
+        message: `Las fechas seleccionadas se superponen con una reserva activa (${label}: ${formatFechaAR(conflict.fechaEntrada)} al ${formatFechaAR(conflict.fechaSalida)}).`
+      };
     }
     return { ok: true };
   },

@@ -247,7 +247,7 @@ Deno.serve(async (req: Request) => {
 
   let feedsQuery = supabaseAdmin
     .from('ical_feeds')
-    .select('id, user_id, property_id, canal, nombre, ical_url, enabled, properties!inner(estado_operativo, modalidad)')
+    .select('id, user_id, property_id, canal, nombre, ical_url, enabled, last_synced_at, properties!inner(estado_operativo, modalidad)')
     .eq('enabled', true)
     .eq('properties.estado_operativo', 'activo');
 
@@ -275,6 +275,14 @@ Deno.serve(async (req: Request) => {
   const results: Array<Record<string, unknown>> = [];
 
   for (const feed of feeds || []) {
+    if (isCron && feed.ical_url.toLowerCase().includes('booking.com') && feed.last_synced_at) {
+      const elapsedMs = Date.now() - Date.parse(feed.last_synced_at);
+      if (!Number.isNaN(elapsedMs) && elapsedMs < 55 * 60 * 1000) {
+        results.push({ feedId: feed.id, propertyId: feed.property_id, canal: feed.canal, status: 'skipped_rate_limit' });
+        continue;
+      }
+    }
+
     const nowISO = new Date().toISOString();
     let imported = 0;
     let updated = 0;
@@ -283,7 +291,11 @@ Deno.serve(async (req: Request) => {
     try {
       const safeUrl = validateSafeUrl(feed.ical_url);
       const res = await fetch(safeUrl.toString(), {
-        headers: { 'User-Agent': 'RentaRent-iCal-Sync/1.0', Accept: 'text/calendar, */*' },
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; RentaRentCalendar/1.1)',
+          Accept: 'text/calendar, text/plain, */*',
+          'Cache-Control': 'no-cache'
+        },
         signal: AbortSignal.timeout(12000)
       });
 
@@ -399,15 +411,45 @@ Deno.serve(async (req: Request) => {
         imported++;
       }
 
-      // Cancel future iCal bookings from this feed that disappeared from the feed
-      for (const [uid, existing] of byFeedUid.entries()) {
-        if (!seenUids.has(uid) && existing.estado === 'confirmada' && existing.fecha_salida >= todayISO) {
-          await supabaseAdmin
-            .from('bookings')
-            .update({ estado: 'cancelado', updated_at: nowISO })
-            .eq('user_id', feed.user_id)
-            .eq('id', existing.id);
-          canceled++;
+      // Guard against ongoing stays (OTAs omit events whose DTSTART already started)
+      // and transient empty VCALENDAR responses (especially from Booking.com rate-limits)
+      const cancelCutoffISO = addDaysISO(todayISO, 1);
+      const futureActiveInFeed = Array.from(byFeedUid.values()).filter(
+        b => b.estado === 'confirmada' && b.fecha_entrada > cancelCutoffISO
+      );
+
+      let skipCancellationGuard = false;
+      let emptyGuardReason: string | null = null;
+      if (events.length === 0 && futureActiveInFeed.length > 0) {
+        if (feed.ical_url.toLowerCase().includes('booking.com')) {
+          skipCancellationGuard = true;
+          emptyGuardReason = 'Respuesta vacía transitoria de Booking ignorada (reservas activas preservadas)';
+        } else {
+          const { data: recentLogs } = await supabaseAdmin
+            .from('ical_sync_logs')
+            .select('status, message')
+            .eq('feed_id', feed.id)
+            .eq('status', 'ok')
+            .order('created_at', { ascending: false })
+            .limit(2);
+          const bothPrevEmpty = Array.isArray(recentLogs) && recentLogs.length >= 2 && recentLogs.every(l => l.message === 'Eventos procesados: 0');
+          if (!bothPrevEmpty) {
+            skipCancellationGuard = true;
+            emptyGuardReason = 'Respuesta vacía puntual ignorada (reservas activas preservadas)';
+          }
+        }
+      }
+
+      if (!skipCancellationGuard) {
+        for (const [uid, existing] of byFeedUid.entries()) {
+          if (!seenUids.has(uid) && existing.estado === 'confirmada' && existing.fecha_entrada > cancelCutoffISO) {
+            await supabaseAdmin
+              .from('bookings')
+              .update({ estado: 'cancelado', updated_at: nowISO })
+              .eq('user_id', feed.user_id)
+              .eq('id', existing.id);
+            canceled++;
+          }
         }
       }
 
@@ -430,7 +472,7 @@ Deno.serve(async (req: Request) => {
         imported_count: imported,
         updated_count: updated,
         canceled_count: canceled,
-        message: `Eventos procesados: ${seenUids.size}`
+        message: emptyGuardReason || `Eventos procesados: ${seenUids.size}`
       });
 
       totalImported += imported;

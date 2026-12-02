@@ -880,6 +880,21 @@ function mergeByTimestamp(localList, remoteList, toLocalFn, deletedIds = new Set
   return { merged: Array.from(map.values()), toPush };
 }
 
+async function upsertBookingsWithFallback(sb, rows) {
+  if (!rows || rows.length === 0) return { error: null, rejectedIds: [] };
+  const { error } = await sb.from('bookings').upsert(rows, { onConflict: 'user_id,id' });
+  if (!error) return { error: null, rejectedIds: [] };
+  if (error.code === '23P01' || (error.message && error.message.includes('superponen'))) {
+    const rejectedIds = [];
+    for (const row of rows) {
+      const { error: singleErr } = await sb.from('bookings').upsert(row, { onConflict: 'user_id,id' });
+      if (singleErr) rejectedIds.push({ id: row.id, message: singleErr.message, code: singleErr.code });
+    }
+    return { error: null, rejectedIds };
+  }
+  return { error, rejectedIds: [] };
+}
+
 const cloudSyncService = {
   isConfigured,
   getUser() {
@@ -1040,10 +1055,8 @@ const cloudSyncService = {
         if (bMerge.toPush.length > 0) {
           const validPropIds = new Set(pMerge.merged.map(p => p.id));
           const rows = bMerge.toPush.filter(b => validPropIds.has(b.propertyId)).map(b => bookingToRow(b, userId));
-          if (rows.length > 0) {
-            const { error: upBErr } = await sb.from('bookings').upsert(rows, { onConflict: 'user_id,id' });
-            if (upBErr) throw upBErr;
-          }
+          const { error: upBErr } = await upsertBookingsWithFallback(sb, rows);
+          if (upBErr) throw upBErr;
         }
 
         if (eMerge.toPush.length > 0) {
@@ -1120,9 +1133,7 @@ const cloudSyncService = {
     }
 
     const bookingRows = AppState.bookings.filter(b => validPropIds.has(b.propertyId)).map(b => bookingToRow(b, userId));
-    if (bookingRows.length > 0) {
-      await sb.from('bookings').upsert(bookingRows, { onConflict: 'user_id,id' });
-    }
+    await upsertBookingsWithFallback(sb, bookingRows);
 
     const expenseRows = AppState.expenses.filter(e => validPropIds.has(e.propertyId)).map(e => expenseToRow(e, userId));
     if (expenseRows.length > 0) {
@@ -1223,6 +1234,14 @@ const cloudSyncService = {
   async removeIcalFeed(feedId, propertyId) {
     const sb = getClient();
     if (!sb || !_currentUser) return { ok: false, message: 'Iniciá sesión en la nube para administrar calendarios.' };
+    await sb
+      .from('bookings')
+      .delete()
+      .eq('user_id', _currentUser.id)
+      .eq('feed_id', feedId)
+      .eq('origen', 'ical')
+      .eq('requiere_revision', true);
+
     const { error } = await sb
       .from('ical_feeds')
       .delete()
@@ -1230,13 +1249,16 @@ const cloudSyncService = {
       .eq('id', feedId);
     if (error) return { ok: false, message: error.message };
 
+    _applyingRemote = true;
     const p = AppState.properties.find(x => x.id === propertyId);
     if (p && Array.isArray(p.icalFeeds)) {
-      _applyingRemote = true;
       p.icalFeeds = p.icalFeeds.filter(f => f.id !== feedId);
-      AppState.saveCore();
-      _applyingRemote = false;
     }
+    AppState.bookings = AppState.bookings.filter(
+      b => !(b.feedId === feedId && b.origen === 'ical' && b.requiereRevision === true)
+    );
+    AppState.saveCore();
+    _applyingRemote = false;
     return { ok: true };
   },
 
@@ -2109,14 +2131,43 @@ const calendarEngine = {
 
 /* === src/rentals/rentalService.js === */
 const rentalService = {
-  hasOverlap(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
-    return AppState.bookings.some(
+  getActiveBookingsForProperty(propertyId, excludeId = '') {
+    return AppState.bookings.filter(
       b => b.propertyId === propertyId &&
         b.id !== excludeId &&
-        b.estado !== 'cancelado' &&
-        fechaEntrada < b.fechaSalida &&
-        fechaSalida > b.fechaEntrada
+        b.estado !== 'cancelado'
     );
+  },
+
+  getOccupyingBookingOnDate(propertyId, dateStr, excludeId = '') {
+    if (!propertyId || !dateStr) return null;
+    return this.getActiveBookingsForProperty(propertyId, excludeId).find(
+      b => dateStr >= b.fechaEntrada && dateStr < b.fechaSalida
+    ) || null;
+  },
+
+  isNightOccupied(propertyId, dateStr, excludeId = '') {
+    return Boolean(this.getOccupyingBookingOnDate(propertyId, dateStr, excludeId));
+  },
+
+  getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
+    if (!propertyId || !fechaEntrada || !fechaSalida) return null;
+    return this.getActiveBookingsForProperty(propertyId, excludeId).find(
+      b => fechaEntrada < b.fechaSalida && fechaSalida > b.fechaEntrada
+    ) || null;
+  },
+
+  getMaxCheckoutDate(propertyId, fechaEntrada, excludeId = '') {
+    if (!propertyId || !fechaEntrada) return null;
+    const futureStarts = this.getActiveBookingsForProperty(propertyId, excludeId)
+      .filter(b => b.fechaEntrada > fechaEntrada)
+      .map(b => b.fechaEntrada)
+      .sort();
+    return futureStarts.length > 0 ? futureStarts[0] : null;
+  },
+
+  hasOverlap(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
+    return Boolean(this.getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId));
   },
 
   validateBooking(propertyId, fechaEntrada, fechaSalida, excludeId = '') {
@@ -2143,8 +2194,14 @@ const rentalService = {
         message: 'No se puede crear una reserva temporaria porque el alojamiento tiene un contrato de largo plazo vigente en esas fechas.'
       };
     }
-    if (this.hasOverlap(propertyId, fechaEntrada, fechaSalida, excludeId)) {
-      return { ok: false, title: 'Fechas ocupadas', message: 'Las fechas seleccionadas se superponen con otra reserva existente.' };
+    const conflict = this.getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId);
+    if (conflict) {
+      const label = conflict.huesped || conflict.canal || 'Otra reserva';
+      return {
+        ok: false,
+        title: 'Fechas ocupadas',
+        message: `Las fechas seleccionadas se superponen con una reserva activa (${label}: ${formatFechaAR(conflict.fechaEntrada)} al ${formatFechaAR(conflict.fechaSalida)}).`
+      };
     }
     return { ok: true };
   },
@@ -4221,45 +4278,74 @@ function renderResCalendario() {
   const label = document.getElementById('res-cal-month-label');
   if (!grid || !label) return;
 
-  const ent = document.getElementById('res-entrada').value;
-  const sal = document.getElementById('res-salida').value;
-  const propId = document.getElementById('res-propiedad').value;
-  const editId = document.getElementById('res-id').value;
-  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId && b.estado !== 'cancelado');
+  const ent = document.getElementById('res-entrada')?.value || '';
+  const sal = document.getElementById('res-salida')?.value || '';
+  const propId = document.getElementById('res-propiedad')?.value || '';
+  const editId = document.getElementById('res-id')?.value || '';
+  const propBookings = rentalService.getActiveBookingsForProperty(propId, editId);
+  const maxCheckout = (AppState.ui.resSelectStep === 1 && ent)
+    ? rentalService.getMaxCheckoutDate(propId, ent, editId)
+    : null;
 
   calendarEngine.buildMonthGrid(grid, label, AppState.ui.resCalFecha, (d, dateStr, hoyStr) => {
+    const enLP = diaEnContratoLargoPlazo(propId, dateStr);
+    const existingBook = propBookings.find(b => dateStr >= b.fechaEntrada && dateStr < b.fechaSalida);
+    const existingOutOnly = !existingBook && propBookings.some(b => b.fechaSalida === dateStr);
+    const isPast = dateStr < hoyStr && !(editId && (ent === dateStr || sal === dateStr));
+
+    let isBlocked = false;
+    if (enLP) {
+      isBlocked = true;
+    } else if (AppState.ui.resSelectStep === 1 && ent) {
+      if (dateStr < ent) isBlocked = Boolean(existingBook);
+      else if (dateStr === ent) isBlocked = false;
+      else isBlocked = Boolean((maxCheckout && dateStr > maxCheckout) || conflictoLargoPlazo(propId, ent, dateStr));
+    } else {
+      isBlocked = Boolean(existingBook);
+    }
+
     const cell = document.createElement('div');
-    cell.className = 'cal-day' + (dateStr < hoyStr ? ' past' : ' clickable');
+    cell.className = 'cal-day' + (isPast ? ' past' : (isBlocked ? ' occupied' : ' clickable'));
     if (dateStr === hoyStr) cell.classList.add('today');
 
-    const existingIn = propBookings.some(b => b.fechaEntrada === dateStr);
-    const existingOut = propBookings.some(b => b.fechaSalida === dateStr);
-    const existingBook = propBookings.find(b => dateStr >= b.fechaEntrada && dateStr < b.fechaSalida);
+    const isUserIn = Boolean(ent && dateStr === ent);
+    const isUserOut = Boolean(sal && dateStr === sal);
 
-    const hasIn = existingIn || (ent && dateStr === ent);
-    const hasOut = existingOut || (sal && dateStr === sal);
-
-    if (hasIn && hasOut) cell.classList.add('checkin-checkout');
-    else if (hasIn) cell.classList.add('checkin');
-    else if (hasOut) cell.classList.add('checkout');
+    if (isUserIn && isUserOut) cell.classList.add('checkin-checkout');
+    else if (isUserIn) cell.classList.add('checkin');
+    else if (isUserOut) cell.classList.add(existingBook ? 'checkin-checkout' : 'checkout');
     else if (ent && sal && dateStr > ent && dateStr < sal) cell.classList.add('in-range');
-    else if (existingBook) {
+    else if (enLP) {
+      cell.classList.add('booked-directo');
+    } else if (existingBook) {
       const ch = (existingBook.canal || '').toLowerCase();
       if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
       else if (ch.includes('booking')) cell.classList.add('booked-booking');
       else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
       else cell.classList.add('booked-directo');
+    } else if (existingOutOnly) {
+      cell.classList.add('checkout-morning');
     }
 
-    const enLP = diaEnContratoLargoPlazo(propId, dateStr);
     if (enLP) {
-      cell.classList.add('booked-directo');
-      cell.title = 'Ocupado: Contrato Largo Plazo';
+      cell.title = 'No disponible — Contrato Largo Plazo';
     } else if (existingBook) {
-      cell.title = `Ocupado: ${existingBook.huesped} (${existingBook.canal})`;
+      const guestLabel = existingBook.huesped || existingBook.canal || 'Reserva activa';
+      if (!isBlocked && maxCheckout && dateStr === maxCheckout) {
+        cell.title = `Check-in vespertino de otra reserva (${guestLabel}) — Disponible como salida matutina`;
+      } else {
+        cell.title = `No disponible — Ocupado: ${guestLabel} (${existingBook.canal})`;
+      }
+    } else if (isBlocked) {
+      cell.title = 'No disponible — Supera una reserva activa intermedia';
+    } else if (existingOutOnly) {
+      cell.title = 'Salida matutina de otra reserva — Disponible para check-in';
     }
+
     cell.textContent = d;
-    if (dateStr >= hoyStr && !enLP) cell.onclick = () => seleccionarFechaRes(dateStr);
+    if (dateStr >= hoyStr) {
+      cell.onclick = () => seleccionarFechaRes(dateStr);
+    }
     return cell;
   });
 }
@@ -4267,27 +4353,35 @@ function renderResCalendario() {
 function seleccionarFechaRes(dateStr) {
   const inpIn = document.getElementById('res-entrada');
   const inpOut = document.getElementById('res-salida');
-  const propId = document.getElementById('res-propiedad').value;
-  const editId = document.getElementById('res-id').value;
-  const propBookings = AppState.bookings.filter(b => b.propertyId === propId && b.id !== editId && b.estado !== 'cancelado');
+  const propId = document.getElementById('res-propiedad')?.value || '';
+  const editId = document.getElementById('res-id')?.value || '';
 
   if (diaEnContratoLargoPlazo(propId, dateStr)) {
     mostrarAlerta('Esa fecha pertenece a un contrato de alquiler a largo plazo vigente.', 'Alojamiento alquilado');
     return;
   }
 
-  if (AppState.ui.resSelectStep === 0 || !inpIn.value || dateStr <= inpIn.value) {
+  if (AppState.ui.resSelectStep === 1 && inpIn.value && dateStr === inpIn.value) {
+    inpIn.value = '';
+    inpOut.value = '';
+    AppState.ui.resSelectStep = 0;
+  } else if (AppState.ui.resSelectStep === 0 || !inpIn.value || dateStr < inpIn.value) {
+    const occ = rentalService.getOccupyingBookingOnDate(propId, dateStr, editId);
+    if (occ) {
+      const label = occ.huesped || occ.canal || 'Reserva activa';
+      mostrarAlerta(
+        `El día ${formatFechaAR(dateStr)} ya tiene una reserva activa (${label}: ${formatFechaAR(occ.fechaEntrada)} al ${formatFechaAR(occ.fechaSalida)}).`,
+        'Día ocupado'
+      );
+      return;
+    }
     inpIn.value = dateStr;
     inpOut.value = '';
     AppState.ui.resSelectStep = 1;
   } else {
-    if (conflictoLargoPlazo(propId, inpIn.value, dateStr)) {
-      mostrarAlerta('El rango seleccionado se superpone con el contrato de largo plazo vigente de este alojamiento.', 'Alojamiento alquilado');
-      return;
-    }
-    const haySuperposicion = propBookings.some(b => inpIn.value < b.fechaSalida && dateStr > b.fechaEntrada);
-    if (haySuperposicion) {
-      mostrarAlerta('Las fechas seleccionadas se superponen con una reserva existente de este alojamiento.', 'Fechas ocupadas');
+    const check = rentalService.validateBooking(propId, inpIn.value, dateStr, editId);
+    if (!check.ok) {
+      mostrarAlerta(check.message, check.title);
       return;
     }
     inpOut.value = dateStr;
@@ -4297,6 +4391,43 @@ function seleccionarFechaRes(dateStr) {
   document.getElementById('res-salida-lbl').textContent = formatFechaAR(inpOut.value);
   renderResCalendario();
   recalcularCostoReservaPorNoches(true);
+}
+
+function onCambioPropiedadReserva({ preservePricing = false } = {}) {
+  const propId = document.getElementById('res-propiedad')?.value || '';
+  const editId = document.getElementById('res-id')?.value || '';
+  const inpIn = document.getElementById('res-entrada');
+  const inpOut = document.getElementById('res-salida');
+  const ent = inpIn?.value || '';
+  const sal = inpOut?.value || '';
+
+  let debeLimpiar = false;
+  if (ent && sal) {
+    if (!rentalService.validateBooking(propId, ent, sal, editId).ok) {
+      debeLimpiar = true;
+    }
+  } else if (ent) {
+    if (diaEnContratoLargoPlazo(propId, ent) || rentalService.isNightOccupied(propId, ent, editId)) {
+      debeLimpiar = true;
+    }
+  }
+
+  if (debeLimpiar) {
+    if (inpIn) inpIn.value = '';
+    if (inpOut) inpOut.value = '';
+    AppState.ui.resSelectStep = 0;
+    const lblIn = document.getElementById('res-entrada-lbl');
+    const lblOut = document.getElementById('res-salida-lbl');
+    if (lblIn) lblIn.textContent = formatFechaAR('');
+    if (lblOut) lblOut.textContent = formatFechaAR('');
+  }
+
+  renderResCalendario();
+  if (!preservePricing) {
+    actualizarTarifaSugeridaReserva();
+  } else if (debeLimpiar) {
+    recalcularCostoReservaPorNoches(true);
+  }
 }
 
 function cambiarMesResCal(delta) {
@@ -4324,13 +4455,14 @@ function renderCalendarioPropiedad() {
 
     if (isCheckIn && isCheckOut) cell.classList.add('checkin-checkout');
     else if (isCheckIn) cell.classList.add('checkin');
-    else if (isCheckOut) cell.classList.add('checkout');
     else if (booking) {
       const ch = (booking.canal || '').toLowerCase();
       if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
       else if (ch.includes('booking')) cell.classList.add('booked-booking');
       else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
       else cell.classList.add('booked-directo');
+    } else if (isCheckOut) {
+      cell.classList.add('checkout');
     }
     if (booking) cell.title = `${booking.huesped} (${booking.canal})`;
 
@@ -4363,11 +4495,21 @@ function destacarReservaEnCalendario(bookingId) {
   if (typeof window.renderReservasPropiedad === 'function') window.renderReservasPropiedad();
 }
 
-function abrirModalReserva() {
+function abrirModalReserva(preselectedPropId = null) {
   if (propertyService.getTemporarioAptProperties().length === 0) {
     mostrarAlerta('Necesitás al menos un alojamiento activo de modalidad temporaria antes de registrar una reserva.', 'Sin alojamientos aptos');
     switchTab('propiedades');
     return;
+  }
+  poblarSelectsPropiedades();
+  const selProp = document.getElementById('res-propiedad');
+  if (selProp) {
+    if (preselectedPropId && Array.from(selProp.options).some(o => o.value === preselectedPropId && !o.disabled)) {
+      selProp.value = preselectedPropId;
+    } else {
+      const firstEnabled = Array.from(selProp.options).find(o => !o.disabled);
+      if (firstEnabled) selProp.value = firstEnabled.value;
+    }
   }
   clearFormErrors('form-reserva');
   document.getElementById('res-id').value = '';
@@ -4390,6 +4532,10 @@ function abrirModalReserva() {
   actualizarTarifaSugeridaReserva();
   if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
   document.getElementById('modal-reserva').classList.add('open');
+
+  if (cloudSyncService.getUser()) {
+    cloudSyncService.syncAll().catch(() => {});
+  }
 }
 
 function guardarReserva(e) {
@@ -4570,32 +4716,50 @@ function generarTicketDesdeForm() {
   const propId = document.getElementById('res-propiedad').value;
   const p = AppState.properties.find(x => x.id === propId);
   const huesped = document.getElementById('res-huesped').value.trim();
-  const cantHuespedes = Math.max(1, parseInt(document.getElementById('res-cant-huespedes')?.value, 10) || 1);
+  const cantHuespedes = parseInt(document.getElementById('res-cant-huespedes')?.value, 10);
   const fechaEntrada = document.getElementById('res-entrada').value;
   const fechaSalida = document.getElementById('res-salida').value;
   const canal = document.getElementById('res-canal').value;
-  const total = Math.max(0, parseFloat(document.getElementById('res-costo-total').value) || 0);
-  const sena = Math.max(0, parseFloat(document.getElementById('res-importe').value) || 0);
-  const noches = (fechaEntrada && fechaSalida) ? calcularNoches(fechaEntrada, fechaSalida) : 0;
+  const rawTotal = document.getElementById('res-costo-total').value;
+  const rawSena = document.getElementById('res-importe').value;
+  const total = rawTotal === '' ? 0 : parseFloat(rawTotal);
+  const sena = rawSena === '' ? 0 : parseFloat(rawSena);
 
-  if (AppState.ui.tipoPagoReserva === 'parcial' && ((sena > 0 && total <= 0) || sena > total)) {
-    setFieldError('res-importe', 'La seña no puede superar el costo total de la reserva.');
+  let hasError = false;
+  const flagError = (fid, msg) => { setFieldError(fid, msg, !hasError); hasError = true; };
+
+  if (!propId) flagError('res-propiedad', 'Seleccioná un alojamiento válido.');
+  if (Number.isNaN(cantHuespedes) || cantHuespedes < 1) flagError('res-cant-huespedes', 'La cantidad de huéspedes debe ser al menos 1.');
+  if (!canal) flagError('res-canal', 'Elegí un canal de reserva.');
+  if (Number.isNaN(total) || total < 0) flagError('res-costo-total', 'El costo total no puede ser negativo.');
+
+  if (AppState.ui.tipoPagoReserva === 'parcial') {
+    if (Number.isNaN(sena) || sena < 0) {
+      flagError('res-importe', 'La seña no puede ser negativa.');
+    } else if (sena > 0 && total <= 0) {
+      flagError('res-costo-total', 'Ingresá el costo total de la reserva para calcular la seña.');
+    } else if (sena > total) {
+      flagError('res-importe', 'La seña no puede superar el costo total de la reserva.');
+    }
+  }
+
+  if (hasError) return;
+
+  const check = rentalService.validateBooking(propId, fechaEntrada, fechaSalida, id);
+  if (!check.ok) {
+    mostrarAlerta(check.message, check.title);
     return;
   }
 
-  if (fechaEntrada && fechaSalida && fechaSalida > fechaEntrada) {
-    const check = rentalService.validateBooking(propId, fechaEntrada, fechaSalida, id);
-    if (!check.ok) {
-      mostrarAlerta(check.message, check.title);
-      return;
-    }
-    const importeCobrado = (AppState.ui.tipoPagoReserva === 'total') ? total : sena;
-    rentalService.upsert({ id, propertyId: propId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal: total, importeCobrado });
-    poblarSelectsPropiedades();
-    renderIfActive('dashboard', renderDashboard);
-    renderIfActive('reservas', renderReservas);
-    renderIfActive('finanzas', renderFinanzasModulo);
-  }
+  const noches = calcularNoches(fechaEntrada, fechaSalida);
+  const importeCobrado = (AppState.ui.tipoPagoReserva === 'total') ? total : Math.max(0, sena);
+  const existing = AppState.bookings.find(x => x.id === id);
+  const requiereRevision = existing?.origen === 'ical' ? (importeCobrado <= 0 && total <= 0) : false;
+  rentalService.upsert({ id, propertyId: propId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal: total, importeCobrado, requiereRevision });
+  poblarSelectsPropiedades();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('reservas', renderReservas);
+  renderIfActive('finanzas', renderFinanzasModulo);
   cerrarModal('modal-reserva');
 
   const compNum = ticketService.obtenerSiguienteNroTicket();
@@ -5062,12 +5226,10 @@ function abrirModalPropDetalle(propId) {
 
   const btnNueva = document.getElementById('prop-det-nueva-res');
   if (btnNueva) {
-    btnNueva.style.display = p.estadoOperativo === 'activo' ? 'inline-flex' : 'none';
+    btnNueva.style.display = (p.estadoOperativo === 'activo' && p.modalidad !== 'largo_plazo') ? 'inline-flex' : 'none';
     btnNueva.onclick = () => {
       cerrarModal('modal-prop-detalle');
-      abrirModalReserva();
-      const sel = document.getElementById('res-propiedad');
-      if (sel) sel.value = propId;
+      abrirModalReserva(propId);
     };
   }
 
@@ -5807,6 +5969,15 @@ function refreshAllViewsAfterCloudSync() {
   renderIfActive('graficos', renderGraficoDashboard);
   renderIfActive('reportes', renderReporte);
 
+  const propModal = document.getElementById('modal-prop-detalle');
+  if (propModal && propModal.classList.contains('open')) {
+    renderCalendarioPropiedad();
+    renderReservasPropiedad();
+  }
+  const resModal = document.getElementById('modal-reserva');
+  if (resModal && resModal.classList.contains('open')) {
+    onCambioPropiedadReserva({ preservePricing: true });
+  }
   const icalModal = document.getElementById('modal-ical-sync');
   if (icalModal && icalModal.classList.contains('open')) {
     renderIcalSyncPanel();
@@ -6159,14 +6330,19 @@ async function sincronizarIcalPropiedad() {
 }
 
 function eliminarFeedIcal(feedId, propId) {
-  mostrarConfirmacion('¿Desvincular este calendario externo? Las reservas ya importadas se conservarán.', async () => {
-    const res = await cloudSyncService.removeIcalFeed(feedId, propId);
-    if (!res.ok) {
-      mostrarAlerta(res.message || 'No se pudo eliminar el feed.', 'Error');
-      return;
-    }
-    await renderIcalSyncPanel();
-  }, 'Desvincular Calendario');
+  mostrarConfirmacion(
+    '¿Desvincular este calendario externo? Se quitarán los bloqueos automáticos sin tarifa importados desde este feed (las reservas confirmadas con monto se conservarán).',
+    async () => {
+      const res = await cloudSyncService.removeIcalFeed(feedId, propId);
+      if (!res.ok) {
+        mostrarAlerta(res.message || 'No se pudo eliminar el feed.', 'Error');
+        return;
+      }
+      await renderIcalSyncPanel();
+      refreshAllViewsAfterCloudSync();
+    },
+    'Desvincular Calendario'
+  );
 }
 
 /* === src/ui/legacyBridge.js === */
@@ -6200,7 +6376,7 @@ function registerLegacyGlobals() {
     generarTicketDesdeForm, generarTicketReserva, copiarTicket,
     abrirHistorialReservas, descargarTicketImagen, bajarTicketImagen, copiarTicketImagen,
     renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
-    seleccionarFechaRes, destacarReservaEnCalendario,
+    seleccionarFechaRes, onCambioPropiedadReserva, destacarReservaEnCalendario,
     // Expenses
     renderGastos, abrirModalGasto, editarGasto, asociarGastoReserva, guardarGasto, eliminarGasto,
     // Finance & Reports
