@@ -173,5 +173,38 @@ export const propertyService = {
 
     AppState.saveCore();
     return snapshot;
+  },
+
+  setGiftcardColor(id, color) {
+    const p = this.getById(id);
+    if (!p) return null;
+    p.giftcardColor = typeof color === 'string' ? color.trim() : '';
+    p.fechaActualizacion = new Date().toISOString();
+    AppState.saveCore();
+    return p;
+  },
+
+  reorderProperties(sourceId, targetId, mode = 'move') {
+    if (!sourceId || !targetId || sourceId === targetId) return false;
+    const fromIdx = AppState.properties.findIndex(p => p.id === sourceId);
+    const toIdx = AppState.properties.findIndex(p => p.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return false;
+
+    if (mode === 'swap') {
+      const tmp = AppState.properties[fromIdx];
+      AppState.properties[fromIdx] = AppState.properties[toIdx];
+      AppState.properties[toIdx] = tmp;
+    } else {
+      const [moved] = AppState.properties.splice(fromIdx, 1);
+      AppState.properties.splice(toIdx, 0, moved);
+    }
+
+    const nowISO = new Date().toISOString();
+    AppState.properties.forEach((p, idx) => {
+      p.giftcardOrder = idx;
+      p.fechaActualizacion = nowISO;
+    });
+    AppState.saveCore();
+    return true;
   }
 };

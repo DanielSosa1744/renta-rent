@@ -1070,7 +1070,7 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
       font-weight: 800;
     }
     .giftcard.giftcard-lp {
-      background: linear-gradient(145deg, #1b2234 0%, #101726 55%, #1c2c38 100%) !important;
+      background: linear-gradient(145deg, #1b2234 0%, #101726 55%, #1c2c38 100%);
       border: 1.5px solid rgba(255, 198, 79, 0.55);
       box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 215, 120, 0.18);
       min-height: 156px;
@@ -1113,6 +1113,138 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
     .giftcard.giftcard-mantenimiento {
       opacity: 0.86;
       border-style: dashed;
+    }
+    .giftcards-customize-hint {
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--text-main);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.75rem;
+      font-size: 0.78rem;
+      margin-bottom: 0.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .giftcard.giftcard-customizing {
+      cursor: grab;
+      border-style: dashed;
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+    .giftcard.giftcard-dragging {
+      opacity: 0.45;
+      transform: scale(0.96);
+    }
+    .giftcard.giftcard-drop-target {
+      outline: 2.5px dashed #10b981;
+      outline-offset: 2px;
+      transform: scale(1.02);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.25);
+    }
+    .giftcard.giftcard-swap-source {
+      outline: 2.5px solid #fbbf24;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.28);
+    }
+    .giftcard-customize-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.25rem;
+      margin-top: 0.55rem;
+      padding-top: 0.45rem;
+      border-top: 1px dashed rgba(255, 255, 255, 0.28);
+      position: relative;
+      z-index: 2;
+    }
+    .giftcard-ctrl-btn {
+      background: rgba(0, 0, 0, 0.32);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 8px;
+      padding: 0.25rem 0.42rem;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .giftcard-ctrl-btn:hover:not(:disabled) {
+      background: rgba(0, 0, 0, 0.52);
+      transform: translateY(-1px);
+    }
+    .giftcard-ctrl-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .giftcard-ctrl-btn.active {
+      background: #fbbf24;
+      color: #0f172a;
+      border-color: #fbbf24;
+    }
+    .giftcard-drag-handle {
+      touch-action: none;
+      cursor: grab;
+      padding: 0.25rem 0.5rem;
+    }
+    .giftcard-drag-handle:active {
+      cursor: grabbing;
+    }
+    .giftcard.giftcard-light-bg {
+      color: #0f172a;
+      border-color: rgba(15, 23, 42, 0.2);
+    }
+    .giftcard.giftcard-light-bg .giftcard-title {
+      text-shadow: none;
+    }
+    .giftcard.giftcard-light-bg .giftcard-badge {
+      background: rgba(15, 23, 42, 0.12);
+      color: #0f172a;
+    }
+    .giftcard.giftcard-light-bg .giftcard-stats {
+      border-top-color: rgba(15, 23, 42, 0.18);
+    }
+    .giftcard.giftcard-light-bg .giftcard-lp-tenant {
+      background: rgba(15, 23, 42, 0.08);
+      border-color: rgba(15, 23, 42, 0.14);
+    }
+    .giftcard.giftcard-light-bg .giftcard-ctrl-btn {
+      background: rgba(15, 23, 42, 0.14);
+      color: #0f172a;
+      border-color: rgba(15, 23, 42, 0.24);
+    }
+    .giftcard-color-swatches {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 0.5rem;
+    }
+    .giftcard-swatch {
+      height: 36px;
+      border-radius: 10px;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .giftcard-swatch:hover {
+      transform: scale(1.07);
+    }
+    .giftcard-swatch.active {
+      border-color: #10b981;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.45);
+    }
+    .giftcard-color-input {
+      width: 44px;
+      height: 34px;
+      padding: 2px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      cursor: pointer;
     }
 @media (min-width: 1024px) {
   .giftcards-grid {

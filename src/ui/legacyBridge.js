@@ -15,7 +15,12 @@ import { instalarPWA } from '../modules/licensing/licenseService.js';
 import { cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme } from './components/modalManager.js';
 import { refreshCustomSelects } from './components/customSelect.js';
 import { switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios } from './components/tabRouter.js';
-import { renderDashboard, renderGiftcards, cambiarPeriodo } from './components/dashboardView.js';
+import {
+  renderDashboard, renderGiftcards, cambiarPeriodo,
+  toggleGiftcardsCustomize, moverGiftcardPaso, iniciarIntercambioGiftcard,
+  abrirModalColorGiftcard, setGiftcardColorMode, onGiftcardCustomColorInput,
+  resetGiftcardColor, saveGiftcardColor
+} from './components/dashboardView.js';
 import {
   abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
   toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
@@ -66,6 +71,9 @@ export function registerLegacyGlobals() {
     switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios,
     // Dashboard
     renderDashboard, renderGiftcards, cambiarPeriodo,
+    toggleGiftcardsCustomize, moverGiftcardPaso, iniciarIntercambioGiftcard,
+    abrirModalColorGiftcard, setGiftcardColorMode, onGiftcardCustomColorInput,
+    resetGiftcardColor, saveGiftcardColor,
     // Properties & Largo Plazo
     abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
     toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,

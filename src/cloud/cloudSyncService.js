@@ -90,7 +90,9 @@ function propertyToRow(p, userId) {
     pagosMensuales: Array.isArray(p.pagosMensuales) ? p.pagosMensuales : [],
     contratosHistorial: Array.isArray(p.contratosHistorial) ? p.contratosHistorial : [],
     contractDocument: p.contractDocument || null,
-    fechaEliminacion: p.fechaEliminacion || null
+    fechaEliminacion: p.fechaEliminacion || null,
+    giftcardColor: typeof p.giftcardColor === 'string' ? p.giftcardColor : '',
+    giftcardOrder: typeof p.giftcardOrder === 'number' ? p.giftcardOrder : undefined
   };
 
   const row = {
@@ -151,6 +153,8 @@ function rowToProperty(row, feeds = []) {
     contratosHistorial: Array.isArray(cd.contratosHistorial) ? cd.contratosHistorial : [],
     contractDocument: cd.contractDocument || null,
     fechaEliminacion: cd.fechaEliminacion || null,
+    giftcardColor: typeof cd.giftcardColor === 'string' ? cd.giftcardColor : '',
+    giftcardOrder: typeof cd.giftcardOrder === 'number' ? cd.giftcardOrder : undefined,
     icalExportToken: row.ical_export_token || '',
     icalExportEnabled: row.ical_export_enabled !== false,
     icalFeeds: feeds.filter(f => f.property_id === row.id),

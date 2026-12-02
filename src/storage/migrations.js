@@ -2,12 +2,11 @@ import { toLocalISO } from '../utils/dateUtils.js';
 
 export function migrateProperties(props = []) {
   const nowISO = new Date().toISOString();
-  return (Array.isArray(props) ? props : []).map(p => {
+  const migrated = (Array.isArray(props) ? props : []).map(p => {
     const estadoOperativo = ['activo', 'mantenimiento', 'archivado'].includes(p.estadoOperativo)
       ? p.estadoOperativo
       : (p.eliminado === true ? 'archivado' : (p.activa === false ? 'mantenimiento' : 'activo'));
     const fechaCreacion = p.fechaCreacion || nowISO;
-    const fechaActualizacion = p.fechaActualizacion || fechaCreacion;
     return {
       tarifaBase: 0,
       notas: '',
@@ -20,10 +19,24 @@ export function migrateProperties(props = []) {
       icalExportToken: p.icalExportToken || '',
       icalExportEnabled: p.icalExportEnabled !== false,
       icalFeeds: Array.isArray(p.icalFeeds) ? p.icalFeeds : [],
+      giftcardColor: typeof p.giftcardColor === 'string' ? p.giftcardColor : '',
+      giftcardOrder: typeof p.giftcardOrder === 'number' ? p.giftcardOrder : undefined,
       fechaCreacion,
       fechaActualizacion: p.fechaActualizacion || fechaCreacion
     };
   });
+
+  if (migrated.some(p => typeof p.giftcardOrder === 'number')) {
+    return migrated
+      .map((p, idx) => ({ p, idx }))
+      .sort((a, b) => {
+        const oa = typeof a.p.giftcardOrder === 'number' ? a.p.giftcardOrder : 100000 + a.idx;
+        const ob = typeof b.p.giftcardOrder === 'number' ? b.p.giftcardOrder : 100000 + b.idx;
+        return oa - ob;
+      })
+      .map(entry => entry.p);
+  }
+  return migrated;
 }
 
 export function migrateBookings(bookings = []) {

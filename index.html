@@ -81,8 +81,13 @@
       <!-- GIFTCARDS DE ALOJAMIENTOS -->
       <div class="giftcards-header">
         <h2>Mis Alojamientos</h2>
-        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="switchTab('finanzas')">Finanzas</button><button class="btn btn-secondary btn-sm" onclick="abrirModalPropiedad()">+ Nuevo Alojamiento</button></div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button id="giftcards-customize-btn" type="button" class="btn btn-secondary btn-sm" onclick="toggleGiftcardsCustomize()">🎨 Personalizar</button>
+          <button class="btn btn-secondary btn-sm" onclick="switchTab('finanzas')">Finanzas</button>
+          <button class="btn btn-secondary btn-sm" onclick="abrirModalPropiedad()">+ Nuevo Alojamiento</button>
+        </div>
       </div>
+      <div id="giftcards-customize-hint" class="giftcards-customize-hint" style="display:none;"></div>
       <div id="dash-giftcards-grid" class="giftcards-grid">
         <!-- Dinámico: 6 por defecto + nuevos -->
       </div>
@@ -1172,6 +1177,67 @@
       <div id="ical-sync-content"></div>
       <div class="modal-footer-back">
         <button type="button" class="modal-back-btn" onclick="cerrarModal('modal-ical-sync')">&larr; Atrás</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL COLOR DE FONDO GIFTCARD -->
+  <div class="modal-overlay" id="modal-giftcard-color">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="giftcard-color-modal-title">Color de Tarjeta</h3>
+        <button class="modal-close" onclick="cerrarModal('modal-giftcard-color')">&times;</button>
+      </div>
+      <div id="giftcard-color-preview" class="giftcard giftcard-color-preview" style="cursor:default; margin-bottom:1rem; min-height:110px;">
+        <div>
+          <div class="giftcard-top">
+            <span class="giftcard-badge" id="gc-prev-badge">Alojamiento</span>
+            <span style="font-size:0.75rem;opacity:0.9;">📅</span>
+          </div>
+          <div class="giftcard-title" id="gc-prev-title">Mi Alojamiento</div>
+          <div class="giftcard-sub" id="gc-prev-sub">Vista previa</div>
+        </div>
+        <div class="giftcard-stats">
+          <span>Fondo personalizado</span>
+          <span class="giftcard-amount">$0</span>
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom:0.85rem;">
+        <label style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-bottom:0.45rem; display:block;">Paleta rápida</label>
+        <div id="giftcard-color-swatches" class="giftcard-color-swatches"></div>
+      </div>
+
+      <div class="surface-panel" style="padding:0.75rem; margin-bottom:1rem;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.65rem;">
+          <label style="font-size:0.8rem; font-weight:700; color:var(--text-main); margin:0;">Color personalizado</label>
+          <div style="display:flex; gap:0.35rem;">
+            <button type="button" id="gc-mode-solid" class="btn btn-secondary btn-sm" onclick="setGiftcardColorMode('solid')">Sólido</button>
+            <button type="button" id="gc-mode-grad" class="btn btn-secondary btn-sm" onclick="setGiftcardColorMode('gradient')">Degradado</button>
+          </div>
+        </div>
+        <div id="gc-custom-solid-wrap" style="display:flex; align-items:center; gap:0.65rem;">
+          <input type="color" id="gc-color-1" class="giftcard-color-input" value="#1e5f74" oninput="onGiftcardCustomColorInput()" />
+          <span id="gc-color-1-hex" style="font-size:0.8rem; font-family:monospace; color:var(--text-muted);">#1e5f74</span>
+        </div>
+        <div id="gc-custom-grad-wrap" style="display:none; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:0.4rem;">
+            <input type="color" id="gc-grad-1" class="giftcard-color-input" value="#1e5f74" oninput="onGiftcardCustomColorInput()" />
+            <span style="font-size:0.75rem; color:var(--text-muted);">Inicio</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.4rem;">
+            <input type="color" id="gc-grad-2" class="giftcard-color-input" value="#0a3447" oninput="onGiftcardCustomColorInput()" />
+            <span style="font-size:0.75rem; color:var(--text-muted);">Fin</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:0.5rem; justify-content:space-between; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="resetGiftcardColor()">↺ Predeterminado</button>
+        <div style="display:flex; gap:0.45rem;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-giftcard-color')">Cancelar</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="saveGiftcardColor()">Guardar color</button>
+        </div>
       </div>
     </div>
   </div>
