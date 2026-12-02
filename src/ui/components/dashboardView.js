@@ -403,7 +403,7 @@ export function abrirModalColorGiftcard(propId) {
   }
 
   const modal = document.getElementById('modal-giftcard-color');
-  if (modal) modal.classList.add('active');
+  if (modal) modal.classList.add('open');
 }
 
 export function resetGiftcardColor() {
