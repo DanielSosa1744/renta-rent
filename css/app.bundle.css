@@ -1297,7 +1297,50 @@ body.light-mode .prop-status-badge.mantenimiento { background: rgba(217, 119, 6,
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 0.35rem;
       margin-bottom: 0.75rem;
+    }
+    .cal-nav-center {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+      flex: 1;
+      min-width: 0;
+    }
+    .cal-nav-select,
+    .cal-nav-year {
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.25rem 0.35rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      height: 28px;
+      outline: none;
+    }
+    .cal-nav-select {
+      cursor: pointer;
+    }
+    .cal-nav-year {
+      width: 64px;
+      text-align: center;
+    }
+    .cal-today-btn {
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--accent-primary);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 8px;
+      padding: 0 0.45rem;
+      height: 28px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .cal-today-btn:hover {
+      background: rgba(16, 185, 129, 0.28);
     }
     .cal-month-title {
       font-size: 0.95rem;

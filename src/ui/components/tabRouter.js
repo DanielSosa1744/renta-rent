@@ -110,9 +110,18 @@ export function poblarSelectAnios() {
   const repSel = document.getElementById('rep-anio');
   if (!repSel) return;
   const currentYear = new Date().getFullYear();
+  let maxYear = currentYear + 5;
+  let minYear = currentYear - 5;
+  AppState.bookings.forEach(b => {
+    const y = parseInt((b.fechaEntrada || '').slice(0, 4), 10);
+    if (Number.isFinite(y)) {
+      if (y > maxYear) maxYear = y;
+      if (y < minYear) minYear = y;
+    }
+  });
   let html = '';
-  for (let y = currentYear; y >= currentYear - 3; y--) {
-    html += `<option value="${y}">${y}</option>`;
+  for (let y = maxYear; y >= minYear; y--) {
+    html += `<option value="${y}" ${y === currentYear ? 'selected' : ''}>${y}</option>`;
   }
   repSel.innerHTML = html;
   if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();

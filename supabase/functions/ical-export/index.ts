@@ -52,6 +52,21 @@ function extractToken(reqUrl: string): string {
   return '';
 }
 
+function isGenericIcalBlock(b: { origen?: string | null; external_summary?: string | null; huesped?: string | null }): boolean {
+  if (b.origen !== 'ical') return false;
+  const sum = String(b.external_summary || '').toLowerCase();
+  const guest = String(b.huesped || '').toLowerCase();
+  if (guest.startsWith('bloqueo ') && guest.includes('(ical)')) return true;
+  return (
+    !sum ||
+    sum.includes('not available') ||
+    sum.includes('no disponible') ||
+    sum.includes('closed') ||
+    sum.includes('blocked') ||
+    sum.includes('unavailable')
+  );
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
@@ -136,7 +151,7 @@ Deno.serve(async (req: Request) => {
   } else {
     const { data: bookings } = await supabaseAdmin
       .from('bookings')
-      .select('id, fecha_entrada, fecha_salida, canal, huesped, estado')
+      .select('id, fecha_entrada, fecha_salida, canal, huesped, estado, origen, external_summary')
       .eq('user_id', prop.user_id)
       .eq('property_id', prop.id)
       .neq('estado', 'cancelado')
@@ -145,6 +160,7 @@ Deno.serve(async (req: Request) => {
 
     for (const b of bookings || []) {
       if (!b.fecha_entrada || !b.fecha_salida || b.fecha_salida <= b.fecha_entrada) continue;
+      if (isGenericIcalBlock(b)) continue;
       const summary = `[RentaRent] Reservado (${b.canal || 'Directo'})`;
       lines.push(
         'BEGIN:VEVENT',

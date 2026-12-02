@@ -578,9 +578,19 @@
       <!-- Calendario Mensual -->
       <div class="cal-wrap">
         <div class="cal-header">
-          <button class="btn btn-secondary btn-sm" onclick="cambiarMesCalendario(-1)">&lsaquo;</button>
-          <span class="cal-month-title" id="cal-month-label">Mes</span>
-          <button class="btn btn-secondary btn-sm" onclick="cambiarMesCalendario(1)">&rsaquo;</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="cambiarMesCalendario(-1)" title="Mes anterior">&lsaquo;</button>
+          <div class="cal-nav-center">
+            <select id="cal-month-select" class="cal-nav-select" onchange="irAMesAnioCalendario('prop')" aria-label="Mes">
+              <option value="0">Ene</option><option value="1">Feb</option><option value="2">Mar</option>
+              <option value="3">Abr</option><option value="4">May</option><option value="5">Jun</option>
+              <option value="6">Jul</option><option value="7">Ago</option><option value="8">Sep</option>
+              <option value="9">Oct</option><option value="10">Nov</option><option value="11">Dic</option>
+            </select>
+            <input type="number" id="cal-year-input" class="cal-nav-year" min="1900" max="2999" step="1" onchange="irAMesAnioCalendario('prop')" aria-label="Año" />
+            <button type="button" class="cal-today-btn" onclick="irAHoyCalendario('prop')" title="Ir a hoy">Hoy</button>
+          </div>
+          <span class="cal-month-title" id="cal-month-label" style="display:none;">Mes</span>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="cambiarMesCalendario(1)" title="Mes siguiente">&rsaquo;</button>
         </div>
         <div class="cal-weekdays">
           <div>Lu</div><div>Ma</div><div>Mi</div><div>Ju</div><div>Vi</div><div>Sa</div><div>Do</div>
@@ -658,9 +668,19 @@
           </div>
           <div class="cal-wrap">
             <div class="cal-header">
-              <button type="button" class="btn btn-secondary btn-sm" onclick="cambiarMesResCal(-1)">&lsaquo;</button>
-              <span class="cal-month-title" id="res-cal-month-label">Mes</span>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="cambiarMesResCal(1)">&rsaquo;</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="cambiarMesResCal(-1)" title="Mes anterior">&lsaquo;</button>
+              <div class="cal-nav-center">
+                <select id="res-cal-month-select" class="cal-nav-select" onchange="irAMesAnioCalendario('res')" aria-label="Mes">
+                  <option value="0">Ene</option><option value="1">Feb</option><option value="2">Mar</option>
+                  <option value="3">Abr</option><option value="4">May</option><option value="5">Jun</option>
+                  <option value="6">Jul</option><option value="7">Ago</option><option value="8">Sep</option>
+                  <option value="9">Oct</option><option value="10">Nov</option><option value="11">Dic</option>
+                </select>
+                <input type="number" id="res-cal-year-input" class="cal-nav-year" min="1900" max="2999" step="1" onchange="irAMesAnioCalendario('res')" aria-label="Año" />
+                <button type="button" class="cal-today-btn" onclick="irAHoyCalendario('res')" title="Ir a hoy">Hoy</button>
+              </div>
+              <span class="cal-month-title" id="res-cal-month-label" style="display:none;">Mes</span>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="cambiarMesResCal(1)" title="Mes siguiente">&rsaquo;</button>
             </div>
             <div class="cal-weekdays">
               <div>Lu</div><div>Ma</div><div>Mi</div><div>Ju</div><div>Vi</div><div>Sa</div><div>Do</div>

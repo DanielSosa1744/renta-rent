@@ -2,10 +2,12 @@ import { toLocalISO } from '../utils/dateUtils.js';
 
 export const calendarEngine = {
   buildMonthGrid(gridEl, labelEl, fechaRef, buildDayCellFn) {
-    if (!gridEl || !labelEl) return;
+    if (!gridEl) return;
     const year = fechaRef.getFullYear();
     const month = fechaRef.getMonth();
-    labelEl.textContent = fechaRef.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+    if (labelEl) {
+      labelEl.textContent = fechaRef.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+    }
 
     const firstDay = new Date(year, month, 1).getDay();
     const offset = (firstDay === 0 ? 6 : firstDay - 1);

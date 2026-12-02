@@ -2152,10 +2152,12 @@ const propertyService = {
 /* === src/rentals/calendarEngine.js === */
 const calendarEngine = {
   buildMonthGrid(gridEl, labelEl, fechaRef, buildDayCellFn) {
-    if (!gridEl || !labelEl) return;
+    if (!gridEl) return;
     const year = fechaRef.getFullYear();
     const month = fechaRef.getMonth();
-    labelEl.textContent = fechaRef.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+    if (labelEl) {
+      labelEl.textContent = fechaRef.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+    }
 
     const firstDay = new Date(year, month, 1).getDay();
     const offset = (firstDay === 0 ? 6 : firstDay - 1);
@@ -3268,9 +3270,18 @@ function poblarSelectAnios() {
   const repSel = document.getElementById('rep-anio');
   if (!repSel) return;
   const currentYear = new Date().getFullYear();
+  let maxYear = currentYear + 5;
+  let minYear = currentYear - 5;
+  AppState.bookings.forEach(b => {
+    const y = parseInt((b.fechaEntrada || '').slice(0, 4), 10);
+    if (Number.isFinite(y)) {
+      if (y > maxYear) maxYear = y;
+      if (y < minYear) minYear = y;
+    }
+  });
   let html = '';
-  for (let y = currentYear; y >= currentYear - 3; y--) {
-    html += `<option value="${y}">${y}</option>`;
+  for (let y = maxYear; y >= minYear; y--) {
+    html += `<option value="${y}" ${y === currentYear ? 'selected' : ''}>${y}</option>`;
   }
   repSel.innerHTML = html;
   if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
@@ -4669,7 +4680,12 @@ function setTipoPagoReserva(tipo) {
 function renderResCalendario() {
   const grid = document.getElementById('res-cal-grid');
   const label = document.getElementById('res-cal-month-label');
-  if (!grid || !label) return;
+  if (!grid) return;
+
+  const resMonthSel = document.getElementById('res-cal-month-select');
+  const resYearInp = document.getElementById('res-cal-year-input');
+  if (resMonthSel) resMonthSel.value = String(AppState.ui.resCalFecha.getMonth());
+  if (resYearInp) resYearInp.value = String(AppState.ui.resCalFecha.getFullYear());
 
   const ent = document.getElementById('res-entrada')?.value || '';
   const sal = document.getElementById('res-salida')?.value || '';
@@ -4824,7 +4840,8 @@ function onCambioPropiedadReserva({ preservePricing = false } = {}) {
 }
 
 function cambiarMesResCal(delta) {
-  AppState.ui.resCalFecha.setMonth(AppState.ui.resCalFecha.getMonth() + delta);
+  const f = AppState.ui.resCalFecha;
+  AppState.ui.resCalFecha = new Date(f.getFullYear(), f.getMonth() + delta, 1);
   renderResCalendario();
   recalcularCostoReservaPorNoches(true);
 }
@@ -4832,7 +4849,12 @@ function cambiarMesResCal(delta) {
 function renderCalendarioPropiedad() {
   const grid = document.getElementById('prop-det-calendario');
   const label = document.getElementById('cal-month-label');
-  if (!grid || !label) return;
+  if (!grid) return;
+
+  const propMonthSel = document.getElementById('cal-month-select');
+  const propYearInp = document.getElementById('cal-year-input');
+  if (propMonthSel) propMonthSel.value = String(AppState.ui.calFechaActual.getMonth());
+  if (propYearInp) propYearInp.value = String(AppState.ui.calFechaActual.getFullYear());
 
   const propBookings = AppState.bookings.filter(b => b.propertyId === AppState.ui.propDetalleActualId && b.estado !== 'cancelado');
   const hlId = AppState.ui.highlightedBookingId;
@@ -4871,8 +4893,43 @@ function renderCalendarioPropiedad() {
 }
 
 function cambiarMesCalendario(delta) {
-  AppState.ui.calFechaActual.setMonth(AppState.ui.calFechaActual.getMonth() + delta);
+  const f = AppState.ui.calFechaActual;
+  AppState.ui.calFechaActual = new Date(f.getFullYear(), f.getMonth() + delta, 1);
   renderCalendarioPropiedad();
+}
+
+function irAMesAnioCalendario(calType) {
+  const isRes = calType === 'res';
+  const mSel = document.getElementById(isRes ? 'res-cal-month-select' : 'cal-month-select');
+  const yInp = document.getElementById(isRes ? 'res-cal-year-input' : 'cal-year-input');
+  const current = isRes ? AppState.ui.resCalFecha : AppState.ui.calFechaActual;
+  const month = mSel ? parseInt(mSel.value, 10) : current.getMonth();
+  const parsedYear = yInp ? parseInt(yInp.value, 10) : current.getFullYear();
+  const year = Number.isFinite(parsedYear) && parsedYear >= 1900 && parsedYear <= 2999
+    ? parsedYear
+    : current.getFullYear();
+
+  if (isRes) {
+    AppState.ui.resCalFecha = new Date(year, month, 1);
+    renderResCalendario();
+    recalcularCostoReservaPorNoches(true);
+  } else {
+    AppState.ui.calFechaActual = new Date(year, month, 1);
+    renderCalendarioPropiedad();
+  }
+}
+
+function irAHoyCalendario(calType) {
+  const hoy = new Date();
+  const base = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+  if (calType === 'res') {
+    AppState.ui.resCalFecha = base;
+    renderResCalendario();
+    recalcularCostoReservaPorNoches(true);
+  } else {
+    AppState.ui.calFechaActual = base;
+    renderCalendarioPropiedad();
+  }
 }
 
 function destacarReservaEnCalendario(bookingId) {
@@ -6772,6 +6829,7 @@ function registerLegacyGlobals() {
     generarTicketDesdeForm, generarTicketReserva, copiarTicket,
     abrirHistorialReservas, descargarTicketImagen, bajarTicketImagen, copiarTicketImagen,
     renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
+  irAMesAnioCalendario, irAHoyCalendario,
     seleccionarFechaRes, onCambioPropiedadReserva, destacarReservaEnCalendario,
     // Expenses
     renderGastos, abrirModalGasto, editarGasto, asociarGastoReserva, guardarGasto, eliminarGasto,

@@ -45,6 +45,7 @@ import {
   generarTicketDesdeForm, generarTicketReserva, copiarTicket,
   abrirHistorialReservas, descargarTicketImagen, bajarTicketImagen, copiarTicketImagen,
   renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
+  irAMesAnioCalendario, irAHoyCalendario,
   seleccionarFechaRes, onCambioPropiedadReserva, destacarReservaEnCalendario
 } from './components/rentalsView.js';
 import { renderGastos, abrirModalGasto, editarGasto, asociarGastoReserva, guardarGasto, eliminarGasto } from './components/expensesView.js';
@@ -94,6 +95,7 @@ export function registerLegacyGlobals() {
     generarTicketDesdeForm, generarTicketReserva, copiarTicket,
     abrirHistorialReservas, descargarTicketImagen, bajarTicketImagen, copiarTicketImagen,
     renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
+  irAMesAnioCalendario, irAHoyCalendario,
     seleccionarFechaRes, onCambioPropiedadReserva, destacarReservaEnCalendario,
     // Expenses
     renderGastos, abrirModalGasto, editarGasto, asociarGastoReserva, guardarGasto, eliminarGasto,
