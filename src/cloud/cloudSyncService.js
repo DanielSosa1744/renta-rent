@@ -71,6 +71,15 @@ function toTimestamp(iso) {
   return Number.isNaN(t) ? 0 : t;
 }
 
+function generateIcalToken() {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return Array.from({ length: 48 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+}
+
 function propertyToRow(p, userId) {
   const contractData = {
     mesesContrato: p.mesesContrato || 24,
@@ -107,14 +116,12 @@ function propertyToRow(p, userId) {
     tarifa_base: Number(p.tarifaBase) || 0,
     notas: p.notas || '',
     contract_data: contractData,
+    ical_export_token: p.icalExportToken || generateIcalToken(),
     ical_export_enabled: p.icalExportEnabled !== false,
     created_at: p.fechaCreacion || new Date().toISOString(),
     updated_at: p.fechaActualizacion || p.fechaCreacion || new Date().toISOString()
   };
 
-  if (p.icalExportToken) {
-    row.ical_export_token = p.icalExportToken;
-  }
   return row;
 }
 
@@ -330,6 +337,21 @@ export const cloudSyncService = {
         if (_currentUser) this.syncAll().catch(() => {});
       });
       window.addEventListener('offline', () => notifyStatus());
+
+      const syncOnResume = () => {
+        if (!_currentUser || _isSyncing) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        const meta = loadMeta();
+        if (Date.now() - toTimestamp(meta.lastSyncAt) < 10000) return;
+        this.syncAll().catch(() => {});
+      };
+
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') syncOnResume();
+        });
+      }
+      window.addEventListener('focus', syncOnResume);
     }
 
     notifyStatus();

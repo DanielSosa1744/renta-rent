@@ -157,7 +157,14 @@ export async function submitCloudAuth(e) {
 
     renderCloudAuthModalBody();
     refreshAllViewsAfterCloudSync();
-    mostrarAlerta('Cuenta conectada y datos sincronizados correctamente.', 'Sincronización activa');
+    if (res.syncRes && !res.syncRes.ok) {
+      mostrarAlerta(
+        `Sesión iniciada, pero hubo un problema al sincronizar: ${res.syncRes.message || 'verificá tu conexión'}`,
+        'Sincronización pendiente'
+      );
+    } else {
+      mostrarAlerta('Cuenta conectada y datos sincronizados correctamente.', 'Sincronización activa');
+    }
   } finally {
     if (btn) btn.disabled = false;
   }
