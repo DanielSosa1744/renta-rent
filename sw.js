@@ -1,17 +1,19 @@
-const CACHE_NAME = 'rentarent-v2.25';
+const CACHE_NAME = 'rentarent-v2.26';
 const ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/favicon.ico',
-  '/favicon.png',
-  '/favicon-32x32.png',
-  '/icon-192.jpg',
-  '/rentarent_logo.jpg',
-  '/css/app.bundle.css',
-  '/js/app.bundle.js',
-  '/js/vendor/chart.umd.min.js',
-  '/js/vendor/supabase.min.js'
+  './',
+  './index.html',
+  './manifest.json',
+  './favicon.ico',
+  './favicon.png',
+  './favicon-32x32.png',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-192.jpg',
+  './rentarent_logo.jpg',
+  './css/app.bundle.css',
+  './js/app.bundle.js',
+  './js/vendor/chart.umd.min.js',
+  './js/vendor/supabase.min.js'
 ];
 
 self.addEventListener('install', (e) => {
