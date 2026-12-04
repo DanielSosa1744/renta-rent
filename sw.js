@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rentarent-v2.26';
+const CACHE_NAME = 'rentarent-v2.27';
 const ASSETS = [
   './',
   './index.html',
@@ -34,13 +34,12 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === self.location.origin) {
     e.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
-        cache.match(e.request).then((cached) => {
-          const fetched = fetch(e.request).then((res) => {
+        fetch(e.request)
+          .then((res) => {
             if (res && res.ok) cache.put(e.request, res.clone());
             return res;
-          }).catch(() => cached);
-          return cached || fetched;
-        })
+          })
+          .catch(() => cache.match(e.request))
       )
     );
   } else {

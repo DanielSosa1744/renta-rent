@@ -505,7 +505,7 @@ export function renderDashboard(opts) {
       const fechas = `${formatFechaAR(b.fechaEntrada)} - ${formatFechaAR(b.fechaSalida)}`;
       const nombreOCanal = b.huesped || b.canal || 'Reserva';
       return `
-        <div class="list-card" onclick="editarReserva('${b.id}')" style="cursor:pointer; padding:0.65rem 0.9rem;">
+        <div class="list-card dash-res-card" onclick="editarReserva('${b.id}')">
           <div class="dash-res-line">
             <strong class="dash-res-prop">${propNombre}</strong>
             <span class="dash-res-sep">•</span>

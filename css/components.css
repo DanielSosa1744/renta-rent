@@ -300,10 +300,63 @@
       font-weight: 700;
       flex-shrink: 0;
     }
+    .dash-res-card {
+      cursor: pointer;
+      padding: 0.65rem 0.9rem;
+    }
+
     .dash-res-guest {
       color: var(--text-muted);
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    @media (max-width: 540px) {
+      .dash-res-card {
+        padding: 0.6rem 0.75rem;
+      }
+      .dash-res-line {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.22rem 0.5rem;
+        font-size: 0.82rem;
+        line-height: 1.3;
+        white-space: normal;
+      }
+      .dash-res-sep {
+        display: none;
+      }
+      .dash-res-prop {
+        flex-shrink: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .dash-res-dates {
+        white-space: nowrap;
+        font-size: 0.75rem;
+      }
+      .dash-res-guest {
+        grid-column: 1 / -1;
+        min-width: 0;
+        font-size: 0.78rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .dash-res-line {
+        grid-template-columns: 1fr;
+        gap: 0.16rem;
+      }
+      .dash-res-prop {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
     }
 
     .badge-archived {
