@@ -5796,6 +5796,9 @@ function abrirModalPropDetalle(propId) {
   AppState.ui.calFechaActual = new Date();
   AppState.ui.calFechaActual.setDate(1);
 
+  const detailsEl = document.getElementById('prop-det-details');
+  if (detailsEl) detailsEl.open = false;
+
   const dirTxt = p.unidad ? `${p.direccion || 'Sin dirección'}, ${p.unidad}` : (p.direccion || 'Sin dirección');
   document.getElementById('prop-det-nombre').textContent = p.nombre;
   document.getElementById('prop-det-sub').innerHTML = `${p.tipo || 'Alojamiento'} • ${dirTxt} ${getBadgeEstadoPropiedad(p.estadoOperativo)}`;
@@ -5846,14 +5849,17 @@ function abrirModalPropDetalle(propId) {
     };
   }
 
+  const tarifaWrap = document.getElementById('prop-det-tarifa-wrap');
   const tempWrap = document.getElementById('prop-det-temporario-wrap');
   const lpWrap = document.getElementById('prop-det-largo-plazo-wrap');
   if (p.modalidad === 'largo_plazo') {
+    if (tarifaWrap) tarifaWrap.style.display = 'none';
     if (tempWrap) tempWrap.style.display = 'none';
     if (lpWrap) lpWrap.style.display = 'block';
     renderDetalleLargoPlazo(p);
   } else {
-    if (tempWrap) tempWrap.style.display = 'block';
+    if (tarifaWrap) tarifaWrap.style.display = 'flex';
+    if (tempWrap) tempWrap.style.display = 'flex';
     if (lpWrap) lpWrap.style.display = 'none';
     renderCalendarioPropiedad();
     renderReservasPropiedad();
