@@ -501,16 +501,17 @@ export function renderDashboard(opts) {
     const propMap = new Map(AppState.properties.map(p => [p.id, p]));
     listEl.innerHTML = ultimas.map(b => {
       const prop = propMap.get(b.propertyId);
+      const propNombre = prop ? prop.nombre : 'Propiedad';
+      const fechas = `${formatFechaAR(b.fechaEntrada)} - ${formatFechaAR(b.fechaSalida)}`;
+      const nombreOCanal = b.huesped || b.canal || 'Reserva';
       return `
-        <div class="list-card" onclick="editarReserva('${b.id}')" style="cursor:pointer; padding:0.85rem 1rem;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
-            <div>
-              <div class="list-card-title" style="font-size:0.95rem;">${prop ? prop.nombre : 'Propiedad'}</div>
-              <div class="list-card-sub" style="margin-top:0.15rem;">${b.huesped || 'Reserva sin nombre'}</div>
-            </div>
-            <div style="text-align:right; font-size:0.8rem; font-weight:700; color:var(--accent-primary);">
-              ${formatFechaAR(b.fechaEntrada)}<br><span style="color:var(--text-muted); font-weight:500;">al ${formatFechaAR(b.fechaSalida)}</span>
-            </div>
+        <div class="list-card" onclick="editarReserva('${b.id}')" style="cursor:pointer; padding:0.65rem 0.9rem;">
+          <div class="dash-res-line">
+            <strong class="dash-res-prop">${propNombre}</strong>
+            <span class="dash-res-sep">•</span>
+            <span class="dash-res-dates">${fechas}</span>
+            <span class="dash-res-sep">•</span>
+            <span class="dash-res-guest">${nombreOCanal}</span>
           </div>
         </div>
       `;

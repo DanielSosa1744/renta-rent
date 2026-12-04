@@ -98,35 +98,42 @@ export function renderReservas() {
 
       return `
         <div class="list-card${b.estado === 'cancelado' ? ' is-canceled' : ''}">
-          <div class="list-card-header">
-            <div>
-              <div class="list-card-title">${propLabel} ${esIcal ? '<span class="badge-ical">🔗 iCal</span>' : ''}</div>
-              <div class="list-card-sub" style="font-weight:600; color:var(--text-main); margin-top:2px;">${b.huesped || 'Reserva sin nombre'}</div>
-              <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
-              ${faltaMonto ? '<div class="badge-review">Completar tarifa/monto</div>' : ''}
+          <details class="res-card-details">
+            <summary class="res-card-summary">
+              <div style="min-width:0; flex:1;">
+                <div class="list-card-title" style="margin-bottom:2px;">${propLabel}</div>
+                <div class="list-card-sub" style="font-weight:600; color:var(--text-main);">${b.huesped || 'Reserva sin nombre'}</div>
+                <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
+              </div>
+              <span class="res-card-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="res-card-body">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+                <div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">
+                  <span class="channel-badge ${canalClass}">${b.canal}</span>
+                  <span class="status-badge ${st.badgeClass}">${st.label}</span>
+                </div>
+                ${faltaMonto ? '<div class="badge-review" style="margin-top:0;">Completar tarifa/monto</div>' : ''}
+              </div>
+              <div class="profit-breakdown">
+                <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
+                <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
+                <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
+                <div class="profit-row"><span>Comisión Canal:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.comisiones)}</span></div>
+                <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.limpieza)}</span></div>
+                ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
+                <div class="profit-row net">
+                  <span>Ganancia Real de la Reserva:</span>
+                  <span>${fmtMonto(rent.neto)}</span>
+                </div>
+              </div>
+              <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem;">
+                <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
+                ${b.estado !== 'cancelado' ? `<button class="btn btn-secondary btn-sm" onclick="cancelarReserva('${b.id}')">Cancelar</button>` : ''}
+                <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
+              </div>
             </div>
-            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.25rem;">
-              <span class="channel-badge ${canalClass}">${b.canal}</span>
-              <span class="status-badge ${st.badgeClass}">${st.label}</span>
-            </div>
-          </div>
-          <div class="profit-breakdown">
-            <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
-            <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
-            <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
-            <div class="profit-row"><span>Comisión Canal:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.comisiones)}</span></div>
-            <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.limpieza)}</span></div>
-            ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
-            <div class="profit-row net">
-              <span>Ganancia Real de la Reserva:</span>
-              <span>${fmtMonto(rent.neto)}</span>
-            </div>
-          </div>
-          <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.4rem;">
-            <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
-            ${b.estado !== 'cancelado' ? `<button class="btn btn-secondary btn-sm" onclick="cancelarReserva('${b.id}')">Cancelar</button>` : ''}
-            <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
-          </div>
+          </details>
         </div>
       `;
     }).join('');

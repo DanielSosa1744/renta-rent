@@ -62,7 +62,7 @@
       <div class="brand-title">RentaRent <span id="app-version" style="font-size:0.68rem;font-weight:600;opacity:0.75;margin-left:4px;">v2.04</span></div>
       <div style="margin-left:auto; display:flex; align-items:center; gap:0.4rem;">
         <button id="install-pwa-btn" class="btn btn-primary btn-sm" style="display:none; padding:0.35rem 0.65rem; font-size:0.75rem;" onclick="instalarPWA()">Instalar App</button>
-        <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm cloud-sync-btn" onclick="abrirModalCloudAuth()" title="Cuenta en la nube y sincronización iCal" style="padding:0.4rem 0.65rem; font-size:0.78rem;">☁️ Nube / iCal</button>
+        <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm cloud-sync-btn" onclick="abrirModalCloudAuth()" title="Configuración de cuenta y sincronización" style="padding:0.4rem 0.65rem; font-size:0.78rem;">⚙️ Configuración</button>
         <button id="theme-toggle-btn" class="btn btn-secondary btn-sm" onclick="toggleTheme()" title="Alternar modo claro/oscuro" style="padding:0.4rem 0.65rem; font-size:1rem;">☀️</button>
       </div>
     </div>
@@ -169,7 +169,6 @@
           <div class="card-title">
             <span>Gestión de Reservas</span>
             <div id="res-header-actions" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-              <button class="btn btn-secondary btn-sm" onclick="abrirModalIcalSync()">🔄 iCal</button>
               <button class="btn btn-secondary btn-sm" onclick="abrirHistorialReservas()">Historial</button>
               <button class="btn btn-secondary btn-sm" onclick="abrirArchivoTickets()">Archivo Tickets</button>
             </div>

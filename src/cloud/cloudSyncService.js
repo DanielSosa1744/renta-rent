@@ -14,6 +14,7 @@ import { debounce } from '../utils/domUtils.js';
 let _client = null;
 let _currentUser = null;
 let _isSyncing = false;
+let _syncPromise = null;
 let _applyingRemote = false;
 let _listeners = new Set();
 
@@ -359,6 +360,10 @@ export const cloudSyncService = {
         });
       }
       window.addEventListener('focus', syncOnResume);
+      setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        syncOnResume();
+      }, 3 * 60 * 1000);
     }
 
     notifyStatus();
@@ -406,16 +411,21 @@ export const cloudSyncService = {
     notifyStatus();
   },
 
-  async syncAll(onAfterApply = null) {
+  async syncAll(onAfterApply = null, { waitIfBusy = false } = {}) {
     const sb = getClient();
     if (!sb || !_currentUser) return { ok: false, reason: 'unauthenticated' };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, offline: true };
-    if (_isSyncing) return { ok: false, reason: 'busy' };
+    if (_isSyncing) {
+      if (!waitIfBusy || !_syncPromise) return { ok: false, reason: 'busy' };
+      try { await _syncPromise; } catch (_) {}
+      if (_isSyncing) return { ok: false, reason: 'busy' };
+    }
 
     _isSyncing = true;
     notifyStatus();
 
-    try {
+    const run = (async () => {
+      try {
       const userId = _currentUser.id;
       const meta = loadMeta();
 
@@ -538,13 +548,17 @@ export const cloudSyncService = {
       }
 
       return { ok: true, properties: finalProps.length, bookings: finalBooks.length, expenses: finalExps.length };
-    } catch (err) {
-      _applyingRemote = false;
-      return { ok: false, message: err instanceof Error ? err.message : String(err) };
-    } finally {
-      _isSyncing = false;
-      notifyStatus();
-    }
+      } catch (err) {
+        _applyingRemote = false;
+        return { ok: false, message: err instanceof Error ? err.message : String(err) };
+      } finally {
+        _isSyncing = false;
+        _syncPromise = null;
+        notifyStatus();
+      }
+    })();
+    _syncPromise = run;
+    return run;
   },
 
   pushChangesDebounced: debounce(function () {
@@ -736,7 +750,7 @@ export const cloudSyncService = {
       return { ok: false, message: payload.error || `Error HTTP ${res.status}` };
     }
 
-    await this.syncAll();
+    await this.syncAll(null, { waitIfBusy: true });
     return { ok: true, ...payload };
   }
 };

@@ -64,7 +64,7 @@ function updateHeaderCloudButton(status) {
     btn.textContent = status.online ? '☁️ Conectado' : '☁️ Offline';
     btn.classList.toggle('is-connected', status.online);
   } else {
-    btn.textContent = '☁️ Nube / iCal';
+    btn.textContent = '⚙️ Configuración';
     btn.classList.remove('is-connected');
   }
 }

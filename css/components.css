@@ -248,6 +248,64 @@
       border-style: dashed;
     }
 
+    .res-card-details {
+      width: 100%;
+    }
+    .res-card-summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      cursor: pointer;
+      list-style: none;
+    }
+    .res-card-summary::-webkit-details-marker {
+      display: none;
+    }
+    .res-card-chevron {
+      font-size: 1rem;
+      color: var(--text-muted);
+      transition: transform 0.2s ease;
+      flex-shrink: 0;
+    }
+    .res-card-details[open] .res-card-chevron {
+      transform: rotate(180deg);
+    }
+    .res-card-body {
+      margin-top: 0.65rem;
+      padding-top: 0.65rem;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .dash-res-line {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.84rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dash-res-prop {
+      color: var(--text-main);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .dash-res-sep {
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .dash-res-dates {
+      color: var(--accent-primary);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .dash-res-guest {
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .badge-archived {
       font-size: 0.72rem;
       font-weight: 700;

@@ -179,7 +179,6 @@ export function abrirModalPropDetalle(propId) {
       </div>
       <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.75rem;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');editarPropiedad('${propId}')">Editar</button>
-        ${p.modalidad !== 'largo_plazo' && p.estadoOperativo === 'activo' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');abrirModalIcalSync('${propId}')">🔄 Calendarios iCal</button>` : ''}
         ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cambiarEstadoOperativoPropiedad('${propId}', '${nextEstado}')">${nextLabel}</button>` : ''}
         ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-danger btn-sm" onclick="cerrarModal('modal-prop-detalle');eliminarPropiedad('${propId}')">Archivar</button>` : ''}
       </div>

@@ -153,8 +153,7 @@ function parseIcsEvents(icsText: string): ParsedEvent[] {
               sumLow.includes('no disponible') ||
               sumLow.includes('closed') ||
               sumLow.includes('blocked') ||
-              sumLow.includes('unavailable') ||
-              sumLow === 'reserved';
+              sumLow.includes('unavailable');
             events.push({ uid, start, end, summary, status, isGenericBlock });
           }
         }
@@ -188,9 +187,16 @@ async function shortHash(input: string): Promise<string> {
 function buildGuestLabel(ev: ParsedEvent, canal: string): string {
   const s = ev.summary.trim();
   const low = s.toLowerCase();
-  if (!s || low === 'reserved') return `Reserva ${canal} (iCal)`;
-  if (low.includes('not available') || low.includes('no disponible') || low.includes('closed') || low.includes('blocked') || low.includes('unavailable')) {
-    return `Bloqueo ${canal} (iCal)`;
+  if (
+    !s ||
+    low === 'reserved' ||
+    low.includes('not available') ||
+    low.includes('no disponible') ||
+    low.includes('closed') ||
+    low.includes('blocked') ||
+    low.includes('unavailable')
+  ) {
+    return `Reservado por ${canal}`;
   }
   return `${s} (${canal})`;
 }
@@ -277,7 +283,7 @@ Deno.serve(async (req: Request) => {
   for (const feed of feeds || []) {
     if (isCron && feed.ical_url.toLowerCase().includes('booking.com') && feed.last_synced_at) {
       const elapsedMs = Date.now() - Date.parse(feed.last_synced_at);
-      if (!Number.isNaN(elapsedMs) && elapsedMs < 55 * 60 * 1000) {
+      if (!Number.isNaN(elapsedMs) && elapsedMs < 25 * 60 * 1000) {
         results.push({ feedId: feed.id, propertyId: feed.property_id, canal: feed.canal, status: 'skipped_rate_limit' });
         continue;
       }
@@ -343,7 +349,7 @@ Deno.serve(async (req: Request) => {
             if (existing.estado !== 'cancelado') {
               await supabaseAdmin
                 .from('bookings')
-                .update({ estado: 'cancelado', updated_at: nowISO })
+                .update({ estado: 'cancelado', missed_sync_count: 0, updated_at: nowISO })
                 .eq('user_id', feed.user_id)
                 .eq('id', existing.id);
               canceled++;
@@ -361,11 +367,18 @@ Deno.serve(async (req: Request) => {
                 fecha_salida: ev.end,
                 estado: 'confirmada',
                 external_summary: ev.summary,
+                missed_sync_count: 0,
                 updated_at: nowISO
               })
               .eq('user_id', feed.user_id)
               .eq('id', existing.id);
             updated++;
+          } else if ((existing.missed_sync_count ?? 0) > 0) {
+            await supabaseAdmin
+              .from('bookings')
+              .update({ missed_sync_count: 0 })
+              .eq('user_id', feed.user_id)
+              .eq('id', existing.id);
           }
           continue;
         }
@@ -440,15 +453,34 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      const isBookingFeed = feed.ical_url.toLowerCase().includes('booking.com');
       if (!skipCancellationGuard) {
         for (const [uid, existing] of byFeedUid.entries()) {
           if (!seenUids.has(uid) && existing.estado === 'confirmada' && existing.fecha_entrada > cancelCutoffISO) {
-            await supabaseAdmin
-              .from('bookings')
-              .update({ estado: 'cancelado', updated_at: nowISO })
-              .eq('user_id', feed.user_id)
-              .eq('id', existing.id);
-            canceled++;
+            if (isBookingFeed) {
+              const nextMisses = (existing.missed_sync_count ?? 0) + 1;
+              if (nextMisses >= 3) {
+                await supabaseAdmin
+                  .from('bookings')
+                  .update({ estado: 'cancelado', missed_sync_count: nextMisses, updated_at: nowISO })
+                  .eq('user_id', feed.user_id)
+                  .eq('id', existing.id);
+                canceled++;
+              } else {
+                await supabaseAdmin
+                  .from('bookings')
+                  .update({ missed_sync_count: nextMisses })
+                  .eq('user_id', feed.user_id)
+                  .eq('id', existing.id);
+              }
+            } else {
+              await supabaseAdmin
+                .from('bookings')
+                .update({ estado: 'cancelado', updated_at: nowISO })
+                .eq('user_id', feed.user_id)
+                .eq('id', existing.id);
+              canceled++;
+            }
           }
         }
       }

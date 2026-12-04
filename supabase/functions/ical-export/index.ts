@@ -56,7 +56,7 @@ function isGenericIcalBlock(b: { origen?: string | null; external_summary?: stri
   if (b.origen !== 'ical') return false;
   const sum = String(b.external_summary || '').toLowerCase();
   const guest = String(b.huesped || '').toLowerCase();
-  if (guest.startsWith('bloqueo ') && guest.includes('(ical)')) return true;
+  if ((guest.startsWith('bloqueo ') && guest.includes('(ical)')) || guest.startsWith('reservado por ')) return true;
   return (
     !sum ||
     sum.includes('not available') ||

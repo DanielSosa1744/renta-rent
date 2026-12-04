@@ -704,6 +704,7 @@ const AppState = {
 let _client = null;
 let _currentUser = null;
 let _isSyncing = false;
+let _syncPromise = null;
 let _applyingRemote = false;
 let _listeners = new Set();
 
@@ -1049,6 +1050,10 @@ const cloudSyncService = {
         });
       }
       window.addEventListener('focus', syncOnResume);
+      setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        syncOnResume();
+      }, 3 * 60 * 1000);
     }
 
     notifyStatus();
@@ -1096,16 +1101,21 @@ const cloudSyncService = {
     notifyStatus();
   },
 
-  async syncAll(onAfterApply = null) {
+  async syncAll(onAfterApply = null, { waitIfBusy = false } = {}) {
     const sb = getClient();
     if (!sb || !_currentUser) return { ok: false, reason: 'unauthenticated' };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, offline: true };
-    if (_isSyncing) return { ok: false, reason: 'busy' };
+    if (_isSyncing) {
+      if (!waitIfBusy || !_syncPromise) return { ok: false, reason: 'busy' };
+      try { await _syncPromise; } catch (_) {}
+      if (_isSyncing) return { ok: false, reason: 'busy' };
+    }
 
     _isSyncing = true;
     notifyStatus();
 
-    try {
+    const run = (async () => {
+      try {
       const userId = _currentUser.id;
       const meta = loadMeta();
 
@@ -1228,13 +1238,17 @@ const cloudSyncService = {
       }
 
       return { ok: true, properties: finalProps.length, bookings: finalBooks.length, expenses: finalExps.length };
-    } catch (err) {
-      _applyingRemote = false;
-      return { ok: false, message: err instanceof Error ? err.message : String(err) };
-    } finally {
-      _isSyncing = false;
-      notifyStatus();
-    }
+      } catch (err) {
+        _applyingRemote = false;
+        return { ok: false, message: err instanceof Error ? err.message : String(err) };
+      } finally {
+        _isSyncing = false;
+        _syncPromise = null;
+        notifyStatus();
+      }
+    })();
+    _syncPromise = run;
+    return run;
   },
 
   pushChangesDebounced: debounce(function () {
@@ -1426,7 +1440,7 @@ const cloudSyncService = {
       return { ok: false, message: payload.error || `Error HTTP ${res.status}` };
     }
 
-    await this.syncAll();
+    await this.syncAll(null, { waitIfBusy: true });
     return { ok: true, ...payload };
   }
 };
@@ -3905,16 +3919,17 @@ function renderDashboard(opts) {
     const propMap = new Map(AppState.properties.map(p => [p.id, p]));
     listEl.innerHTML = ultimas.map(b => {
       const prop = propMap.get(b.propertyId);
+      const propNombre = prop ? prop.nombre : 'Propiedad';
+      const fechas = `${formatFechaAR(b.fechaEntrada)} - ${formatFechaAR(b.fechaSalida)}`;
+      const nombreOCanal = b.huesped || b.canal || 'Reserva';
       return `
-        <div class="list-card" onclick="editarReserva('${b.id}')" style="cursor:pointer; padding:0.85rem 1rem;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
-            <div>
-              <div class="list-card-title" style="font-size:0.95rem;">${prop ? prop.nombre : 'Propiedad'}</div>
-              <div class="list-card-sub" style="margin-top:0.15rem;">${b.huesped || 'Reserva sin nombre'}</div>
-            </div>
-            <div style="text-align:right; font-size:0.8rem; font-weight:700; color:var(--accent-primary);">
-              ${formatFechaAR(b.fechaEntrada)}<br><span style="color:var(--text-muted); font-weight:500;">al ${formatFechaAR(b.fechaSalida)}</span>
-            </div>
+        <div class="list-card" onclick="editarReserva('${b.id}')" style="cursor:pointer; padding:0.65rem 0.9rem;">
+          <div class="dash-res-line">
+            <strong class="dash-res-prop">${propNombre}</strong>
+            <span class="dash-res-sep">•</span>
+            <span class="dash-res-dates">${fechas}</span>
+            <span class="dash-res-sep">•</span>
+            <span class="dash-res-guest">${nombreOCanal}</span>
           </div>
         </div>
       `;
@@ -4711,35 +4726,42 @@ function renderReservas() {
 
       return `
         <div class="list-card${b.estado === 'cancelado' ? ' is-canceled' : ''}">
-          <div class="list-card-header">
-            <div>
-              <div class="list-card-title">${propLabel} ${esIcal ? '<span class="badge-ical">🔗 iCal</span>' : ''}</div>
-              <div class="list-card-sub" style="font-weight:600; color:var(--text-main); margin-top:2px;">${b.huesped || 'Reserva sin nombre'}</div>
-              <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
-              ${faltaMonto ? '<div class="badge-review">Completar tarifa/monto</div>' : ''}
+          <details class="res-card-details">
+            <summary class="res-card-summary">
+              <div style="min-width:0; flex:1;">
+                <div class="list-card-title" style="margin-bottom:2px;">${propLabel}</div>
+                <div class="list-card-sub" style="font-weight:600; color:var(--text-main);">${b.huesped || 'Reserva sin nombre'}</div>
+                <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
+              </div>
+              <span class="res-card-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="res-card-body">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+                <div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">
+                  <span class="channel-badge ${canalClass}">${b.canal}</span>
+                  <span class="status-badge ${st.badgeClass}">${st.label}</span>
+                </div>
+                ${faltaMonto ? '<div class="badge-review" style="margin-top:0;">Completar tarifa/monto</div>' : ''}
+              </div>
+              <div class="profit-breakdown">
+                <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
+                <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
+                <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
+                <div class="profit-row"><span>Comisión Canal:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.comisiones)}</span></div>
+                <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.limpieza)}</span></div>
+                ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
+                <div class="profit-row net">
+                  <span>Ganancia Real de la Reserva:</span>
+                  <span>${fmtMonto(rent.neto)}</span>
+                </div>
+              </div>
+              <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem;">
+                <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
+                ${b.estado !== 'cancelado' ? `<button class="btn btn-secondary btn-sm" onclick="cancelarReserva('${b.id}')">Cancelar</button>` : ''}
+                <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
+              </div>
             </div>
-            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.25rem;">
-              <span class="channel-badge ${canalClass}">${b.canal}</span>
-              <span class="status-badge ${st.badgeClass}">${st.label}</span>
-            </div>
-          </div>
-          <div class="profit-breakdown">
-            <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
-            <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
-            <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
-            <div class="profit-row"><span>Comisión Canal:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.comisiones)}</span></div>
-            <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.limpieza)}</span></div>
-            ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
-            <div class="profit-row net">
-              <span>Ganancia Real de la Reserva:</span>
-              <span>${fmtMonto(rent.neto)}</span>
-            </div>
-          </div>
-          <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.4rem;">
-            <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
-            ${b.estado !== 'cancelado' ? `<button class="btn btn-secondary btn-sm" onclick="cancelarReserva('${b.id}')">Cancelar</button>` : ''}
-            <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
-          </div>
+          </details>
         </div>
       `;
     }).join('');
@@ -5796,7 +5818,6 @@ function abrirModalPropDetalle(propId) {
       </div>
       <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.75rem;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');editarPropiedad('${propId}')">Editar</button>
-        ${p.modalidad !== 'largo_plazo' && p.estadoOperativo === 'activo' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');abrirModalIcalSync('${propId}')">🔄 Calendarios iCal</button>` : ''}
         ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cambiarEstadoOperativoPropiedad('${propId}', '${nextEstado}')">${nextLabel}</button>` : ''}
         ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-danger btn-sm" onclick="cerrarModal('modal-prop-detalle');eliminarPropiedad('${propId}')">Archivar</button>` : ''}
       </div>
@@ -6588,7 +6609,7 @@ function updateHeaderCloudButton(status) {
     btn.textContent = status.online ? '☁️ Conectado' : '☁️ Offline';
     btn.classList.toggle('is-connected', status.online);
   } else {
-    btn.textContent = '☁️ Nube / iCal';
+    btn.textContent = '⚙️ Configuración';
     btn.classList.remove('is-connected');
   }
 }
