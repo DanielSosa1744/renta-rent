@@ -110,47 +110,23 @@
       box-shadow: inset 0 0 0 1px var(--accent-primary);
     }
 
-    .cal-day.booked-airbnb, .cal-day.booked-booking, .cal-day.booked-vrbo, .cal-day.booked-directo { box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35); border-color: rgba(16, 185, 129, 0.6) !important; } .cal-day.booked-airbnb {
-      background: rgba(255, 90, 95, 0.28);
-      border-color: rgba(255, 90, 95, 0.6);
-      color: #fecaca;
+    .cal-day.booked-particular {
+      background: rgba(134, 239, 172, 0.28);
+      border-color: rgba(134, 239, 172, 0.65);
+      color: #dcfce7;
     }
 
-    .cal-day.booked-booking {
-      background: rgba(59, 130, 246, 0.3);
-      border-color: rgba(59, 130, 246, 0.65);
-      color: #bfdbfe;
+    .cal-day.booked-ical {
+      background: rgba(125, 211, 252, 0.28);
+      border-color: rgba(125, 211, 252, 0.65);
+      color: #e0f2fe;
     }
 
-    .cal-day.booked-vrbo {
-      background: rgba(6, 182, 212, 0.28);
-      border-color: rgba(6, 182, 212, 0.65);
-      color: #cffafe;
-    }
-
-    .cal-day.booked-directo {
-      background: rgba(139, 92, 246, 0.3);
-      border-color: rgba(139, 92, 246, 0.65);
-      color: #ddd6fe;
-    }
-
-    .cal-day.checkin {
-      background: rgba(16, 185, 129, 0.55) !important;
-      border-color: #10b981 !important;
-      color: #fff !important;
-      font-weight: 800;
-    }
-
-    .cal-day.checkout {
-      background: rgba(239, 68, 68, 0.55) !important;
-      border-color: #ef4444 !important;
-      color: #fff !important;
-      font-weight: 800;
-    }
-
+    .cal-day.checkin,
+    .cal-day.checkout,
     .cal-day.checkin-checkout {
-      background: linear-gradient(90deg, rgba(239, 68, 68, 0.65) 50%, rgba(16, 185, 129, 0.65) 50%) !important;
-      border-color: rgba(255, 255, 255, 0.45) !important;
+      background: rgba(255, 198, 79, 0.35) !important;
+      border-color: #FFC64F !important;
       color: #fff !important;
       font-weight: 800;
     }
@@ -169,8 +145,8 @@
     }
 
     .cal-day.in-range {
-      background: rgba(16, 185, 129, 0.18);
-      border-color: rgba(16, 185, 129, 0.35);
+      background: rgba(255, 198, 79, 0.16);
+      border-color: rgba(255, 198, 79, 0.45);
     }
 
     .cal-day.clickable {
@@ -184,22 +160,18 @@
 
     .cal-day.occupied {
       cursor: not-allowed;
-      opacity: 0.72;
+      opacity: 0.88;
       background-image: repeating-linear-gradient(
         -45deg,
         transparent,
         transparent 5px,
-        rgba(255, 255, 255, 0.06) 5px,
-        rgba(255, 255, 255, 0.06) 10px
+        rgba(255, 255, 255, 0.05) 5px,
+        rgba(255, 255, 255, 0.05) 10px
       );
     }
 
     .cal-day.occupied:hover {
       transform: none;
-    }
-
-    .cal-day.checkout-morning {
-      box-shadow: inset 3px 0 0 rgba(239, 68, 68, 0.75);
     }
 
     .modal-footer-back {

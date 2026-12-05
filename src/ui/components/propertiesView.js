@@ -149,6 +149,33 @@ export function renderDetalleLargoPlazo(p) {
   `).join('');
 }
 
+export function renderInformePropiedad(propId) {
+  const p = propertyService.getById(propId);
+  const informeEl = document.getElementById('prop-det-informe');
+  if (!p || !informeEl) return;
+
+  const gf = AppState.filters.globalFilter;
+  const rango = getRangoFechas(gf.preset, gf.desde, gf.hasta);
+  const r = calcularResumenPropiedad(propId, rango.desde, rango.hasta, rango.dias);
+  const nextEstado = p.estadoOperativo === 'activo' ? 'mantenimiento' : 'activo';
+  const nextLabel = p.estadoOperativo === 'activo' ? 'Poner en Mantenimiento' : 'Marcar como Activo';
+  informeEl.innerHTML = `
+    <div class="profit-breakdown" style="margin-bottom:0.75rem;">
+      ${p.modalidad === 'largo_plazo' ? `<div class="profit-row" style="color:var(--accent-primary);"><span>Contrato Largo Plazo (${p.mesesContrato || ((p.aniosContrato || 2) * 12)} meses):</span><strong>${fmtMonto(p.valorMensual || 0)}/mes • Potencial: ${fmtMonto(p.ingresoPotencial || ((p.valorMensual || 0) * 12 * (p.aniosContrato || 2)))}</strong></div>` : ''}
+      <div class="profit-row"><span>Reservas / Noches / Prom.:</span><strong>${r.cantidadReservas} res • ${r.nochesOcupadas}n (${r.promedioEstadia}n/res)</strong></div>
+      <div class="profit-row"><span>Ocupación / Rentabilidad:</span><strong>${r.ocupacionPct}% ocup. • ${r.rentabilidadPct}% rent.</strong></div>
+      <div class="profit-row"><span>Ingresos Brutos / Comis.:</span><span>${fmtMonto(r.ingresosBrutos)} / -${fmtMonto(r.comisiones)}</span></div>
+      <div class="profit-row"><span>Gastos Totales:</span><span style="color:var(--color-expense);">-${fmtMonto(r.gastosTotales)}</span></div>
+      ${Object.entries(r.gastosPorCategoria).map(([cat, val]) => `<div class="profit-row" style="font-size:0.76rem;padding-left:0.5rem;"><span>• ${cat}:</span><span style="color:var(--color-expense);">-${fmtMonto(val)}</span></div>`).join('')}<div class="profit-row net"><span>Balance Neto:</span><span>${fmtMonto(r.balanceNeto)}</span></div>
+    </div>
+    <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');editarPropiedad('${propId}')">Editar</button>
+      ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cambiarEstadoOperativoPropiedad('${propId}', '${nextEstado}')">${nextLabel}</button>` : ''}
+      ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-danger btn-sm" onclick="cerrarModal('modal-prop-detalle');eliminarPropiedad('${propId}')">Archivar</button>` : ''}
+    </div>
+  `;
+}
+
 export function abrirModalPropDetalle(propId) {
   const p = propertyService.getById(propId);
   if (!p) return;
@@ -164,29 +191,7 @@ export function abrirModalPropDetalle(propId) {
   document.getElementById('prop-det-nombre').textContent = p.nombre;
   document.getElementById('prop-det-sub').innerHTML = `${p.tipo || 'Alojamiento'} • ${dirTxt} ${getBadgeEstadoPropiedad(p.estadoOperativo)}`;
 
-  const informeEl = document.getElementById('prop-det-informe');
-  if (informeEl) {
-    const gf = AppState.filters.globalFilter;
-    const rango = getRangoFechas(gf.preset, gf.desde, gf.hasta);
-    const r = calcularResumenPropiedad(propId, rango.desde, rango.hasta, rango.dias);
-    const nextEstado = p.estadoOperativo === 'activo' ? 'mantenimiento' : 'activo';
-    const nextLabel = p.estadoOperativo === 'activo' ? 'Poner en Mantenimiento' : 'Marcar como Activo';
-    informeEl.innerHTML = `
-      <div class="profit-breakdown" style="margin-bottom:0.75rem;">
-        ${p.modalidad === 'largo_plazo' ? `<div class="profit-row" style="color:var(--accent-primary);"><span>Contrato Largo Plazo (${p.mesesContrato || ((p.aniosContrato || 2) * 12)} meses):</span><strong>${fmtMonto(p.valorMensual || 0)}/mes • Potencial: ${fmtMonto(p.ingresoPotencial || ((p.valorMensual || 0) * 12 * (p.aniosContrato || 2)))}</strong></div>` : ''}
-        <div class="profit-row"><span>Reservas / Noches / Prom.:</span><strong>${r.cantidadReservas} res • ${r.nochesOcupadas}n (${r.promedioEstadia}n/res)</strong></div>
-        <div class="profit-row"><span>Ocupación / Rentabilidad:</span><strong>${r.ocupacionPct}% ocup. • ${r.rentabilidadPct}% rent.</strong></div>
-        <div class="profit-row"><span>Ingresos Brutos / Comis.:</span><span>${fmtMonto(r.ingresosBrutos)} / -${fmtMonto(r.comisiones)}</span></div>
-        <div class="profit-row"><span>Gastos Totales:</span><span style="color:var(--color-expense);">-${fmtMonto(r.gastosTotales)}</span></div>
-        ${Object.entries(r.gastosPorCategoria).map(([cat, val]) => `<div class="profit-row" style="font-size:0.76rem;padding-left:0.5rem;"><span>• ${cat}:</span><span style="color:var(--color-expense);">-${fmtMonto(val)}</span></div>`).join('')}<div class="profit-row net"><span>Balance Neto:</span><span>${fmtMonto(r.balanceNeto)}</span></div>
-      </div>
-      <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.75rem;">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');editarPropiedad('${propId}')">Editar</button>
-        ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cambiarEstadoOperativoPropiedad('${propId}', '${nextEstado}')">${nextLabel}</button>` : ''}
-        ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-danger btn-sm" onclick="cerrarModal('modal-prop-detalle');eliminarPropiedad('${propId}')">Archivar</button>` : ''}
-      </div>
-    `;
-  }
+  renderInformePropiedad(propId);
 
   const tarifaInp = document.getElementById('prop-det-tarifa');
   if (tarifaInp) tarifaInp.value = p.tarifaBase || '';

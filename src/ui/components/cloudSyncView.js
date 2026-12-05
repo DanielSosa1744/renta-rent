@@ -5,8 +5,8 @@ import { clearFormErrors, setFieldError, validarEmail } from '../../utils/formVa
 import { cerrarModal, mostrarAlerta, mostrarConfirmacion } from './modalManager.js';
 import { poblarSelectsPropiedades, renderIfActive } from './tabRouter.js';
 import { renderDashboard } from './dashboardView.js';
-import { renderPropiedades, renderReservasPropiedad } from './propertiesView.js';
-import { renderReservas, renderCalendarioPropiedad, onCambioPropiedadReserva } from './rentalsView.js';
+import { renderPropiedades, renderReservasPropiedad, renderInformePropiedad } from './propertiesView.js';
+import { renderReservas, renderCalendarioPropiedad, onCambioPropiedadReserva, abrirHistorialReservas } from './rentalsView.js';
 import { renderContratosTab } from './contractsListView.js';
 import { renderGastos } from './expensesView.js';
 import { renderFinanzasModulo } from './financeTableView.js';
@@ -29,8 +29,13 @@ export function refreshAllViewsAfterCloudSync() {
 
   const propModal = document.getElementById('modal-prop-detalle');
   if (propModal && propModal.classList.contains('open')) {
+    if (AppState.ui.propDetalleActualId) renderInformePropiedad(AppState.ui.propDetalleActualId);
     renderCalendarioPropiedad();
     renderReservasPropiedad();
+  }
+  const histModal = document.getElementById('modal-historial-reservas');
+  if (histModal && histModal.classList.contains('open')) {
+    abrirHistorialReservas();
   }
   const resModal = document.getElementById('modal-reserva');
   if (resModal && resModal.classList.contains('open')) {

@@ -2290,6 +2290,18 @@ const propertyService = {
 
 /* === src/rentals/calendarEngine.js === */
 const calendarEngine = {
+  getBookingColorClass(booking) {
+    if (!booking) return 'booked-particular';
+    const ch = (booking.canal || '').toLowerCase();
+    const isExternal =
+      booking.origen === 'ical' ||
+      ch.includes('airbnb') ||
+      ch.includes('booking') ||
+      ch.includes('vrbo') ||
+      ch.includes('ical');
+    return isExternal ? 'booked-ical' : 'booked-particular';
+  },
+
   buildMonthGrid(gridEl, labelEl, fechaRef, buildDayCellFn) {
     if (!gridEl) return;
     const year = fechaRef.getFullYear();
@@ -2833,7 +2845,7 @@ function calcularRentabilidadReserva(reservaId, bookingMap, expByBookingMap) {
   const b = bookingMap ? bookingMap.get(reservaId) : AppState.bookings.find(x => x.id === reservaId);
   if (!b) return { bruto: 0, comisiones: 0, limpieza: 0, otrosGastos: 0, totalGastos: 0, neto: 0, margen: 0 };
 
-  const bruto = b.importeCobrado || 0;
+  const bruto = b.estado === 'cancelado' ? 0 : (b.importeCobrado || 0);
   const relExpenses = expByBookingMap
     ? (expByBookingMap.get(reservaId) || [])
     : AppState.expenses.filter(e => e.bookingId === reservaId);
@@ -2968,10 +2980,12 @@ function cargarChartJS() {
 function exportarReporteCSV() {
   const propMap = new Map(AppState.properties.map(x => [x.id, x]));
   let csv = '\uFEFFTipo;ID;Propiedad;FechaEntrada/Fecha;FechaSalida/Cat;Canal/Detalle;Importe\r\n';
-  AppState.bookings.forEach(b => {
-    const p = propMap.get(b.propertyId);
-    csv += 'Reserva;' + b.id + ';"' + (p ? p.nombre : '') + '";' + formatFechaAR(b.fechaEntrada) + ';' + formatFechaAR(b.fechaSalida) + ';' + b.canal + ';' + b.importeCobrado + '\r\n';
-  });
+  AppState.bookings
+    .filter(b => b.estado !== 'cancelado')
+    .forEach(b => {
+      const p = propMap.get(b.propertyId);
+      csv += 'Reserva;' + b.id + ';"' + (p ? p.nombre : '') + '";' + formatFechaAR(b.fechaEntrada) + ';' + formatFechaAR(b.fechaSalida) + ';' + b.canal + ';' + b.importeCobrado + '\r\n';
+    });
   AppState.expenses.forEach(e => {
     const p = propMap.get(e.propertyId);
     csv += 'Gasto;' + e.id + ';"' + (p ? p.nombre : '') + '";' + formatFechaAR(e.fecha) + ';"' + e.categoria + '";"' + (e.descripcion || '') + '";' + e.importe + '\r\n';
@@ -4885,8 +4899,12 @@ function renderReservas() {
       const esIcal = b.origen === 'ical';
       const faltaMonto = esIcal && b.requiereRevision && (!b.importeCobrado || b.importeCobrado === 0) && b.estado !== 'cancelado';
 
+      const esCancelada = b.estado === 'cancelado';
+      const costoTotalShow = esCancelada ? 0 : (b.costoTotal || rent.bruto);
+      const restaPagarShow = esCancelada ? 0 : Math.max(0, costoTotalShow - rent.bruto);
+
       return `
-        <div class="list-card${b.estado === 'cancelado' ? ' is-canceled' : ''}">
+        <div class="list-card${esCancelada ? ' is-canceled' : ''}">
           <details class="res-card-details">
             <summary class="res-card-summary">
               <div style="min-width:0; flex:1;">
@@ -4905,9 +4923,9 @@ function renderReservas() {
                 ${faltaMonto ? '<div class="badge-review" style="margin-top:0;">Completar tarifa/monto</div>' : ''}
               </div>
               <div class="profit-breakdown">
-                <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
+                <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(costoTotalShow)}</span></div>
                 <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
-                <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
+                <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(restaPagarShow)}</span></div>
                 <div class="profit-row"><span>Comisión Canal:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.comisiones)}</span></div>
                 <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.limpieza)}</span></div>
                 ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
@@ -5040,15 +5058,9 @@ function renderResCalendario() {
     else if (isUserOut) cell.classList.add(existingBook ? 'checkin-checkout' : 'checkout');
     else if (ent && sal && dateStr > ent && dateStr < sal) cell.classList.add('in-range');
     else if (enLP) {
-      cell.classList.add('booked-directo');
+      cell.classList.add('booked-particular');
     } else if (existingBook) {
-      const ch = (existingBook.canal || '').toLowerCase();
-      if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
-      else if (ch.includes('booking')) cell.classList.add('booked-booking');
-      else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
-      else cell.classList.add('booked-directo');
-    } else if (existingOutOnly) {
-      cell.classList.add('checkout-morning');
+      cell.classList.add(calendarEngine.getBookingColorClass(existingBook));
     }
 
     if (enLP) {
@@ -5179,22 +5191,12 @@ function renderCalendarioPropiedad() {
     cell.className = 'cal-day' + (dateStr < hoyStr ? ' past' : '');
     if (dateStr === hoyStr) cell.classList.add('today');
 
-    const isCheckIn = propBookings.some(b => b.fechaEntrada === dateStr);
-    const isCheckOut = propBookings.some(b => b.fechaSalida === dateStr);
     const booking = propBookings.find(b => dateStr >= b.fechaEntrada && dateStr < b.fechaSalida);
 
-    if (isCheckIn && isCheckOut) cell.classList.add('checkin-checkout');
-    else if (isCheckIn) cell.classList.add('checkin');
-    else if (booking) {
-      const ch = (booking.canal || '').toLowerCase();
-      if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
-      else if (ch.includes('booking')) cell.classList.add('booked-booking');
-      else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
-      else cell.classList.add('booked-directo');
-    } else if (isCheckOut) {
-      cell.classList.add('checkout');
+    if (booking) {
+      cell.classList.add(calendarEngine.getBookingColorClass(booking));
+      cell.title = `${booking.huesped || 'Reserva'} (${booking.canal || 'Directo'})`;
     }
-    if (booking) cell.title = `${booking.huesped} (${booking.canal})`;
 
     if (hlId) {
       const hb = propBookings.find(b => b.id === hlId);
@@ -5303,6 +5305,35 @@ function abrirModalReserva(preselectedPropId = null) {
   }
 }
 
+function refreshViewsAfterBookingChange() {
+  poblarSelectsPropiedades();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('propiedades', () => {
+    if (typeof window.renderPropiedades === 'function') window.renderPropiedades();
+  });
+  renderIfActive('reservas', renderReservas);
+  renderIfActive('finanzas', renderFinanzasModulo);
+  renderIfActive('graficos', renderGraficoDashboard);
+  renderIfActive('reportes', renderReporte);
+
+  const propModal = document.getElementById('modal-prop-detalle');
+  if (propModal && propModal.classList.contains('open')) {
+    if (AppState.ui.propDetalleActualId && typeof window.renderInformePropiedad === 'function') {
+      window.renderInformePropiedad(AppState.ui.propDetalleActualId);
+    }
+    renderCalendarioPropiedad();
+    if (typeof window.renderReservasPropiedad === 'function') window.renderReservasPropiedad();
+  }
+  const resModal = document.getElementById('modal-reserva');
+  if (resModal && resModal.classList.contains('open')) {
+    renderResCalendario();
+  }
+  const histModal = document.getElementById('modal-historial-reservas');
+  if (histModal && histModal.classList.contains('open')) {
+    abrirHistorialReservas();
+  }
+}
+
 function guardarReserva(e) {
   e.preventDefault();
   clearFormErrors('form-reserva');
@@ -5347,10 +5378,7 @@ function guardarReserva(e) {
   const requiereRevision = existing?.origen === 'ical' ? (importeCobrado <= 0 && costoTotal <= 0) : false;
   rentalService.upsert({ id, propertyId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal, importeCobrado, requiereRevision });
   cerrarModal('modal-reserva');
-  poblarSelectsPropiedades();
-  renderIfActive('dashboard', renderDashboard);
-  renderIfActive('reservas', renderReservas);
-  renderIfActive('finanzas', renderFinanzasModulo);
+  refreshViewsAfterBookingChange();
 }
 
 function editarReserva(id) {
@@ -5391,10 +5419,10 @@ function editarReserva(id) {
 function cancelarReserva(id) {
   mostrarConfirmacion('¿Marcar esta reserva como cancelada? Se conservará en el historial pero no computará ocupación, ADR ni ingresos.', () => {
     rentalService.cancel(id);
-    poblarSelectsPropiedades();
-    renderIfActive('dashboard', renderDashboard);
-    renderIfActive('reservas', renderReservas);
-    renderIfActive('finanzas', renderFinanzasModulo);
+    if (AppState.ui.highlightedBookingId === id) {
+      AppState.ui.highlightedBookingId = null;
+    }
+    refreshViewsAfterBookingChange();
   }, 'Cancelar Reserva');
 }
 
@@ -5402,10 +5430,10 @@ function eliminarReserva(id) {
   mostrarConfirmacion('¿Eliminar esta reserva? Se conservarán los gastos pero se desvincularán.', () => {
     rentalService.remove(id);
     cloudSyncService.pushDeleteBooking(id);
-    poblarSelectsPropiedades();
-    renderIfActive('dashboard', renderDashboard);
-    renderIfActive('reservas', renderReservas);
-    renderIfActive('finanzas', renderFinanzasModulo);
+    if (AppState.ui.highlightedBookingId === id) {
+      AppState.ui.highlightedBookingId = null;
+    }
+    refreshViewsAfterBookingChange();
   }, 'Eliminar Reserva');
 }
 
@@ -6075,6 +6103,33 @@ function renderDetalleLargoPlazo(p) {
   `).join('');
 }
 
+function renderInformePropiedad(propId) {
+  const p = propertyService.getById(propId);
+  const informeEl = document.getElementById('prop-det-informe');
+  if (!p || !informeEl) return;
+
+  const gf = AppState.filters.globalFilter;
+  const rango = getRangoFechas(gf.preset, gf.desde, gf.hasta);
+  const r = calcularResumenPropiedad(propId, rango.desde, rango.hasta, rango.dias);
+  const nextEstado = p.estadoOperativo === 'activo' ? 'mantenimiento' : 'activo';
+  const nextLabel = p.estadoOperativo === 'activo' ? 'Poner en Mantenimiento' : 'Marcar como Activo';
+  informeEl.innerHTML = `
+    <div class="profit-breakdown" style="margin-bottom:0.75rem;">
+      ${p.modalidad === 'largo_plazo' ? `<div class="profit-row" style="color:var(--accent-primary);"><span>Contrato Largo Plazo (${p.mesesContrato || ((p.aniosContrato || 2) * 12)} meses):</span><strong>${fmtMonto(p.valorMensual || 0)}/mes • Potencial: ${fmtMonto(p.ingresoPotencial || ((p.valorMensual || 0) * 12 * (p.aniosContrato || 2)))}</strong></div>` : ''}
+      <div class="profit-row"><span>Reservas / Noches / Prom.:</span><strong>${r.cantidadReservas} res • ${r.nochesOcupadas}n (${r.promedioEstadia}n/res)</strong></div>
+      <div class="profit-row"><span>Ocupación / Rentabilidad:</span><strong>${r.ocupacionPct}% ocup. • ${r.rentabilidadPct}% rent.</strong></div>
+      <div class="profit-row"><span>Ingresos Brutos / Comis.:</span><span>${fmtMonto(r.ingresosBrutos)} / -${fmtMonto(r.comisiones)}</span></div>
+      <div class="profit-row"><span>Gastos Totales:</span><span style="color:var(--color-expense);">-${fmtMonto(r.gastosTotales)}</span></div>
+      ${Object.entries(r.gastosPorCategoria).map(([cat, val]) => `<div class="profit-row" style="font-size:0.76rem;padding-left:0.5rem;"><span>• ${cat}:</span><span style="color:var(--color-expense);">-${fmtMonto(val)}</span></div>`).join('')}<div class="profit-row net"><span>Balance Neto:</span><span>${fmtMonto(r.balanceNeto)}</span></div>
+    </div>
+    <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');editarPropiedad('${propId}')">Editar</button>
+      ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cambiarEstadoOperativoPropiedad('${propId}', '${nextEstado}')">${nextLabel}</button>` : ''}
+      ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-danger btn-sm" onclick="cerrarModal('modal-prop-detalle');eliminarPropiedad('${propId}')">Archivar</button>` : ''}
+    </div>
+  `;
+}
+
 function abrirModalPropDetalle(propId) {
   const p = propertyService.getById(propId);
   if (!p) return;
@@ -6090,29 +6145,7 @@ function abrirModalPropDetalle(propId) {
   document.getElementById('prop-det-nombre').textContent = p.nombre;
   document.getElementById('prop-det-sub').innerHTML = `${p.tipo || 'Alojamiento'} • ${dirTxt} ${getBadgeEstadoPropiedad(p.estadoOperativo)}`;
 
-  const informeEl = document.getElementById('prop-det-informe');
-  if (informeEl) {
-    const gf = AppState.filters.globalFilter;
-    const rango = getRangoFechas(gf.preset, gf.desde, gf.hasta);
-    const r = calcularResumenPropiedad(propId, rango.desde, rango.hasta, rango.dias);
-    const nextEstado = p.estadoOperativo === 'activo' ? 'mantenimiento' : 'activo';
-    const nextLabel = p.estadoOperativo === 'activo' ? 'Poner en Mantenimiento' : 'Marcar como Activo';
-    informeEl.innerHTML = `
-      <div class="profit-breakdown" style="margin-bottom:0.75rem;">
-        ${p.modalidad === 'largo_plazo' ? `<div class="profit-row" style="color:var(--accent-primary);"><span>Contrato Largo Plazo (${p.mesesContrato || ((p.aniosContrato || 2) * 12)} meses):</span><strong>${fmtMonto(p.valorMensual || 0)}/mes • Potencial: ${fmtMonto(p.ingresoPotencial || ((p.valorMensual || 0) * 12 * (p.aniosContrato || 2)))}</strong></div>` : ''}
-        <div class="profit-row"><span>Reservas / Noches / Prom.:</span><strong>${r.cantidadReservas} res • ${r.nochesOcupadas}n (${r.promedioEstadia}n/res)</strong></div>
-        <div class="profit-row"><span>Ocupación / Rentabilidad:</span><strong>${r.ocupacionPct}% ocup. • ${r.rentabilidadPct}% rent.</strong></div>
-        <div class="profit-row"><span>Ingresos Brutos / Comis.:</span><span>${fmtMonto(r.ingresosBrutos)} / -${fmtMonto(r.comisiones)}</span></div>
-        <div class="profit-row"><span>Gastos Totales:</span><span style="color:var(--color-expense);">-${fmtMonto(r.gastosTotales)}</span></div>
-        ${Object.entries(r.gastosPorCategoria).map(([cat, val]) => `<div class="profit-row" style="font-size:0.76rem;padding-left:0.5rem;"><span>• ${cat}:</span><span style="color:var(--color-expense);">-${fmtMonto(val)}</span></div>`).join('')}<div class="profit-row net"><span>Balance Neto:</span><span>${fmtMonto(r.balanceNeto)}</span></div>
-      </div>
-      <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.75rem;">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-prop-detalle');editarPropiedad('${propId}')">Editar</button>
-        ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="cambiarEstadoOperativoPropiedad('${propId}', '${nextEstado}')">${nextLabel}</button>` : ''}
-        ${p.estadoOperativo !== 'archivado' ? `<button type="button" class="btn btn-danger btn-sm" onclick="cerrarModal('modal-prop-detalle');eliminarPropiedad('${propId}')">Archivar</button>` : ''}
-      </div>
-    `;
-  }
+  renderInformePropiedad(propId);
 
   const tarifaInp = document.getElementById('prop-det-tarifa');
   if (tarifaInp) tarifaInp.value = p.tarifaBase || '';
@@ -6867,8 +6900,13 @@ function refreshAllViewsAfterCloudSync() {
 
   const propModal = document.getElementById('modal-prop-detalle');
   if (propModal && propModal.classList.contains('open')) {
+    if (AppState.ui.propDetalleActualId) renderInformePropiedad(AppState.ui.propDetalleActualId);
     renderCalendarioPropiedad();
     renderReservasPropiedad();
+  }
+  const histModal = document.getElementById('modal-historial-reservas');
+  if (histModal && histModal.classList.contains('open')) {
+    abrirHistorialReservas();
   }
   const resModal = document.getElementById('modal-reserva');
   if (resModal && resModal.classList.contains('open')) {
@@ -7263,7 +7301,7 @@ function registerLegacyGlobals() {
     abrirModalColorGiftcard, setGiftcardColorMode, onGiftcardCustomColorInput,
     resetGiftcardColor, saveGiftcardColor,
     // Properties & Largo Plazo
-    abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
+    abrirModalPropDetalle, renderReservasPropiedad, renderInformePropiedad, renderPropiedades,
     toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
     abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
     cambiarEstadoOperativoPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,

@@ -1,6 +1,18 @@
 import { toLocalISO } from '../utils/dateUtils.js';
 
 export const calendarEngine = {
+  getBookingColorClass(booking) {
+    if (!booking) return 'booked-particular';
+    const ch = (booking.canal || '').toLowerCase();
+    const isExternal =
+      booking.origen === 'ical' ||
+      ch.includes('airbnb') ||
+      ch.includes('booking') ||
+      ch.includes('vrbo') ||
+      ch.includes('ical');
+    return isExternal ? 'booked-ical' : 'booked-particular';
+  },
+
   buildMonthGrid(gridEl, labelEl, fechaRef, buildDayCellFn) {
     if (!gridEl) return;
     const year = fechaRef.getFullYear();

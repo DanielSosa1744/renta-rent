@@ -14,6 +14,7 @@ import { cerrarModal, mostrarAlerta, mostrarConfirmacion } from './modalManager.
 import { switchTab, renderIfActive, poblarSelectsPropiedades } from './tabRouter.js';
 import { renderDashboard } from './dashboardView.js';
 import { renderFinanzasModulo } from './financeTableView.js';
+import { renderGraficoDashboard, renderReporte } from './reportsView.js';
 
 export function renderReservas() {
   const listEl = document.getElementById('reservas-list');
@@ -96,8 +97,12 @@ export function renderReservas() {
       const esIcal = b.origen === 'ical';
       const faltaMonto = esIcal && b.requiereRevision && (!b.importeCobrado || b.importeCobrado === 0) && b.estado !== 'cancelado';
 
+      const esCancelada = b.estado === 'cancelado';
+      const costoTotalShow = esCancelada ? 0 : (b.costoTotal || rent.bruto);
+      const restaPagarShow = esCancelada ? 0 : Math.max(0, costoTotalShow - rent.bruto);
+
       return `
-        <div class="list-card${b.estado === 'cancelado' ? ' is-canceled' : ''}">
+        <div class="list-card${esCancelada ? ' is-canceled' : ''}">
           <details class="res-card-details">
             <summary class="res-card-summary">
               <div style="min-width:0; flex:1;">
@@ -116,9 +121,9 @@ export function renderReservas() {
                 ${faltaMonto ? '<div class="badge-review" style="margin-top:0;">Completar tarifa/monto</div>' : ''}
               </div>
               <div class="profit-breakdown">
-                <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(b.costoTotal || rent.bruto)}</span></div>
+                <div class="profit-row"><span>Costo Total Reserva:</span> <span>${fmtMonto(costoTotalShow)}</span></div>
                 <div class="profit-row"><span>Seña / Pagado:</span> <span style="color:var(--accent-primary);">${fmtMonto(rent.bruto)}</span></div>
-                <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(Math.max(0, (b.costoTotal || rent.bruto) - rent.bruto))}</span></div>
+                <div class="profit-row"><span>Resta Pagar:</span> <span style="color:var(--accent-warning); font-weight:700;">${fmtMonto(restaPagarShow)}</span></div>
                 <div class="profit-row"><span>Comisión Canal:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.comisiones)}</span></div>
                 <div class="profit-row"><span>Limpieza / Lavandería:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.limpieza)}</span></div>
                 ${rent.otrosGastos > 0 ? `<div class="profit-row"><span>Otros Gastos Reserva:</span> <span style="color:var(--color-expense);">-${fmtMonto(rent.otrosGastos)}</span></div>` : ''}
@@ -251,15 +256,9 @@ export function renderResCalendario() {
     else if (isUserOut) cell.classList.add(existingBook ? 'checkin-checkout' : 'checkout');
     else if (ent && sal && dateStr > ent && dateStr < sal) cell.classList.add('in-range');
     else if (enLP) {
-      cell.classList.add('booked-directo');
+      cell.classList.add('booked-particular');
     } else if (existingBook) {
-      const ch = (existingBook.canal || '').toLowerCase();
-      if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
-      else if (ch.includes('booking')) cell.classList.add('booked-booking');
-      else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
-      else cell.classList.add('booked-directo');
-    } else if (existingOutOnly) {
-      cell.classList.add('checkout-morning');
+      cell.classList.add(calendarEngine.getBookingColorClass(existingBook));
     }
 
     if (enLP) {
@@ -390,22 +389,12 @@ export function renderCalendarioPropiedad() {
     cell.className = 'cal-day' + (dateStr < hoyStr ? ' past' : '');
     if (dateStr === hoyStr) cell.classList.add('today');
 
-    const isCheckIn = propBookings.some(b => b.fechaEntrada === dateStr);
-    const isCheckOut = propBookings.some(b => b.fechaSalida === dateStr);
     const booking = propBookings.find(b => dateStr >= b.fechaEntrada && dateStr < b.fechaSalida);
 
-    if (isCheckIn && isCheckOut) cell.classList.add('checkin-checkout');
-    else if (isCheckIn) cell.classList.add('checkin');
-    else if (booking) {
-      const ch = (booking.canal || '').toLowerCase();
-      if (ch.includes('airbnb')) cell.classList.add('booked-airbnb');
-      else if (ch.includes('booking')) cell.classList.add('booked-booking');
-      else if (ch.includes('vrbo')) cell.classList.add('booked-vrbo');
-      else cell.classList.add('booked-directo');
-    } else if (isCheckOut) {
-      cell.classList.add('checkout');
+    if (booking) {
+      cell.classList.add(calendarEngine.getBookingColorClass(booking));
+      cell.title = `${booking.huesped || 'Reserva'} (${booking.canal || 'Directo'})`;
     }
-    if (booking) cell.title = `${booking.huesped} (${booking.canal})`;
 
     if (hlId) {
       const hb = propBookings.find(b => b.id === hlId);
@@ -514,6 +503,35 @@ export function abrirModalReserva(preselectedPropId = null) {
   }
 }
 
+function refreshViewsAfterBookingChange() {
+  poblarSelectsPropiedades();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('propiedades', () => {
+    if (typeof window.renderPropiedades === 'function') window.renderPropiedades();
+  });
+  renderIfActive('reservas', renderReservas);
+  renderIfActive('finanzas', renderFinanzasModulo);
+  renderIfActive('graficos', renderGraficoDashboard);
+  renderIfActive('reportes', renderReporte);
+
+  const propModal = document.getElementById('modal-prop-detalle');
+  if (propModal && propModal.classList.contains('open')) {
+    if (AppState.ui.propDetalleActualId && typeof window.renderInformePropiedad === 'function') {
+      window.renderInformePropiedad(AppState.ui.propDetalleActualId);
+    }
+    renderCalendarioPropiedad();
+    if (typeof window.renderReservasPropiedad === 'function') window.renderReservasPropiedad();
+  }
+  const resModal = document.getElementById('modal-reserva');
+  if (resModal && resModal.classList.contains('open')) {
+    renderResCalendario();
+  }
+  const histModal = document.getElementById('modal-historial-reservas');
+  if (histModal && histModal.classList.contains('open')) {
+    abrirHistorialReservas();
+  }
+}
+
 export function guardarReserva(e) {
   e.preventDefault();
   clearFormErrors('form-reserva');
@@ -558,10 +576,7 @@ export function guardarReserva(e) {
   const requiereRevision = existing?.origen === 'ical' ? (importeCobrado <= 0 && costoTotal <= 0) : false;
   rentalService.upsert({ id, propertyId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal, importeCobrado, requiereRevision });
   cerrarModal('modal-reserva');
-  poblarSelectsPropiedades();
-  renderIfActive('dashboard', renderDashboard);
-  renderIfActive('reservas', renderReservas);
-  renderIfActive('finanzas', renderFinanzasModulo);
+  refreshViewsAfterBookingChange();
 }
 
 export function editarReserva(id) {
@@ -602,10 +617,10 @@ export function editarReserva(id) {
 export function cancelarReserva(id) {
   mostrarConfirmacion('¿Marcar esta reserva como cancelada? Se conservará en el historial pero no computará ocupación, ADR ni ingresos.', () => {
     rentalService.cancel(id);
-    poblarSelectsPropiedades();
-    renderIfActive('dashboard', renderDashboard);
-    renderIfActive('reservas', renderReservas);
-    renderIfActive('finanzas', renderFinanzasModulo);
+    if (AppState.ui.highlightedBookingId === id) {
+      AppState.ui.highlightedBookingId = null;
+    }
+    refreshViewsAfterBookingChange();
   }, 'Cancelar Reserva');
 }
 
@@ -613,10 +628,10 @@ export function eliminarReserva(id) {
   mostrarConfirmacion('¿Eliminar esta reserva? Se conservarán los gastos pero se desvincularán.', () => {
     rentalService.remove(id);
     cloudSyncService.pushDeleteBooking(id);
-    poblarSelectsPropiedades();
-    renderIfActive('dashboard', renderDashboard);
-    renderIfActive('reservas', renderReservas);
-    renderIfActive('finanzas', renderFinanzasModulo);
+    if (AppState.ui.highlightedBookingId === id) {
+      AppState.ui.highlightedBookingId = null;
+    }
+    refreshViewsAfterBookingChange();
   }, 'Eliminar Reserva');
 }
 

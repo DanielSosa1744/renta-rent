@@ -631,11 +631,9 @@
           <div>Lu</div><div>Ma</div><div>Mi</div><div>Ju</div><div>Vi</div><div>Sa</div><div>Do</div>
         </div>
         <div class="cal-grid" id="prop-det-calendario"></div>
-        <div style="display:flex; gap:0.75rem; justify-content:center; flex-wrap:wrap; font-size:0.7rem; color:var(--text-muted);">
-          <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#ff5a5f;margin-right:4px;"></span>Airbnb</span>
-          <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#3b82f6;margin-right:4px;"></span>Booking</span>
-          <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#06b6d4;margin-right:4px;"></span>Vrbo</span>
-          <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#8b5cf6;margin-right:4px;"></span>Directo</span>
+        <div style="display:flex; gap:0.9rem; justify-content:center; flex-wrap:wrap; font-size:0.7rem; color:var(--text-muted);">
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#86efac;border:1px solid rgba(34,197,94,0.6);margin-right:4px;vertical-align:middle;"></span>Reserva particular</span>
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#7dd3fc;border:1px solid rgba(56,189,248,0.6);margin-right:4px;vertical-align:middle;"></span>Plataformas / iCal</span>
         </div>
       </div>
 
@@ -720,7 +718,12 @@
             <div class="cal-weekdays">
               <div>Lu</div><div>Ma</div><div>Mi</div><div>Ju</div><div>Vi</div><div>Sa</div><div>Do</div>
             </div>
-            <div class="cal-grid" id="res-cal-grid" style="margin-bottom:0;"></div></div></div><div class="form-row"><div class="form-group"><label>Cantidad de Noches</label><input type="number" min="0" class="form-control" id="res-noches" readonly placeholder="0" /></div><div class="form-group"><label>Precio por noche</label><input type="number" step="0.01" min="0" class="form-control" id="res-precio-noche" placeholder="0.00" oninput="recalcularCostoReservaPorNoches(true)" /></div></div>
+            <div class="cal-grid" id="res-cal-grid" style="margin-bottom:0.45rem;"></div>
+            <div style="display:flex; gap:0.75rem; justify-content:center; flex-wrap:wrap; font-size:0.68rem; color:var(--text-muted);">
+              <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#86efac;border:1px solid rgba(34,197,94,0.6);margin-right:4px;vertical-align:middle;"></span>Particular</span>
+              <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#7dd3fc;border:1px solid rgba(56,189,248,0.6);margin-right:4px;vertical-align:middle;"></span>Plataformas / iCal</span>
+            </div>
+          </div></div><div class="form-row"><div class="form-group"><label>Cantidad de Noches</label><input type="number" min="0" class="form-control" id="res-noches" readonly placeholder="0" /></div><div class="form-group"><label>Precio por noche</label><input type="number" step="0.01" min="0" class="form-control" id="res-precio-noche" placeholder="0.00" oninput="recalcularCostoReservaPorNoches(true)" /></div></div>
         <div class="form-row">
           <div class="form-group">
             <label>Canal</label>

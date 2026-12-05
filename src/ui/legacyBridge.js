@@ -22,7 +22,7 @@ import {
   resetGiftcardColor, saveGiftcardColor
 } from './components/dashboardView.js';
 import {
-  abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
+  abrirModalPropDetalle, renderReservasPropiedad, renderInformePropiedad, renderPropiedades,
   toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
   abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
   cambiarEstadoOperativoPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
@@ -77,7 +77,7 @@ export function registerLegacyGlobals() {
     abrirModalColorGiftcard, setGiftcardColorMode, onGiftcardCustomColorInput,
     resetGiftcardColor, saveGiftcardColor,
     // Properties & Largo Plazo
-    abrirModalPropDetalle, renderReservasPropiedad, renderPropiedades,
+    abrirModalPropDetalle, renderReservasPropiedad, renderInformePropiedad, renderPropiedades,
     toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
     abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
     cambiarEstadoOperativoPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,

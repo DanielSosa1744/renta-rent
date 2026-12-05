@@ -7,7 +7,7 @@ export function calcularRentabilidadReserva(reservaId, bookingMap, expByBookingM
   const b = bookingMap ? bookingMap.get(reservaId) : AppState.bookings.find(x => x.id === reservaId);
   if (!b) return { bruto: 0, comisiones: 0, limpieza: 0, otrosGastos: 0, totalGastos: 0, neto: 0, margen: 0 };
 
-  const bruto = b.importeCobrado || 0;
+  const bruto = b.estado === 'cancelado' ? 0 : (b.importeCobrado || 0);
   const relExpenses = expByBookingMap
     ? (expByBookingMap.get(reservaId) || [])
     : AppState.expenses.filter(e => e.bookingId === reservaId);
