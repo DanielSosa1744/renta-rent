@@ -249,11 +249,8 @@ export function renderResCalendario() {
     if (dateStr === hoyStr) cell.classList.add('today');
 
     const isUserIn = Boolean(ent && dateStr === ent);
-    const isUserOut = Boolean(sal && dateStr === sal);
 
-    if (isUserIn && isUserOut) cell.classList.add('checkin-checkout');
-    else if (isUserIn) cell.classList.add('checkin');
-    else if (isUserOut) cell.classList.add(existingBook ? 'checkin-checkout' : 'checkout');
+    if (isUserIn) cell.classList.add('checkin');
     else if (ent && sal && dateStr > ent && dateStr < sal) cell.classList.add('in-range');
     else if (enLP) {
       cell.classList.add('booked-particular');
@@ -398,7 +395,7 @@ export function renderCalendarioPropiedad() {
 
     if (hlId) {
       const hb = propBookings.find(b => b.id === hlId);
-      if (hb && dateStr >= hb.fechaEntrada && dateStr <= hb.fechaSalida) cell.classList.add('highlighted-booking');
+      if (hb && dateStr >= hb.fechaEntrada && dateStr < hb.fechaSalida) cell.classList.add('highlighted-booking');
       else cell.classList.add('dimmed');
     }
 
