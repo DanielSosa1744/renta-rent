@@ -9,17 +9,30 @@ export const ticketService = {
     return Array.isArray(data) ? data : [];
   },
 
-  guardarTicketEnArchivo(numero, propiedad, huesped, fechaEntrada, texto) {
+  guardarTicketEnArchivo(numero, propiedad, huesped, fechaEntrada, texto, data = null) {
     const lista = this.obtenerArchivoTickets();
+    const id = 'tkt_' + Date.now();
     lista.unshift({
-      id: 'tkt_' + Date.now(),
+      id,
       numero,
       propiedad,
       huesped: huesped || 'Sin especificar',
       fechaEntrada: formatFechaAR(fechaEntrada),
       fechaCreacion: new Date().toLocaleDateString('es-AR'),
-      texto
+      texto,
+      data
     });
+    storageService.save(STORAGE_KEYS.TICKETS, lista);
+    return id;
+  },
+
+  actualizarTicketEnArchivo(id, texto, data = null) {
+    if (!id) return;
+    const lista = this.obtenerArchivoTickets();
+    const idx = lista.findIndex(x => x.id === id);
+    if (idx === -1) return;
+    lista[idx].texto = texto;
+    if (data !== null) lista[idx].data = data;
     storageService.save(STORAGE_KEYS.TICKETS, lista);
   },
 
@@ -46,8 +59,34 @@ export const ticketService = {
     return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
   },
 
-  buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal }) {
-    const restaFinal = Math.max(0, total - senaFinal);
+  buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal, tipoPago }) {
+    const modo = tipoPago || (total > 0 && senaFinal < total ? 'anticipo' : 'total');
+    let pagoLines = [];
+    if (modo === 'anticipo') {
+      const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal || 0)) : Math.max(0, senaFinal || 0);
+      const restaFinal = Math.max(0, total - anticipo);
+      pagoLines = [
+        `Costo Total: ${fmtMonto(total)}`,
+        `Anticipo: ${fmtMonto(anticipo)}`,
+        `Saldo restante: ${fmtMonto(restaFinal)}`
+      ];
+    } else if (modo === 'saldo') {
+      const anticipoPrevio = (total > 0 && senaFinal > 0 && senaFinal < total) ? senaFinal : 0;
+      const saldoRestante = Math.max(0, total - anticipoPrevio);
+      pagoLines = [
+        `Costo Total: ${fmtMonto(total)}`,
+        anticipoPrevio > 0 ? `Anticipo previo: ${fmtMonto(anticipoPrevio)}` : null,
+        `Saldo restante: ${fmtMonto(saldoRestante)}`,
+        `PAGADO`
+      ];
+    } else {
+      pagoLines = [
+        `Costo Total: ${fmtMonto(total)}`,
+        `Pago Total: ${fmtMonto(total)}`,
+        `PAGADO`
+      ];
+    }
+
     return [
       `*RentaRent*`,
       ``,
@@ -63,9 +102,7 @@ export const ticketService = {
       `Canal: ${canal}`,
       'Estado: Confirmado',
       `----------------------------------------`,
-      `Costo Total: ${fmtMonto(total)}`,
-      restaFinal === 0 ? `PAGADO` : `Seña: ${fmtMonto(senaFinal)}`,
-      restaFinal > 0 ? `Resta Pagar: ${fmtMonto(restaFinal)}` : null
+      ...pagoLines
     ].filter(Boolean).join('\n');
   },
 
@@ -162,7 +199,7 @@ export const ticketService = {
       }
       if (clean === 'RentaRent') return;
 
-      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('Alojamiento:') || clean.startsWith('Dirección:') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean === 'PAGADO' || clean.startsWith('Resta Pagar');
+      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('Alojamiento:') || clean.startsWith('Dirección:') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar');
       ctx.font = (isBold ? 'bold ' : '') + '15px monospace';
       ctx.fillStyle = (clean === 'PAGADO' || clean.startsWith('Estado:')) ? '#047857' : '#0f172a';
 

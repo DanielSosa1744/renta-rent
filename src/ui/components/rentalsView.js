@@ -667,6 +667,21 @@ export function abrirArchivoTickets() {
 export function verTicketArchivo(id) {
   const t = ticketService.obtenerArchivoTickets().find(x => x.id === id);
   if (!t) return;
+  const optsEl = document.getElementById('ticket-pago-options');
+  const antRow = document.getElementById('ticket-anticipo-row');
+  if (t.data) {
+    AppState.ui.currentTicketData = { ...t.data };
+    AppState.ui.currentTicketId = t.id;
+    const modo = t.data.tipoPago || (t.data.total > 0 && t.data.senaFinal < t.data.total ? 'anticipo' : 'total');
+    AppState.ui.tipoPagoTicket = modo;
+    if (optsEl) optsEl.style.display = 'block';
+    sincronizarUITipoPagoTicket(modo, t.data.senaFinal);
+  } else {
+    AppState.ui.currentTicketData = null;
+    AppState.ui.currentTicketId = null;
+    if (optsEl) optsEl.style.display = 'none';
+    if (antRow) antRow.style.display = 'none';
+  }
   document.getElementById('ticket-texto').value = t.texto;
   const btn = document.getElementById('btn-copiar-ticket');
   if (btn) btn.textContent = 'Copiar Ticket';
@@ -741,7 +756,8 @@ export function generarTicketDesdeForm() {
   const compNum = ticketService.obtenerSiguienteNroTicket();
   const fechaHora = ticketService.obtenerFechaHoraTicket();
   const senaFinal = (AppState.ui.tipoPagoReserva === 'total') ? total : sena;
-  const texto = ticketService.buildTicketText({
+  const tipoDefault = (AppState.ui.tipoPagoReserva === 'parcial' || (total > 0 && senaFinal < total)) ? 'anticipo' : 'total';
+  abrirModalTicketConDatos({
     compNum,
     fechaHora,
     propNombre: p ? p.nombre : 'Propiedad',
@@ -754,13 +770,7 @@ export function generarTicketDesdeForm() {
     canal,
     total,
     senaFinal
-  });
-
-  document.getElementById('ticket-texto').value = texto;
-  ticketService.guardarTicketEnArchivo(compNum, p ? p.nombre : 'Propiedad', huesped, fechaEntrada, texto);
-  const btn = document.getElementById('btn-copiar-ticket');
-  if (btn) btn.textContent = 'Copiar Ticket';
-  document.getElementById('modal-ticket').classList.add('open');
+  }, tipoDefault);
 }
 
 export function generarTicketReserva(id) {
@@ -773,7 +783,8 @@ export function generarTicketReserva(id) {
 
   const compNum = ticketService.obtenerSiguienteNroTicket();
   const fechaHora = ticketService.obtenerFechaHoraTicket();
-  const texto = ticketService.buildTicketText({
+  const tipoDefault = (total > 0 && sena < total) ? 'anticipo' : 'total';
+  abrirModalTicketConDatos({
     compNum,
     fechaHora,
     propNombre: p ? p.nombre : 'Propiedad',
@@ -786,13 +797,75 @@ export function generarTicketReserva(id) {
     canal: b.canal,
     total,
     senaFinal: sena
-  });
+  }, tipoDefault);
+}
 
+function sincronizarUITipoPagoTicket(tipo, senaFinal) {
+  const btnT = document.getElementById('btn-ticket-pago-total');
+  const btnA = document.getElementById('btn-ticket-pago-anticipo');
+  const btnS = document.getElementById('btn-ticket-pago-saldo');
+  if (btnT) btnT.classList.toggle('active', tipo === 'total');
+  if (btnA) btnA.classList.toggle('active', tipo === 'anticipo');
+  if (btnS) btnS.classList.toggle('active', tipo === 'saldo');
+  const antRow = document.getElementById('ticket-anticipo-row');
+  if (antRow) antRow.style.display = (tipo === 'anticipo') ? 'block' : 'none';
+  const antInp = document.getElementById('ticket-anticipo-input');
+  if (antInp && tipo === 'anticipo') {
+    antInp.value = (senaFinal !== undefined && senaFinal !== null) ? senaFinal : '';
+  }
+}
+
+function abrirModalTicketConDatos(ticketData, tipoDefault) {
+  const data = { ...ticketData, tipoPago: tipoDefault };
+  AppState.ui.currentTicketData = data;
+  AppState.ui.tipoPagoTicket = tipoDefault;
+  const optsEl = document.getElementById('ticket-pago-options');
+  if (optsEl) optsEl.style.display = 'block';
+  sincronizarUITipoPagoTicket(tipoDefault, data.senaFinal);
+
+  const texto = ticketService.buildTicketText(data);
   document.getElementById('ticket-texto').value = texto;
-  ticketService.guardarTicketEnArchivo(compNum, p ? p.nombre : 'Propiedad', b.huesped, b.fechaEntrada, texto);
+  AppState.ui.currentTicketId = ticketService.guardarTicketEnArchivo(
+    data.compNum,
+    data.propNombre,
+    data.huesped,
+    data.fechaEntrada,
+    texto,
+    { ...data }
+  );
   const btn = document.getElementById('btn-copiar-ticket');
   if (btn) btn.textContent = 'Copiar Ticket';
   document.getElementById('modal-ticket').classList.add('open');
+}
+
+export function setTipoPagoTicket(tipo) {
+  const data = AppState.ui.currentTicketData;
+  if (!data) return;
+  AppState.ui.tipoPagoTicket = tipo;
+  data.tipoPago = tipo;
+  if (tipo === 'anticipo' && data.total > 0 && (data.senaFinal <= 0 || data.senaFinal >= data.total)) {
+    data.senaFinal = Math.round(data.total * 0.30);
+  }
+  sincronizarUITipoPagoTicket(tipo, data.senaFinal);
+  const texto = ticketService.buildTicketText(data);
+  document.getElementById('ticket-texto').value = texto;
+  ticketService.actualizarTicketEnArchivo(AppState.ui.currentTicketId, texto, { ...data });
+  const btn = document.getElementById('btn-copiar-ticket');
+  if (btn) btn.textContent = 'Copiar Ticket';
+}
+
+export function actualizarMontoAnticipoTicket() {
+  const data = AppState.ui.currentTicketData;
+  if (!data) return;
+  const raw = document.getElementById('ticket-anticipo-input')?.value;
+  let val = raw === '' ? 0 : parseFloat(raw);
+  if (Number.isNaN(val) || val < 0) val = 0;
+  if (data.total > 0 && val > data.total) val = data.total;
+  data.senaFinal = val;
+  data.tipoPago = 'anticipo';
+  const texto = ticketService.buildTicketText(data);
+  document.getElementById('ticket-texto').value = texto;
+  ticketService.actualizarTicketEnArchivo(AppState.ui.currentTicketId, texto, { ...data });
 }
 
 export function copiarTicket() {
