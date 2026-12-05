@@ -2543,28 +2543,68 @@ const ticketService = {
     return [
       `*RentaRent*`,
       ``,
-      `COMPROBANTE DE RESERVA N° ${compNum}`,
-      `${fechaHora}`,
-      `----------------------------------------`,
       `Alojamiento: ${propNombre || 'Propiedad'}`,
       propDireccion ? `Dirección: ${propDireccion}` : null,
-      `Huésped: ${huesped || 'Sin especificar'} (${cantHuespedes || 1} pers.)`,
-      ` (${noches} ${noches === 1 ? 'noche' : 'noches'})`,
-      `Check-in:  ${formatFechaAR(fechaEntrada)}`,
+      `----------------------------------------`,
+      `COMPROBANTE DE RESERVA #${compNum}`,
+      `${fechaHora}`,
+      `Estado: Confirmado`,
+      `----------------------------------------`,
+      `Huésped: ${huesped || 'Sin especificar'}`,
+      `Huéspedes: ${cantHuespedes || 1} pers.`,
+      `Noches: ${noches} ${noches === 1 ? 'noche' : 'noches'}`,
+      ``,
+      `Check-in: ${formatFechaAR(fechaEntrada)}`,
       `Check-out: ${formatFechaAR(fechaSalida)}`,
       `Canal: ${canal}`,
-      'Estado: Confirmado',
       `----------------------------------------`,
       ...pagoLines
-    ].filter(Boolean).join('\n');
+    ].filter(v => v !== null).join('\n');
   },
 
   renderTicketCanvas(texto) {
-    const lines = texto.split('\n');
+    const rawLines = texto.split('\n');
     const w = 420;
     const lineH = 24;
     const zigH = 12;
-    const h = Math.max(500, 155 + lines.length * lineH + 58 + zigH);
+
+    let propNombre = '';
+    let propDireccion = '';
+    const bodyLines = [];
+    let skippedFirstSep = false;
+
+    rawLines.forEach((ln) => {
+      const clean = ln.replace(/\*/g, '').trim();
+      if (clean === 'RentaRent') return;
+      if (clean.startsWith('Alojamiento:')) {
+        propNombre = clean.substring('Alojamiento:'.length).trim();
+        return;
+      }
+      if (clean.startsWith('Dirección:')) {
+        propDireccion = clean.substring('Dirección:'.length).trim();
+        return;
+      }
+      if (!skippedFirstSep && clean.startsWith('----') && (propNombre || propDireccion)) {
+        skippedFirstSep = true;
+        return;
+      }
+      if (bodyLines.length === 0 && !clean) return;
+      bodyLines.push(clean);
+    });
+
+    const hasPropBlock = Boolean(propNombre || propDireccion);
+    const propBoxY = 78;
+    const propBoxH = propDireccion ? 54 : 36;
+    const startY = hasPropBlock ? propBoxY + propBoxH + 26 : 94;
+
+    let calcY = startY;
+    bodyLines.forEach((clean) => {
+      if (!clean) { calcY += 10; return; }
+      if (clean.startsWith('----')) { calcY += 14; return; }
+      calcY += lineH;
+    });
+
+    const h = Math.max(460, calcY + 54 + zigH);
 
     const canvas = document.createElement('canvas');
     canvas.width = w;
@@ -2602,10 +2642,10 @@ const ticketService = {
     }
     ctx.restore();
 
-    const cx = w / 2;
+    // Header: logo pequeño a la izquierda en línea con RentaRent centrado
     ctx.save();
-    ctx.translate(cx - 24, 14);
-    ctx.scale(0.42, 0.42);
+    ctx.translate(22, 14);
+    ctx.scale(0.30, 0.30);
     ctx.fillStyle = 'rgba(179,207,229,0.5)';
     ctx.beginPath(); ctx.moveTo(16, 56); ctx.lineTo(60, 18); ctx.lineTo(104, 56); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(74,127,167,0.5)';
@@ -2622,23 +2662,55 @@ const ticketService = {
     ctx.restore();
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 24px sans-serif';
+    ctx.font = 'bold 21px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('RentaRent', w / 2, 78);
-    ctx.font = '12px sans-serif';
+    ctx.fillText('RentaRent', w / 2 + 8, 35);
+    ctx.font = '10px sans-serif';
     ctx.fillStyle = '#475569';
-    ctx.fillText('GESTIÓN DE ALQUILERES TEMPORARIOS', w / 2, 96);
+    ctx.fillText('GESTIÓN DE ALQUILERES TEMPORARIOS', w / 2 + 8, 50);
 
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(24, 110);
-    ctx.lineTo(w - 20, 110);
+    ctx.moveTo(24, 64);
+    ctx.lineTo(w - 20, 64);
     ctx.stroke();
 
-    let yPos = 136;
-    lines.forEach((ln) => {
-      const clean = ln.replace(/\*/g, '').trim();
+    // Bloque destacado de propiedad y dirección
+    if (hasPropBlock) {
+      const boxX = 24;
+      const boxW = w - 44;
+      const r = 8;
+      ctx.fillStyle = '#f1f5f9';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(boxX + r, propBoxY);
+      ctx.lineTo(boxX + boxW - r, propBoxY);
+      ctx.quadraticCurveTo(boxX + boxW, propBoxY, boxX + boxW, propBoxY + r);
+      ctx.lineTo(boxX + boxW, propBoxY + propBoxH - r);
+      ctx.quadraticCurveTo(boxX + boxW, propBoxY + propBoxH, boxX + boxW - r, propBoxY + propBoxH);
+      ctx.lineTo(boxX + r, propBoxY + propBoxH);
+      ctx.quadraticCurveTo(boxX, propBoxY + propBoxH, boxX, propBoxY + propBoxH - r);
+      ctx.lineTo(boxX, propBoxY + r);
+      ctx.quadraticCurveTo(boxX, propBoxY, boxX + r, propBoxY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText(propNombre || 'Propiedad', w / 2, propBoxY + 23);
+      if (propDireccion) {
+        ctx.fillStyle = '#475569';
+        ctx.font = '12.5px sans-serif';
+        ctx.fillText(propDireccion, w / 2, propBoxY + 42);
+      }
+    }
+
+    let yPos = startY;
+    bodyLines.forEach((clean) => {
       if (!clean) { yPos += 10; return; }
       if (clean.startsWith('----')) {
         ctx.strokeStyle = '#cbd5e1';
@@ -2650,9 +2722,8 @@ const ticketService = {
         yPos += 14;
         return;
       }
-      if (clean === 'RentaRent') return;
 
-      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('Alojamiento:') || clean.startsWith('Dirección:') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar');
+      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar');
       ctx.font = (isBold ? 'bold ' : '') + '15px monospace';
       ctx.fillStyle = (clean === 'PAGADO' || clean.startsWith('Estado:')) ? '#047857' : '#0f172a';
 
