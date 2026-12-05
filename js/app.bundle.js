@@ -2544,8 +2544,11 @@ const ticketService = {
       const restaFinal = Math.max(0, total - anticipo);
       pagoLines = [
         `Costo Total: ${fmtMonto(total)}`,
-        `Anticipo: ${fmtMonto(anticipo)}`,
-        `Saldo restante: ${fmtMonto(restaFinal)}`
+        `Seña / Anticipo: ${fmtMonto(anticipo)}`,
+        `PAGADO`,
+        ``,
+        `Resta pagar: ${fmtMonto(restaFinal)}`,
+        `PENDIENTE DE PAGO`
       ];
     } else if (modo === 'saldo') {
       const anticipoPrevio = (total > 0 && senaFinal > 0 && senaFinal < total) ? senaFinal : 0;
@@ -2791,9 +2794,11 @@ const ticketService = {
         return;
       }
 
-      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar');
+      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Seña') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar') || clean.startsWith('Resta pagar') || clean === 'PENDIENTE DE PAGO';
       ctx.font = (isBold ? 'bold ' : '') + '15px monospace';
-      ctx.fillStyle = (clean === 'PAGADO' || clean.startsWith('Estado:')) ? '#047857' : '#0f172a';
+      ctx.fillStyle = (clean === 'PAGADO' || clean.startsWith('Estado:'))
+        ? '#047857'
+        : (clean === 'PENDIENTE DE PAGO' ? '#b45309' : '#0f172a');
 
       const colonIdx = clean.indexOf(':');
       if (colonIdx > 0 && !clean.match(/^\d{2}-\d{2}-\d{4}/)) {
