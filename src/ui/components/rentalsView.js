@@ -669,21 +669,18 @@ export function verTicketArchivo(id) {
   if (!t) return;
   const optsEl = document.getElementById('ticket-pago-options');
   const antRow = document.getElementById('ticket-anticipo-row');
-  const btnConf = document.getElementById('btn-confirmar-ticket');
   if (t.data) {
     AppState.ui.currentTicketData = { ...t.data };
     AppState.ui.currentTicketId = t.id;
     const modo = t.data.tipoPago || (t.data.total > 0 && t.data.senaFinal < t.data.total ? 'anticipo' : 'total');
     AppState.ui.tipoPagoTicket = modo;
     if (optsEl) optsEl.style.display = 'block';
-    if (btnConf) btnConf.style.display = t.data.bookingId ? 'block' : 'none';
     sincronizarUITipoPagoTicket(modo, t.data.senaFinal);
   } else {
     AppState.ui.currentTicketData = null;
     AppState.ui.currentTicketId = null;
     if (optsEl) optsEl.style.display = 'none';
     if (antRow) antRow.style.display = 'none';
-    if (btnConf) btnConf.style.display = 'none';
   }
   document.getElementById('ticket-texto').value = t.texto;
   const btn = document.getElementById('btn-copiar-ticket');
@@ -826,8 +823,6 @@ function abrirModalTicketConDatos(ticketData, tipoDefault) {
   AppState.ui.tipoPagoTicket = tipoDefault;
   const optsEl = document.getElementById('ticket-pago-options');
   if (optsEl) optsEl.style.display = 'block';
-  const btnConf = document.getElementById('btn-confirmar-ticket');
-  if (btnConf) btnConf.style.display = data.bookingId ? 'block' : 'none';
   sincronizarUITipoPagoTicket(tipoDefault, data.senaFinal);
 
   const texto = ticketService.buildTicketText(data);
@@ -875,50 +870,39 @@ export function actualizarMontoAnticipoTicket() {
   ticketService.actualizarTicketEnArchivo(AppState.ui.currentTicketId, texto, { ...data });
 }
 
-export function confirmarTicket() {
+function acreditarPagoTicketEnReserva() {
   const data = AppState.ui.currentTicketData;
-  if (!data) {
-    cerrarModal('modal-ticket');
-    return;
+  if (!data || !data.bookingId) return;
+  const b = AppState.bookings.find(x => x.id === data.bookingId);
+  if (!b) return;
+
+  const total = b.costoTotal || data.total || b.importeCobrado || 0;
+  let nuevoCobrado = b.importeCobrado || 0;
+
+  if (data.tipoPago === 'total' || data.tipoPago === 'saldo') {
+    nuevoCobrado = total;
+  } else if (data.tipoPago === 'anticipo') {
+    nuevoCobrado = total > 0 ? Math.max(0, Math.min(total, data.senaFinal || 0)) : Math.max(0, data.senaFinal || 0);
   }
-  const b = data.bookingId ? AppState.bookings.find(x => x.id === data.bookingId) : null;
-  if (b) {
-    const total = b.costoTotal || data.total || b.importeCobrado || 0;
-    let nuevoCobrado = b.importeCobrado || 0;
-    let acreditado = false;
 
-    if (data.tipoPago === 'total' || data.tipoPago === 'saldo') {
-      nuevoCobrado = total;
-      acreditado = true;
-    } else if (data.tipoPago === 'anticipo') {
-      nuevoCobrado = total > 0 ? Math.max(0, Math.min(total, data.senaFinal || 0)) : Math.max(0, data.senaFinal || 0);
-    }
+  rentalService.upsert({
+    id: b.id,
+    costoTotal: total,
+    importeCobrado: nuevoCobrado,
+    requiereRevision: false
+  });
 
-    rentalService.upsert({
-      id: b.id,
-      costoTotal: total,
-      importeCobrado: nuevoCobrado,
-      requiereRevision: false
-    });
-
-    poblarSelectsPropiedades();
-    renderIfActive('dashboard', renderDashboard);
-    renderIfActive('reservas', renderReservas);
-    renderIfActive('finanzas', renderFinanzasModulo);
-
-    cerrarModal('modal-ticket');
-    if (acreditado) {
-      mostrarAlerta(`Se acreditó ${fmtMonto(nuevoCobrado)} en la reserva de ${b.huesped || 'huésped'}.`, 'Pago Acreditado');
-    }
-    return;
-  }
-  cerrarModal('modal-ticket');
+  poblarSelectsPropiedades();
+  renderIfActive('dashboard', renderDashboard);
+  renderIfActive('reservas', renderReservas);
+  renderIfActive('finanzas', renderFinanzasModulo);
 }
 
 export function copiarTicket() {
   const ta = document.getElementById('ticket-texto');
   const btn = document.getElementById('btn-copiar-ticket');
   if (!ta) return;
+  acreditarPagoTicketEnReserva();
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(ta.value).then(() => { if (btn) btn.textContent = 'Ticket Copiado'; });
   } else {
@@ -955,6 +939,7 @@ export function abrirHistorialReservas(propIdFiltro = null) {
 export function descargarTicketImagen() {
   const texto = document.getElementById('ticket-texto')?.value || '';
   if (!texto) return;
+  acreditarPagoTicketEnReserva();
   const canvas = ticketService.renderTicketCanvas(texto);
   AppState.ui.lastTicketCanvas = canvas;
   const imgEl = document.getElementById('ticket-img-preview');
