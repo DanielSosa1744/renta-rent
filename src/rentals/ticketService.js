@@ -3,7 +3,18 @@ import { storageService } from '../storage/storageService.js';
 import { formatFechaAR } from '../utils/dateUtils.js';
 import { fmtMonto } from '../utils/currencyUtils.js';
 
+const DEFAULT_TICKET_FOOTER = 'Ante cualquier consulta estamos disponibles durante toda su estadía';
+
 export const ticketService = {
+  obtenerPieTicket() {
+    const raw = storageService.loadRaw(STORAGE_KEYS.TICKET_FOOTER, null);
+    return raw !== null ? raw : DEFAULT_TICKET_FOOTER;
+  },
+
+  guardarPieTicket(texto) {
+    storageService.save(STORAGE_KEYS.TICKET_FOOTER, String(texto ?? ''));
+  },
+
   obtenerArchivoTickets() {
     const data = storageService.load(STORAGE_KEYS.TICKETS, []);
     return Array.isArray(data) ? data : [];
@@ -59,7 +70,7 @@ export const ticketService = {
     return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
   },
 
-  buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal, tipoPago }) {
+  buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal, tipoPago, pieTicket }) {
     const modo = tipoPago || (total > 0 && senaFinal < total ? 'anticipo' : 'total');
     let pagoLines = [];
     if (modo === 'anticipo') {
@@ -87,6 +98,8 @@ export const ticketService = {
       ];
     }
 
+    const pie = (pieTicket !== undefined && pieTicket !== null ? String(pieTicket) : this.obtenerPieTicket()).trim();
+
     return [
       `*RentaRent*`,
       ``,
@@ -98,14 +111,16 @@ export const ticketService = {
       `Estado: Confirmado`,
       `----------------------------------------`,
       `Huésped: ${huesped || 'Sin especificar'}`,
-      `Huéspedes: ${cantHuespedes || 1} pers.`,
+      `Ocupación: ${cantHuespedes || 1} pers.`,
       `Noches: ${noches} ${noches === 1 ? 'noche' : 'noches'}`,
       ``,
       `Check-in: ${formatFechaAR(fechaEntrada)}`,
       `Check-out: ${formatFechaAR(fechaSalida)}`,
       `Canal: ${canal}`,
       `----------------------------------------`,
-      ...pagoLines
+      ...pagoLines,
+      pie ? `----------------------------------------` : null,
+      pie || null
     ].filter(v => v !== null).join('\n');
   },
 
@@ -139,19 +154,50 @@ export const ticketService = {
       bodyLines.push(clean);
     });
 
+    const wrapText = (ctx, str, maxWidth) => {
+      const words = str.split(/\s+/);
+      const out = [];
+      let line = '';
+      words.forEach((word) => {
+        const test = line ? line + ' ' + word : word;
+        if (ctx.measureText(test).width > maxWidth && line) {
+          out.push(line);
+          line = word;
+        } else {
+          line = test;
+        }
+      });
+      if (line) out.push(line);
+      return out;
+    };
+
     const hasPropBlock = Boolean(propNombre || propDireccion);
     const propBoxY = 78;
     const propBoxH = propDireccion ? 54 : 36;
     const startY = hasPropBlock ? propBoxY + propBoxH + 26 : 94;
 
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    mCtx.font = '12.5px sans-serif';
+
     let calcY = startY;
+    let sepCount = 0;
     bodyLines.forEach((clean) => {
       if (!clean) { calcY += 10; return; }
-      if (clean.startsWith('----')) { calcY += 14; return; }
-      calcY += lineH;
+      if (clean.startsWith('----')) {
+        sepCount++;
+        calcY += 14;
+        return;
+      }
+      if (sepCount >= 3) {
+        const wrapped = wrapText(mCtx, clean, w - 56);
+        calcY += wrapped.length * 18;
+      } else {
+        calcY += lineH;
+      }
     });
 
-    const h = Math.max(460, calcY + 54 + zigH);
+    const h = Math.max(440, calcY + 24 + zigH);
 
     const canvas = document.createElement('canvas');
     canvas.width = w;
@@ -160,7 +206,8 @@ export const ticketService = {
 
     ctx.clearRect(0, 0, w, h);
 
-    ctx.fillStyle = '#ffffff';
+    // Fondo 5% gris sin bordes
+    ctx.fillStyle = '#f2f2f2';
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(w, 0);
@@ -172,9 +219,6 @@ export const ticketService = {
     }
     ctx.closePath();
     ctx.fill();
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(0, 0, 8, h - zigH);
 
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.028)';
@@ -212,25 +256,23 @@ export const ticketService = {
     ctx.font = 'bold 21px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('RentaRent', w / 2 + 8, 35);
-    ctx.font = '10px sans-serif';
+    ctx.font = '9.5px sans-serif';
     ctx.fillStyle = '#475569';
-    ctx.fillText('GESTIÓN DE ALQUILERES TEMPORARIOS', w / 2 + 8, 50);
+    ctx.fillText('ADMINISTRACIÓN Y GESTIÓN DE INMUEBLES', w / 2 + 8, 50);
 
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(24, 64);
-    ctx.lineTo(w - 20, 64);
+    ctx.lineTo(w - 24, 64);
     ctx.stroke();
 
-    // Bloque destacado de propiedad y dirección
+    // Bloque destacado de propiedad y dirección (sin bordes)
     if (hasPropBlock) {
       const boxX = 24;
-      const boxW = w - 44;
+      const boxW = w - 48;
       const r = 8;
-      ctx.fillStyle = '#f1f5f9';
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1.2;
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.moveTo(boxX + r, propBoxY);
       ctx.lineTo(boxX + boxW - r, propBoxY);
@@ -243,7 +285,6 @@ export const ticketService = {
       ctx.quadraticCurveTo(boxX, propBoxY, boxX + r, propBoxY);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
 
       ctx.textAlign = 'center';
       ctx.fillStyle = '#0f172a';
@@ -257,16 +298,30 @@ export const ticketService = {
     }
 
     let yPos = startY;
+    let renderSepCount = 0;
     bodyLines.forEach((clean) => {
       if (!clean) { yPos += 10; return; }
       if (clean.startsWith('----')) {
+        renderSepCount++;
         ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(24, yPos - 6);
-        ctx.lineTo(w - 20, yPos - 6);
+        ctx.lineTo(w - 24, yPos - 6);
         ctx.stroke();
         yPos += 14;
+        return;
+      }
+
+      if (renderSepCount >= 3) {
+        ctx.fillStyle = '#475569';
+        ctx.font = '12.5px sans-serif';
+        ctx.textAlign = 'center';
+        const wrapped = wrapText(ctx, clean, w - 56);
+        wrapped.forEach((wLine) => {
+          ctx.fillText(wLine, w / 2, yPos);
+          yPos += 18;
+        });
         return;
       }
 
@@ -281,19 +336,13 @@ export const ticketService = {
         ctx.textAlign = 'left';
         ctx.fillText(k, 26, yPos);
         ctx.textAlign = 'right';
-        ctx.fillText(v, w - 24, yPos);
+        ctx.fillText(v, w - 26, yPos);
       } else {
         ctx.textAlign = 'center';
         ctx.fillText(clean, w / 2, yPos);
       }
       yPos += lineH;
     });
-
-    ctx.fillStyle = '#64748b';
-    ctx.font = '13px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('********************************', w / 2, h - zigH - 34);
-    ctx.fillText('Gracias por su reserva!', w / 2, h - zigH - 14);
 
     return canvas;
   }

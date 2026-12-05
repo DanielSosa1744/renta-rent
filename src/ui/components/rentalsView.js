@@ -669,18 +669,23 @@ export function verTicketArchivo(id) {
   if (!t) return;
   const optsEl = document.getElementById('ticket-pago-options');
   const antRow = document.getElementById('ticket-anticipo-row');
+  const pieRow = document.getElementById('ticket-pie-row');
+  const pieInp = document.getElementById('ticket-pie-input');
   if (t.data) {
     AppState.ui.currentTicketData = { ...t.data };
     AppState.ui.currentTicketId = t.id;
     const modo = t.data.tipoPago || (t.data.total > 0 && t.data.senaFinal < t.data.total ? 'anticipo' : 'total');
     AppState.ui.tipoPagoTicket = modo;
     if (optsEl) optsEl.style.display = 'block';
+    if (pieRow) pieRow.style.display = 'block';
+    if (pieInp) pieInp.value = t.data.pieTicket !== undefined ? t.data.pieTicket : ticketService.obtenerPieTicket();
     sincronizarUITipoPagoTicket(modo, t.data.senaFinal);
   } else {
     AppState.ui.currentTicketData = null;
     AppState.ui.currentTicketId = null;
     if (optsEl) optsEl.style.display = 'none';
     if (antRow) antRow.style.display = 'none';
+    if (pieRow) pieRow.style.display = 'none';
   }
   document.getElementById('ticket-texto').value = t.texto;
   const btn = document.getElementById('btn-copiar-ticket');
@@ -818,11 +823,16 @@ function sincronizarUITipoPagoTicket(tipo, senaFinal) {
 }
 
 function abrirModalTicketConDatos(ticketData, tipoDefault) {
-  const data = { ...ticketData, tipoPago: tipoDefault };
+  const pieActual = ticketData.pieTicket !== undefined ? ticketData.pieTicket : ticketService.obtenerPieTicket();
+  const data = { ...ticketData, tipoPago: tipoDefault, pieTicket: pieActual };
   AppState.ui.currentTicketData = data;
   AppState.ui.tipoPagoTicket = tipoDefault;
   const optsEl = document.getElementById('ticket-pago-options');
   if (optsEl) optsEl.style.display = 'block';
+  const pieRow = document.getElementById('ticket-pie-row');
+  if (pieRow) pieRow.style.display = 'block';
+  const pieInp = document.getElementById('ticket-pie-input');
+  if (pieInp) pieInp.value = pieActual;
   sincronizarUITipoPagoTicket(tipoDefault, data.senaFinal);
 
   const texto = ticketService.buildTicketText(data);
@@ -865,6 +875,17 @@ export function actualizarMontoAnticipoTicket() {
   if (data.total > 0 && val > data.total) val = data.total;
   data.senaFinal = val;
   data.tipoPago = 'anticipo';
+  const texto = ticketService.buildTicketText(data);
+  document.getElementById('ticket-texto').value = texto;
+  ticketService.actualizarTicketEnArchivo(AppState.ui.currentTicketId, texto, { ...data });
+}
+
+export function actualizarPieTicket() {
+  const data = AppState.ui.currentTicketData;
+  const val = document.getElementById('ticket-pie-input')?.value ?? '';
+  ticketService.guardarPieTicket(val);
+  if (!data) return;
+  data.pieTicket = val;
   const texto = ticketService.buildTicketText(data);
   document.getElementById('ticket-texto').value = texto;
   ticketService.actualizarTicketEnArchivo(AppState.ui.currentTicketId, texto, { ...data });

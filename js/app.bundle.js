@@ -8,6 +8,7 @@ const STORAGE_KEYS = {
   EXPENSES: 'renta_expenses_v1',
   TICKETS: 'rentarent_tickets_v1',
   TICKET_SEQ: 'rentarent_ticket_seq_v1',
+  TICKET_FOOTER: 'rentarent_ticket_footer_v1',
   LOCADOR: 'rr_locador_info',
   THEME: 'rentarent_theme_v1',
   TRIAL: 'rentarent_trial_start_v1',
@@ -2456,7 +2457,18 @@ const rentalService = {
 };
 
 /* === src/rentals/ticketService.js === */
+const DEFAULT_TICKET_FOOTER = 'Ante cualquier consulta estamos disponibles durante toda su estadía';
+
 const ticketService = {
+  obtenerPieTicket() {
+    const raw = storageService.loadRaw(STORAGE_KEYS.TICKET_FOOTER, null);
+    return raw !== null ? raw : DEFAULT_TICKET_FOOTER;
+  },
+
+  guardarPieTicket(texto) {
+    storageService.save(STORAGE_KEYS.TICKET_FOOTER, String(texto ?? ''));
+  },
+
   obtenerArchivoTickets() {
     const data = storageService.load(STORAGE_KEYS.TICKETS, []);
     return Array.isArray(data) ? data : [];
@@ -2512,7 +2524,7 @@ const ticketService = {
     return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
   },
 
-  buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal, tipoPago }) {
+  buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal, tipoPago, pieTicket }) {
     const modo = tipoPago || (total > 0 && senaFinal < total ? 'anticipo' : 'total');
     let pagoLines = [];
     if (modo === 'anticipo') {
@@ -2540,6 +2552,8 @@ const ticketService = {
       ];
     }
 
+    const pie = (pieTicket !== undefined && pieTicket !== null ? String(pieTicket) : this.obtenerPieTicket()).trim();
+
     return [
       `*RentaRent*`,
       ``,
@@ -2551,14 +2565,16 @@ const ticketService = {
       `Estado: Confirmado`,
       `----------------------------------------`,
       `Huésped: ${huesped || 'Sin especificar'}`,
-      `Huéspedes: ${cantHuespedes || 1} pers.`,
+      `Ocupación: ${cantHuespedes || 1} pers.`,
       `Noches: ${noches} ${noches === 1 ? 'noche' : 'noches'}`,
       ``,
       `Check-in: ${formatFechaAR(fechaEntrada)}`,
       `Check-out: ${formatFechaAR(fechaSalida)}`,
       `Canal: ${canal}`,
       `----------------------------------------`,
-      ...pagoLines
+      ...pagoLines,
+      pie ? `----------------------------------------` : null,
+      pie || null
     ].filter(v => v !== null).join('\n');
   },
 
@@ -2592,19 +2608,50 @@ const ticketService = {
       bodyLines.push(clean);
     });
 
+    const wrapText = (ctx, str, maxWidth) => {
+      const words = str.split(/\s+/);
+      const out = [];
+      let line = '';
+      words.forEach((word) => {
+        const test = line ? line + ' ' + word : word;
+        if (ctx.measureText(test).width > maxWidth && line) {
+          out.push(line);
+          line = word;
+        } else {
+          line = test;
+        }
+      });
+      if (line) out.push(line);
+      return out;
+    };
+
     const hasPropBlock = Boolean(propNombre || propDireccion);
     const propBoxY = 78;
     const propBoxH = propDireccion ? 54 : 36;
     const startY = hasPropBlock ? propBoxY + propBoxH + 26 : 94;
 
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    mCtx.font = '12.5px sans-serif';
+
     let calcY = startY;
+    let sepCount = 0;
     bodyLines.forEach((clean) => {
       if (!clean) { calcY += 10; return; }
-      if (clean.startsWith('----')) { calcY += 14; return; }
-      calcY += lineH;
+      if (clean.startsWith('----')) {
+        sepCount++;
+        calcY += 14;
+        return;
+      }
+      if (sepCount >= 3) {
+        const wrapped = wrapText(mCtx, clean, w - 56);
+        calcY += wrapped.length * 18;
+      } else {
+        calcY += lineH;
+      }
     });
 
-    const h = Math.max(460, calcY + 54 + zigH);
+    const h = Math.max(440, calcY + 24 + zigH);
 
     const canvas = document.createElement('canvas');
     canvas.width = w;
@@ -2613,7 +2660,8 @@ const ticketService = {
 
     ctx.clearRect(0, 0, w, h);
 
-    ctx.fillStyle = '#ffffff';
+    // Fondo 5% gris sin bordes
+    ctx.fillStyle = '#f2f2f2';
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(w, 0);
@@ -2625,9 +2673,6 @@ const ticketService = {
     }
     ctx.closePath();
     ctx.fill();
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(0, 0, 8, h - zigH);
 
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.028)';
@@ -2665,25 +2710,23 @@ const ticketService = {
     ctx.font = 'bold 21px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('RentaRent', w / 2 + 8, 35);
-    ctx.font = '10px sans-serif';
+    ctx.font = '9.5px sans-serif';
     ctx.fillStyle = '#475569';
-    ctx.fillText('GESTIÓN DE ALQUILERES TEMPORARIOS', w / 2 + 8, 50);
+    ctx.fillText('ADMINISTRACIÓN Y GESTIÓN DE INMUEBLES', w / 2 + 8, 50);
 
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(24, 64);
-    ctx.lineTo(w - 20, 64);
+    ctx.lineTo(w - 24, 64);
     ctx.stroke();
 
-    // Bloque destacado de propiedad y dirección
+    // Bloque destacado de propiedad y dirección (sin bordes)
     if (hasPropBlock) {
       const boxX = 24;
-      const boxW = w - 44;
+      const boxW = w - 48;
       const r = 8;
-      ctx.fillStyle = '#f1f5f9';
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1.2;
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.moveTo(boxX + r, propBoxY);
       ctx.lineTo(boxX + boxW - r, propBoxY);
@@ -2696,7 +2739,6 @@ const ticketService = {
       ctx.quadraticCurveTo(boxX, propBoxY, boxX + r, propBoxY);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
 
       ctx.textAlign = 'center';
       ctx.fillStyle = '#0f172a';
@@ -2710,16 +2752,30 @@ const ticketService = {
     }
 
     let yPos = startY;
+    let renderSepCount = 0;
     bodyLines.forEach((clean) => {
       if (!clean) { yPos += 10; return; }
       if (clean.startsWith('----')) {
+        renderSepCount++;
         ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(24, yPos - 6);
-        ctx.lineTo(w - 20, yPos - 6);
+        ctx.lineTo(w - 24, yPos - 6);
         ctx.stroke();
         yPos += 14;
+        return;
+      }
+
+      if (renderSepCount >= 3) {
+        ctx.fillStyle = '#475569';
+        ctx.font = '12.5px sans-serif';
+        ctx.textAlign = 'center';
+        const wrapped = wrapText(ctx, clean, w - 56);
+        wrapped.forEach((wLine) => {
+          ctx.fillText(wLine, w / 2, yPos);
+          yPos += 18;
+        });
         return;
       }
 
@@ -2734,19 +2790,13 @@ const ticketService = {
         ctx.textAlign = 'left';
         ctx.fillText(k, 26, yPos);
         ctx.textAlign = 'right';
-        ctx.fillText(v, w - 24, yPos);
+        ctx.fillText(v, w - 26, yPos);
       } else {
         ctx.textAlign = 'center';
         ctx.fillText(clean, w / 2, yPos);
       }
       yPos += lineH;
     });
-
-    ctx.fillStyle = '#64748b';
-    ctx.font = '13px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('********************************', w / 2, h - zigH - 34);
-    ctx.fillText('Gracias por su reserva!', w / 2, h - zigH - 14);
 
     return canvas;
   }
@@ -5408,18 +5458,23 @@ function verTicketArchivo(id) {
   if (!t) return;
   const optsEl = document.getElementById('ticket-pago-options');
   const antRow = document.getElementById('ticket-anticipo-row');
+  const pieRow = document.getElementById('ticket-pie-row');
+  const pieInp = document.getElementById('ticket-pie-input');
   if (t.data) {
     AppState.ui.currentTicketData = { ...t.data };
     AppState.ui.currentTicketId = t.id;
     const modo = t.data.tipoPago || (t.data.total > 0 && t.data.senaFinal < t.data.total ? 'anticipo' : 'total');
     AppState.ui.tipoPagoTicket = modo;
     if (optsEl) optsEl.style.display = 'block';
+    if (pieRow) pieRow.style.display = 'block';
+    if (pieInp) pieInp.value = t.data.pieTicket !== undefined ? t.data.pieTicket : ticketService.obtenerPieTicket();
     sincronizarUITipoPagoTicket(modo, t.data.senaFinal);
   } else {
     AppState.ui.currentTicketData = null;
     AppState.ui.currentTicketId = null;
     if (optsEl) optsEl.style.display = 'none';
     if (antRow) antRow.style.display = 'none';
+    if (pieRow) pieRow.style.display = 'none';
   }
   document.getElementById('ticket-texto').value = t.texto;
   const btn = document.getElementById('btn-copiar-ticket');
@@ -5557,11 +5612,16 @@ function sincronizarUITipoPagoTicket(tipo, senaFinal) {
 }
 
 function abrirModalTicketConDatos(ticketData, tipoDefault) {
-  const data = { ...ticketData, tipoPago: tipoDefault };
+  const pieActual = ticketData.pieTicket !== undefined ? ticketData.pieTicket : ticketService.obtenerPieTicket();
+  const data = { ...ticketData, tipoPago: tipoDefault, pieTicket: pieActual };
   AppState.ui.currentTicketData = data;
   AppState.ui.tipoPagoTicket = tipoDefault;
   const optsEl = document.getElementById('ticket-pago-options');
   if (optsEl) optsEl.style.display = 'block';
+  const pieRow = document.getElementById('ticket-pie-row');
+  if (pieRow) pieRow.style.display = 'block';
+  const pieInp = document.getElementById('ticket-pie-input');
+  if (pieInp) pieInp.value = pieActual;
   sincronizarUITipoPagoTicket(tipoDefault, data.senaFinal);
 
   const texto = ticketService.buildTicketText(data);
@@ -5604,6 +5664,17 @@ function actualizarMontoAnticipoTicket() {
   if (data.total > 0 && val > data.total) val = data.total;
   data.senaFinal = val;
   data.tipoPago = 'anticipo';
+  const texto = ticketService.buildTicketText(data);
+  document.getElementById('ticket-texto').value = texto;
+  ticketService.actualizarTicketEnArchivo(AppState.ui.currentTicketId, texto, { ...data });
+}
+
+function actualizarPieTicket() {
+  const data = AppState.ui.currentTicketData;
+  const val = document.getElementById('ticket-pie-input')?.value ?? '';
+  ticketService.guardarPieTicket(val);
+  if (!data) return;
+  data.pieTicket = val;
   const texto = ticketService.buildTicketText(data);
   document.getElementById('ticket-texto').value = texto;
   ticketService.actualizarTicketEnArchivo(AppState.ui.currentTicketId, texto, { ...data });
@@ -7209,7 +7280,7 @@ function registerLegacyGlobals() {
     abrirArchivoTickets, renderArchivoTickets, debouncedRenderArchivoTickets,
     verTicketArchivo, copiarTicketArchivo, eliminarTicketArchivo,
     generarTicketDesdeForm, generarTicketReserva, copiarTicket,
-    setTipoPagoTicket, actualizarMontoAnticipoTicket,
+    setTipoPagoTicket, actualizarMontoAnticipoTicket, actualizarPieTicket,
     abrirHistorialReservas, descargarTicketImagen, bajarTicketImagen, copiarTicketImagen,
     renderResCalendario, renderCalendarioPropiedad, cambiarMesCalendario, cambiarMesResCal,
   irAMesAnioCalendario, irAHoyCalendario,

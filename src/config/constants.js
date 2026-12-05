@@ -4,6 +4,7 @@ export const STORAGE_KEYS = {
   EXPENSES: 'renta_expenses_v1',
   TICKETS: 'rentarent_tickets_v1',
   TICKET_SEQ: 'rentarent_ticket_seq_v1',
+  TICKET_FOOTER: 'rentarent_ticket_footer_v1',
   LOCADOR: 'rr_locador_info',
   THEME: 'rentarent_theme_v1',
   TRIAL: 'rentarent_trial_start_v1',
