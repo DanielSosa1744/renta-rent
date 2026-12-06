@@ -125,9 +125,21 @@ export function renderGraficoDashboard() {
     });
   });
 
+  const docsAdicionalesPeriodo = (AppState.billingDocuments || []).filter(
+    d => !d.bookingId &&
+      d.contabilizarIngreso &&
+      d.estado !== 'Anulado' &&
+      d.fechaEmision >= rango.desde &&
+      d.fechaEmision <= rango.hasta
+  );
+  const getDocMonto = (d) => (d.estado === 'Pendiente' || d.tipoPago === 'anticipo')
+    ? Number(d.sena || 0)
+    : Number(d.importe || 0);
+
   const ingTemporario = reservasPeriodo.reduce((s, b) => s + (b.importeCobrado || 0), 0);
   const ingContractual = pagosLPPeriodo.reduce((s, pg) => s + (pg.monto || 0), 0);
-  const ingTotal = ingTemporario + ingContractual;
+  const ingAdicionales = docsAdicionalesPeriodo.reduce((s, d) => s + getDocMonto(d), 0);
+  const ingTotal = ingTemporario + ingContractual + ingAdicionales;
   const gasTotal = gastosPeriodo.reduce((s, e) => s + (e.importe || 0), 0);
   const netoTotal = ingTotal - gasTotal;
 
@@ -147,7 +159,7 @@ export function renderGraficoDashboard() {
       <div class="metric-card highlight">
         <div class="metric-label">Balance Neto</div>
         <div class="metric-value net">${fmtMonto(netoTotal)}</div>
-        <div class="metric-sub">${reservasPeriodo.length} reservas + ${pagosLPPeriodo.length} cobros LP</div>
+        <div class="metric-sub">${reservasPeriodo.length} reservas + ${pagosLPPeriodo.length} cobros LP${docsAdicionalesPeriodo.length > 0 ? ` + ${docsAdicionalesPeriodo.length} adicionales` : ''}</div>
       </div>
     `;
   }
@@ -191,6 +203,10 @@ export function renderGraficoDashboard() {
     const idx = buckets.findIndex(bk => (bk.matchMonth ? bk.matchMonth(payYm) : bk.matchDate(effDate)));
     if (idx !== -1) ingBuckets[idx] += (pg.monto || 0);
     else if (buckets.length > 0 && payYm === rango.desde.substring(0, 7)) ingBuckets[0] += (pg.monto || 0);
+  });
+  docsAdicionalesPeriodo.forEach(d => {
+    const idx = buckets.findIndex(bk => bk.matchDate(d.fechaEmision));
+    if (idx !== -1) ingBuckets[idx] += getDocMonto(d);
   });
   gastosPeriodo.forEach(e => {
     const idx = buckets.findIndex(bk => bk.matchDate(e.fecha));

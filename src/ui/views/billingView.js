@@ -39,6 +39,7 @@ function readFormDraft() {
     sena,
     tipoPago,
     pieTicket,
+    contabilizarIngreso: Boolean(document.getElementById('bill-contabilizar')?.checked),
     bookingId: document.getElementById('bill-booking-id')?.value || '',
     propertyId: document.getElementById('bill-property-id')?.value || ''
   };
@@ -171,7 +172,11 @@ export function renderBilling() {
           </div>
           <div class="form-group">
             <label for="bill-concepto">Concepto / Detalle</label>
-            <input type="text" id="bill-concepto" class="form-control" placeholder="Descripción del servicio o estadía" />
+            <input type="text" id="bill-concepto" class="form-control" placeholder="Descripción del servicio, adicional o estadía" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
+          </div>
+          <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
+            <input type="checkbox" id="bill-contabilizar" style="width:17px; height:17px;" />
+            <label for="bill-contabilizar" style="margin:0; cursor:pointer; font-size:0.84rem;">Contabilizar como ingreso adicional en Estadísticas (solo documentos sin reserva)</label>
           </div>
           <div class="form-group">
             <label for="bill-pie">Pie de ticket</label>
@@ -285,6 +290,8 @@ export function precargarDocumentoDesdeReserva(bookingIdArg) {
   document.getElementById('bill-salida').value = draft.fechaSalida;
   document.getElementById('bill-booking-id').value = draft.bookingId;
   document.getElementById('bill-property-id').value = draft.propertyId;
+  const cb = document.getElementById('bill-contabilizar');
+  if (cb) cb.checked = false;
   refreshBillingLivePreview();
 }
 
@@ -351,6 +358,8 @@ export function editarDocumentoBilling(id) {
   document.getElementById('bill-salida').value = doc.fechaSalida || '';
   document.getElementById('bill-booking-id').value = doc.bookingId || '';
   document.getElementById('bill-property-id').value = doc.propertyId || '';
+  const cb = document.getElementById('bill-contabilizar');
+  if (cb) cb.checked = Boolean(doc.contabilizarIngreso);
   refreshBillingLivePreview();
   document.getElementById('bill-form-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }

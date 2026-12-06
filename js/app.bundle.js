@@ -3028,6 +3028,60 @@ const billingService = {
   },
 
   buildDocumentText(doc) {
+    if (!doc.bookingId) {
+      const total = Number(doc.importe || 0);
+      const senaFinal = Number(doc.sena || 0);
+      const modo = doc.tipoPago || 'total';
+      let pagoLines = [];
+      if (modo === 'anticipo') {
+        const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
+        const resta = Math.max(0, total - anticipo);
+        pagoLines = [
+          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          `Seña / Anticipo: $${new Intl.NumberFormat('es-AR').format(Math.round(anticipo))}`,
+          `PAGADO`,
+          ``,
+          `Resta pagar: $${new Intl.NumberFormat('es-AR').format(Math.round(resta))}`,
+          `PENDIENTE DE PAGO`
+        ];
+      } else if (modo === 'saldo') {
+        const anticipoPrevio = (total > 0 && senaFinal > 0 && senaFinal < total) ? senaFinal : 0;
+        const saldo = Math.max(0, total - anticipoPrevio);
+        pagoLines = [
+          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          anticipoPrevio > 0 ? `Anticipo previo: $${new Intl.NumberFormat('es-AR').format(Math.round(anticipoPrevio))}` : null,
+          `Saldo restante: $${new Intl.NumberFormat('es-AR').format(Math.round(saldo))}`,
+          `PAGADO`
+        ].filter(Boolean);
+      } else {
+        pagoLines = [
+          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          `Pago Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          `PAGADO`
+        ];
+      }
+
+      const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
+      const titulo = (doc.tipo || 'Comprobante').toUpperCase();
+      return [
+        `*RentaRent*`,
+        ``,
+        doc.propiedadNombre ? `Alojamiento: ${doc.propiedadNombre}` : null,
+        doc.propiedadDireccion ? `Dirección: ${doc.propiedadDireccion}` : null,
+        `----------------------------------------`,
+        `${titulo} #${doc.numero || '000001'}`,
+        `${doc.fechaHora || ticketService.obtenerFechaHoraTicket()}`,
+        `Estado: ${doc.estado || 'Emitido'}`,
+        `----------------------------------------`,
+        `Cliente: ${doc.cliente || 'Consumidor Final'}`,
+        doc.concepto ? `Concepto: ${doc.concepto}` : null,
+        `----------------------------------------`,
+        ...pagoLines,
+        pie ? `----------------------------------------` : null,
+        pie || null
+      ].filter(v => v !== null).join('\n');
+    }
+
     const noches = (doc.fechaEntrada && doc.fechaSalida)
       ? Math.max(1, calcularNoches(doc.fechaEntrada, doc.fechaSalida))
       : 1;
@@ -3096,6 +3150,7 @@ const billingService = {
       sena: Number(data.sena || 0),
       tipoPago: data.tipoPago || 'total',
       pieTicket: data.pieTicket !== undefined ? data.pieTicket : ticketService.obtenerPieTicket(),
+      contabilizarIngreso: Boolean(data.contabilizarIngreso),
       fechaCreacion: nowISO,
       fechaActualizacion: nowISO
     };
@@ -4977,9 +5032,21 @@ function renderGraficoDashboard() {
     });
   });
 
+  const docsAdicionalesPeriodo = (AppState.billingDocuments || []).filter(
+    d => !d.bookingId &&
+      d.contabilizarIngreso &&
+      d.estado !== 'Anulado' &&
+      d.fechaEmision >= rango.desde &&
+      d.fechaEmision <= rango.hasta
+  );
+  const getDocMonto = (d) => (d.estado === 'Pendiente' || d.tipoPago === 'anticipo')
+    ? Number(d.sena || 0)
+    : Number(d.importe || 0);
+
   const ingTemporario = reservasPeriodo.reduce((s, b) => s + (b.importeCobrado || 0), 0);
   const ingContractual = pagosLPPeriodo.reduce((s, pg) => s + (pg.monto || 0), 0);
-  const ingTotal = ingTemporario + ingContractual;
+  const ingAdicionales = docsAdicionalesPeriodo.reduce((s, d) => s + getDocMonto(d), 0);
+  const ingTotal = ingTemporario + ingContractual + ingAdicionales;
   const gasTotal = gastosPeriodo.reduce((s, e) => s + (e.importe || 0), 0);
   const netoTotal = ingTotal - gasTotal;
 
@@ -4999,7 +5066,7 @@ function renderGraficoDashboard() {
       <div class="metric-card highlight">
         <div class="metric-label">Balance Neto</div>
         <div class="metric-value net">${fmtMonto(netoTotal)}</div>
-        <div class="metric-sub">${reservasPeriodo.length} reservas + ${pagosLPPeriodo.length} cobros LP</div>
+        <div class="metric-sub">${reservasPeriodo.length} reservas + ${pagosLPPeriodo.length} cobros LP${docsAdicionalesPeriodo.length > 0 ? ` + ${docsAdicionalesPeriodo.length} adicionales` : ''}</div>
       </div>
     `;
   }
@@ -5043,6 +5110,10 @@ function renderGraficoDashboard() {
     const idx = buckets.findIndex(bk => (bk.matchMonth ? bk.matchMonth(payYm) : bk.matchDate(effDate)));
     if (idx !== -1) ingBuckets[idx] += (pg.monto || 0);
     else if (buckets.length > 0 && payYm === rango.desde.substring(0, 7)) ingBuckets[0] += (pg.monto || 0);
+  });
+  docsAdicionalesPeriodo.forEach(d => {
+    const idx = buckets.findIndex(bk => bk.matchDate(d.fechaEmision));
+    if (idx !== -1) ingBuckets[idx] += getDocMonto(d);
   });
   gastosPeriodo.forEach(e => {
     const idx = buckets.findIndex(bk => bk.matchDate(e.fecha));
@@ -8011,6 +8082,7 @@ function readFormDraft() {
     sena,
     tipoPago,
     pieTicket,
+    contabilizarIngreso: Boolean(document.getElementById('bill-contabilizar')?.checked),
     bookingId: document.getElementById('bill-booking-id')?.value || '',
     propertyId: document.getElementById('bill-property-id')?.value || ''
   };
@@ -8143,7 +8215,11 @@ function renderBilling() {
           </div>
           <div class="form-group">
             <label for="bill-concepto">Concepto / Detalle</label>
-            <input type="text" id="bill-concepto" class="form-control" placeholder="Descripción del servicio o estadía" />
+            <input type="text" id="bill-concepto" class="form-control" placeholder="Descripción del servicio, adicional o estadía" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
+          </div>
+          <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
+            <input type="checkbox" id="bill-contabilizar" style="width:17px; height:17px;" />
+            <label for="bill-contabilizar" style="margin:0; cursor:pointer; font-size:0.84rem;">Contabilizar como ingreso adicional en Estadísticas (solo documentos sin reserva)</label>
           </div>
           <div class="form-group">
             <label for="bill-pie">Pie de ticket</label>
@@ -8257,6 +8333,8 @@ function precargarDocumentoDesdeReserva(bookingIdArg) {
   document.getElementById('bill-salida').value = draft.fechaSalida;
   document.getElementById('bill-booking-id').value = draft.bookingId;
   document.getElementById('bill-property-id').value = draft.propertyId;
+  const cb = document.getElementById('bill-contabilizar');
+  if (cb) cb.checked = false;
   refreshBillingLivePreview();
 }
 
@@ -8323,6 +8401,8 @@ function editarDocumentoBilling(id) {
   document.getElementById('bill-salida').value = doc.fechaSalida || '';
   document.getElementById('bill-booking-id').value = doc.bookingId || '';
   document.getElementById('bill-property-id').value = doc.propertyId || '';
+  const cb = document.getElementById('bill-contabilizar');
+  if (cb) cb.checked = Boolean(doc.contabilizarIngreso);
   refreshBillingLivePreview();
   document.getElementById('bill-form-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }

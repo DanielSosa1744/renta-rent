@@ -64,6 +64,60 @@ export const billingService = {
   },
 
   buildDocumentText(doc) {
+    if (!doc.bookingId) {
+      const total = Number(doc.importe || 0);
+      const senaFinal = Number(doc.sena || 0);
+      const modo = doc.tipoPago || 'total';
+      let pagoLines = [];
+      if (modo === 'anticipo') {
+        const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
+        const resta = Math.max(0, total - anticipo);
+        pagoLines = [
+          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          `Seña / Anticipo: $${new Intl.NumberFormat('es-AR').format(Math.round(anticipo))}`,
+          `PAGADO`,
+          ``,
+          `Resta pagar: $${new Intl.NumberFormat('es-AR').format(Math.round(resta))}`,
+          `PENDIENTE DE PAGO`
+        ];
+      } else if (modo === 'saldo') {
+        const anticipoPrevio = (total > 0 && senaFinal > 0 && senaFinal < total) ? senaFinal : 0;
+        const saldo = Math.max(0, total - anticipoPrevio);
+        pagoLines = [
+          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          anticipoPrevio > 0 ? `Anticipo previo: $${new Intl.NumberFormat('es-AR').format(Math.round(anticipoPrevio))}` : null,
+          `Saldo restante: $${new Intl.NumberFormat('es-AR').format(Math.round(saldo))}`,
+          `PAGADO`
+        ].filter(Boolean);
+      } else {
+        pagoLines = [
+          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          `Pago Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          `PAGADO`
+        ];
+      }
+
+      const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
+      const titulo = (doc.tipo || 'Comprobante').toUpperCase();
+      return [
+        `*RentaRent*`,
+        ``,
+        doc.propiedadNombre ? `Alojamiento: ${doc.propiedadNombre}` : null,
+        doc.propiedadDireccion ? `Dirección: ${doc.propiedadDireccion}` : null,
+        `----------------------------------------`,
+        `${titulo} #${doc.numero || '000001'}`,
+        `${doc.fechaHora || ticketService.obtenerFechaHoraTicket()}`,
+        `Estado: ${doc.estado || 'Emitido'}`,
+        `----------------------------------------`,
+        `Cliente: ${doc.cliente || 'Consumidor Final'}`,
+        doc.concepto ? `Concepto: ${doc.concepto}` : null,
+        `----------------------------------------`,
+        ...pagoLines,
+        pie ? `----------------------------------------` : null,
+        pie || null
+      ].filter(v => v !== null).join('\n');
+    }
+
     const noches = (doc.fechaEntrada && doc.fechaSalida)
       ? Math.max(1, calcularNoches(doc.fechaEntrada, doc.fechaSalida))
       : 1;
@@ -132,6 +186,7 @@ export const billingService = {
       sena: Number(data.sena || 0),
       tipoPago: data.tipoPago || 'total',
       pieTicket: data.pieTicket !== undefined ? data.pieTicket : ticketService.obtenerPieTicket(),
+      contabilizarIngreso: Boolean(data.contabilizarIngreso),
       fechaCreacion: nowISO,
       fechaActualizacion: nowISO
     };
