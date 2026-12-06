@@ -107,21 +107,31 @@
     }
 
     .app-header .header-icon-btn {
-      background: rgba(255, 255, 255, 0.1);
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       color: #ffffff;
     }
     .app-header .header-icon-btn:hover {
-      background: rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.24);
+    }
+    body.light-mode .app-header .header-icon-btn {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      color: #003580;
+    }
+    body.light-mode .app-header .header-icon-btn:hover {
+      background: #f1f5f9;
     }
 
     .header-nav-bar {
       display: flex;
       align-items: stretch;
-      gap: 0.25rem;
+      justify-content: safe center;
+      gap: 0.35rem;
       overflow-x: auto;
       scrollbar-width: none;
       -ms-overflow-style: none;
+      padding-top: 0.1rem;
     }
     .header-nav-bar::-webkit-scrollbar {
       display: none;
@@ -132,32 +142,37 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 0.25rem;
-      padding: 0.5rem 0.9rem;
-      min-width: 78px;
+      gap: 0.32rem;
+      padding: 0.65rem 1.2rem;
+      min-width: 96px;
       background: transparent;
       border: none;
       border-bottom: 3px solid transparent;
-      color: rgba(255, 255, 255, 0.82);
-      font-size: 0.75rem;
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      border-radius: 6px 6px 0 0;
+      border-radius: 8px 8px 0 0;
       transition: background 0.15s ease, color 0.15s ease;
     }
     .header-nav-item:hover {
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.1);
       color: #ffffff;
     }
     .header-nav-item.active {
-      background: rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.16);
       color: #ffffff;
       border-bottom-color: #ffffff;
     }
+    body.light-mode .header-nav-item.active {
+      background: #ffffff;
+      color: #003580;
+      border-bottom-color: #0ea5e9;
+    }
     .header-nav-item svg {
-      width: 20px;
-      height: 20px;
+      width: 24px;
+      height: 24px;
       fill: currentColor;
     }
 
@@ -172,9 +187,13 @@
         max-width: 100%;
       }
       .header-nav-item {
-        min-width: 68px;
-        padding: 0.45rem 0.65rem;
-        font-size: 0.71rem;
+        min-width: 78px;
+        padding: 0.55rem 0.8rem;
+        font-size: 0.76rem;
+      }
+      .header-nav-item svg {
+        width: 21px;
+        height: 21px;
       }
     }
 

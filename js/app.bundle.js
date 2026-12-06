@@ -3597,7 +3597,9 @@ function toggleTheme() {
   const isLight = document.body.classList.toggle('light-mode');
   storageService.save(STORAGE_KEYS.THEME, isLight ? 'light' : 'dark');
   const btn = document.getElementById('theme-toggle-btn');
-  if (btn) btn.textContent = isLight ? '🌙' : '☀️';
+  if (btn) btn.textContent = isLight ? '🌙 Modo Oscuro' : '☀️ Modo Claro';
+  const cfgTheme = document.getElementById('cfg-theme');
+  if (cfgTheme) cfgTheme.value = isLight ? 'light' : 'dark';
   const grafTab = document.getElementById('tab-graficos');
   if (grafTab && grafTab.classList.contains('active') && typeof window.renderGraficoDashboard === 'function') {
     window.renderGraficoDashboard();
@@ -7858,7 +7860,7 @@ function applyThemePreference(themePref) {
   document.body.classList.toggle('light-mode', useLight);
   storageService.save(STORAGE_KEYS.THEME, useLight ? 'light' : 'dark');
   const btn = document.getElementById('theme-toggle-btn');
-  if (btn) btn.textContent = useLight ? '🌙' : '☀️';
+  if (btn) btn.textContent = useLight ? '🌙 Modo Oscuro' : '☀️ Modo Claro';
 }
 
 function renderSettings() {
@@ -7875,7 +7877,8 @@ function renderSettings() {
       <div class="card-title">
         <span>⚙️ Configuración</span>
         <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalCloudAuth()">☁️ Cuenta y Nube</button>
+          <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm cloud-sync-btn" onclick="abrirModalCloudAuth()">☁️ Nube</button>
+          <button id="theme-toggle-btn" type="button" class="btn btn-secondary btn-sm" onclick="toggleTheme()">${document.body.classList.contains('light-mode') ? '🌙 Modo Oscuro' : '☀️ Modo Claro'}</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('dashboard')">&larr; Volver</button>
         </div>
       </div>

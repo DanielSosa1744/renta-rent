@@ -35,7 +35,9 @@ export function toggleTheme() {
   const isLight = document.body.classList.toggle('light-mode');
   storageService.save(STORAGE_KEYS.THEME, isLight ? 'light' : 'dark');
   const btn = document.getElementById('theme-toggle-btn');
-  if (btn) btn.textContent = isLight ? '🌙' : '☀️';
+  if (btn) btn.textContent = isLight ? '🌙 Modo Oscuro' : '☀️ Modo Claro';
+  const cfgTheme = document.getElementById('cfg-theme');
+  if (cfgTheme) cfgTheme.value = isLight ? 'light' : 'dark';
   const grafTab = document.getElementById('tab-graficos');
   if (grafTab && grafTab.classList.contains('active') && typeof window.renderGraficoDashboard === 'function') {
     window.renderGraficoDashboard();
