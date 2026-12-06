@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rentarent-v2.50';
+const CACHE_NAME = 'rentarent-v2.51';
 const ASSETS = [
   './',
   './index.html',
