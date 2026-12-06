@@ -8401,7 +8401,7 @@ function renderBilling() {
                 <input type="text" id="bill-pie" class="form-control" value="${ticketService.obtenerPieTicket().replace(/"/g, '&quot;')}" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
               </div>
               <div class="form-group" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0;">
-                <input type="checkbox" id="bill-contabilizar" style="width:17px; height:17px;" />
+                <input type="checkbox" id="bill-contabilizar" checked style="width:17px; height:17px;" />
                 <label for="bill-contabilizar" style="margin:0; cursor:pointer; font-size:0.82rem;">Contabilizar como ingreso adicional en Estadísticas (solo sin reserva)</label>
               </div>
             </div>
@@ -8465,7 +8465,7 @@ function renderBilling() {
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; flex-wrap:wrap;">
                 <div>
                   <div class="list-card-title">${d.tipo} #${d.numero} • ${d.cliente}</div>
-                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong></div>
+                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong> ${d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.contabilizarIngreso ? '<span class="status-badge" style="font-size:0.68rem;">+ Ingreso</span>' : '<span class="status-badge" style="font-size:0.68rem;opacity:0.7;">Solo comprobante</span>')}</div>
                 </div>
                 <span class="status-badge">${d.estado}</span>
               </div>
