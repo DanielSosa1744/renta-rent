@@ -105,6 +105,16 @@
       gap: 0.35rem;
       flex-shrink: 0;
     }
+    .header-version-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.8);
+      margin-left: 0.25rem;
+      white-space: nowrap;
+    }
+    body.light-mode .header-version-tag {
+      color: #475569;
+    }
 
     .app-header .header-icon-btn {
       background: rgba(255, 255, 255, 0.14);
