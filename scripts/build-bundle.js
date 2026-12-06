@@ -44,6 +44,7 @@ const JS_ORDER = [
   'src/ui/components/propertiesView.js',
   'src/ui/components/contractBuilderView.js',
   'src/ui/components/cloudSyncView.js',
+  'src/ui/views/settingsView.js',
   'src/ui/legacyBridge.js',
   'src/app.js'
 ];

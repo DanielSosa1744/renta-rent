@@ -62,7 +62,7 @@
       <div class="brand-title">RentaRent <span id="app-version" style="font-size:0.68rem;font-weight:600;opacity:0.75;margin-left:4px;">v2.04</span></div>
       <div style="margin-left:auto; display:flex; align-items:center; gap:0.4rem;">
         <button id="install-pwa-btn" class="btn btn-primary btn-sm" style="display:none; padding:0.35rem 0.65rem; font-size:0.75rem;" onclick="instalarPWA()">Instalar App</button>
-        <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm cloud-sync-btn" onclick="abrirModalCloudAuth()" title="Configuración de cuenta y sincronización" style="padding:0.4rem 0.65rem; font-size:0.78rem;">⚙️ Configuración</button>
+        <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm cloud-sync-btn" onclick="switchTab('settings')" title="Configuración general, fiscal y backups" style="padding:0.4rem 0.65rem; font-size:0.78rem;">⚙️ Configuración</button>
         <button id="theme-toggle-btn" class="btn btn-secondary btn-sm" onclick="toggleTheme()" title="Alternar modo claro/oscuro" style="padding:0.4rem 0.65rem; font-size:1rem;">☀️</button>
       </div>
     </div>
@@ -471,6 +471,13 @@
         </table>
       </div>
     </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- TAB 8: CONFIGURACION -->
+  <!-- ========================================== -->
+  <div id="tab-settings" class="tab-content" style="padding: 1rem; max-width: 960px; margin: 0 auto;">
+    <div id="settings-view-root"></div>
   </div>
 
   <!-- ========================================== -->

@@ -4,6 +4,7 @@ import {
   migrateProperties,
   migrateBookings,
   migrateExpenses,
+  migrateSettings,
   isDemoSeedProperty,
   isDemoSeedBooking,
   isDemoSeedExpense
@@ -15,6 +16,7 @@ export const AppState = {
   bookings: [],
   expenses: [],
   tickets: [],
+  settings: null,
 
   filters: {
     periodoFiltro: 'mes',
@@ -89,6 +91,12 @@ export const AppState = {
     this.bookings = migrateBookings(Array.isArray(books) ? books : []);
     this.expenses = migrateExpenses(Array.isArray(exps) ? exps : []);
     this.tickets = storageService.load(STORAGE_KEYS.TICKETS, []) || [];
+    const rawSettings = storageService.load(STORAGE_KEYS.SETTINGS, null);
+    const legacyLocador = storageService.load(STORAGE_KEYS.LOCADOR, null);
+    const legacyTheme = storageService.loadRaw(STORAGE_KEYS.THEME, null);
+    const legacyFooter = storageService.loadRaw(STORAGE_KEYS.TICKET_FOOTER, null);
+    this.settings = migrateSettings(rawSettings, legacyLocador, legacyTheme, legacyFooter);
+    if (!rawSettings) storageService.save(STORAGE_KEYS.SETTINGS, this.settings);
 
     if (this._isUntouchedLegacySeed()) {
       this.properties = [];
@@ -127,6 +135,16 @@ export const AppState = {
       e => seedExpIds.has(e.id) && e.fechaActualizacion === e.fechaCreacion
     );
     return onlySeedProps && onlySeedBooks && onlySeedExps;
+  },
+
+  saveSettings(newSettings) {
+    this.settings = {
+      ...(this.settings || {}),
+      ...newSettings,
+      fechaActualizacion: new Date().toISOString()
+    };
+    storageService.save(STORAGE_KEYS.SETTINGS, this.settings);
+    this.commit('settings');
   },
 
   saveCore() {

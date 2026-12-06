@@ -14,7 +14,8 @@ const STORAGE_KEYS = {
   TRIAL: 'rentarent_trial_start_v1',
   LICENSE: 'rentarent_license_cr_v1',
   DEVICE: 'rentarent_device_id_v1',
-  SYNC_META: 'rentarent_sync_meta_v1'
+  SYNC_META: 'rentarent_sync_meta_v1',
+  SETTINGS: 'renta_settings_v1'
 };
 
 const SUPABASE_CONFIG = {
@@ -130,10 +131,35 @@ function getRangoFechas(preset, customDesde, customHasta) {
 }
 
 /* === src/utils/currencyUtils.js === */
+const CURRENCY_MAP = {
+  ARS: { locale: 'es-AR', symbol: '$' },
+  USD: { locale: 'en-US', symbol: 'US$' },
+  EUR: { locale: 'es-ES', symbol: '€' },
+  UYU: { locale: 'es-UY', symbol: '$U' },
+  CLP: { locale: 'es-CL', symbol: '$' },
+  MXN: { locale: 'es-MX', symbol: 'MX$' }
+};
+
 const ARS_FMT = new Intl.NumberFormat('es-AR');
 
+function getCurrencyConfig() {
+  let code = 'ARS';
+  try {
+    const raw = localStorage.getItem('renta_settings_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.currency && CURRENCY_MAP[parsed.currency]) {
+        code = parsed.currency;
+      }
+    }
+  } catch {}
+  return { code, ...CURRENCY_MAP[code] };
+}
+
 function fmtMonto(amount) {
-  return '$' + ARS_FMT.format(Math.round(amount || 0));
+  const cfg = getCurrencyConfig();
+  const fmt = new Intl.NumberFormat(cfg.locale);
+  return cfg.symbol + fmt.format(Math.round(amount || 0));
 }
 
 /* === src/utils/ordinalUtils.js === */
@@ -497,6 +523,33 @@ function migrateExpenses(expenses = []) {
   });
 }
 
+function migrateSettings(rawSettings = null, legacyLocador = null, legacyTheme = null, legacyFooter = null) {
+  const s = (rawSettings && typeof rawSettings === 'object') ? rawSettings : {};
+  const loc = (legacyLocador && typeof legacyLocador === 'object') ? legacyLocador : {};
+  return {
+    theme: ['light', 'dark', 'auto'].includes(s.theme) ? s.theme : (legacyTheme === 'light' ? 'light' : 'dark'),
+    currency: s.currency || 'ARS',
+    owner: {
+      nombre: s.owner?.nombre ?? loc.nombre ?? '',
+      telefono: s.owner?.telefono ?? loc.telefono ?? '',
+      email: s.owner?.email ?? loc.email ?? '',
+      direccion: s.owner?.direccion ?? loc.domicilio ?? ''
+    },
+    fiscal: {
+      cuit: s.fiscal?.cuit ?? loc.cuit ?? '',
+      condicionIva: s.fiscal?.condicionIva ?? 'Monotributo',
+      puntoVenta: s.fiscal?.puntoVenta ?? '0001',
+      ingresosBrutos: s.fiscal?.ingresosBrutos ?? ''
+    },
+    print: {
+      paperSize: s.print?.paperSize || 'a4',
+      includeLogo: s.print?.includeLogo !== false,
+      defaultFooter: s.print?.defaultFooter ?? (legacyFooter || 'Ante cualquier consulta estamos disponibles durante toda su estadía')
+    },
+    fechaActualizacion: s.fechaActualizacion || new Date().toISOString()
+  };
+}
+
 function createSeedData() {
   const mesActual = toLocalISO().substring(0, 7);
   const nowISO = new Date().toISOString();
@@ -576,6 +629,7 @@ const AppState = {
   bookings: [],
   expenses: [],
   tickets: [],
+  settings: null,
 
   filters: {
     periodoFiltro: 'mes',
@@ -650,6 +704,12 @@ const AppState = {
     this.bookings = migrateBookings(Array.isArray(books) ? books : []);
     this.expenses = migrateExpenses(Array.isArray(exps) ? exps : []);
     this.tickets = storageService.load(STORAGE_KEYS.TICKETS, []) || [];
+    const rawSettings = storageService.load(STORAGE_KEYS.SETTINGS, null);
+    const legacyLocador = storageService.load(STORAGE_KEYS.LOCADOR, null);
+    const legacyTheme = storageService.loadRaw(STORAGE_KEYS.THEME, null);
+    const legacyFooter = storageService.loadRaw(STORAGE_KEYS.TICKET_FOOTER, null);
+    this.settings = migrateSettings(rawSettings, legacyLocador, legacyTheme, legacyFooter);
+    if (!rawSettings) storageService.save(STORAGE_KEYS.SETTINGS, this.settings);
 
     if (this._isUntouchedLegacySeed()) {
       this.properties = [];
@@ -688,6 +748,16 @@ const AppState = {
       e => seedExpIds.has(e.id) && e.fechaActualizacion === e.fechaCreacion
     );
     return onlySeedProps && onlySeedBooks && onlySeedExps;
+  },
+
+  saveSettings(newSettings) {
+    this.settings = {
+      ...(this.settings || {}),
+      ...newSettings,
+      fechaActualizacion: new Date().toISOString()
+    };
+    storageService.save(STORAGE_KEYS.SETTINGS, this.settings);
+    this.commit('settings');
   },
 
   saveCore() {
@@ -7408,6 +7478,272 @@ function eliminarFeedIcal(feedId, propId) {
   );
 }
 
+/* === src/ui/views/settingsView.js === */
+function applyThemePreference(themePref) {
+  const pref = ['light', 'dark', 'auto'].includes(themePref) ? themePref : 'dark';
+  let useLight = pref === 'light';
+  if (pref === 'auto' && window.matchMedia) {
+    useLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+  }
+  document.body.classList.toggle('light-mode', useLight);
+  storageService.save(STORAGE_KEYS.THEME, useLight ? 'light' : 'dark');
+  const btn = document.getElementById('theme-toggle-btn');
+  if (btn) btn.textContent = useLight ? '🌙' : '☀️';
+}
+
+function renderSettings() {
+  const container = document.getElementById('settings-view-root');
+  if (!container) return;
+
+  const s = AppState.settings || {};
+  const owner = s.owner || {};
+  const fiscal = s.fiscal || {};
+  const print = s.print || {};
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-title">
+        <span>⚙️ Configuración</span>
+        <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalCloudAuth()">☁️ Cuenta y Nube</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('dashboard')">&larr; Volver</button>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="settings-section">
+          <h3 class="settings-section-title">Apariencia y Moneda</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cfg-theme">Tema visual</label>
+              <select id="cfg-theme" class="form-control">
+                <option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Oscuro</option>
+                <option value="light" ${s.theme === 'light' ? 'selected' : ''}>Claro</option>
+                <option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>Automático (sistema)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="cfg-currency">Moneda principal</label>
+              <select id="cfg-currency" class="form-control">
+                <option value="ARS" ${s.currency === 'ARS' ? 'selected' : ''}>ARS ($) - Peso Argentino</option>
+                <option value="USD" ${s.currency === 'USD' ? 'selected' : ''}>USD (US$) - Dólar Estadounidense</option>
+                <option value="EUR" ${s.currency === 'EUR' ? 'selected' : ''}>EUR (€) - Euro</option>
+                <option value="UYU" ${s.currency === 'UYU' ? 'selected' : ''}>UYU ($U) - Peso Uruguayo</option>
+                <option value="CLP" ${s.currency === 'CLP' ? 'selected' : ''}>CLP ($) - Peso Chileno</option>
+                <option value="MXN" ${s.currency === 'MXN' ? 'selected' : ''}>MXN (MX$) - Peso Mexicano</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-section-title">Datos del Propietario</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cfg-owner-nombre">Nombre / Razón Social</label>
+              <input type="text" id="cfg-owner-nombre" class="form-control" value="${(owner.nombre || '').replace(/"/g, '&quot;')}" placeholder="Ej: Juan Pérez / Alquileres Sur" />
+            </div>
+            <div class="form-group">
+              <label for="cfg-owner-telefono">Teléfono de contacto</label>
+              <input type="text" id="cfg-owner-telefono" class="form-control" value="${(owner.telefono || '').replace(/"/g, '&quot;')}" placeholder="Ej: +54 9 11 1234-5678" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cfg-owner-email">Email de contacto</label>
+              <input type="email" id="cfg-owner-email" class="form-control" value="${(owner.email || '').replace(/"/g, '&quot;')}" placeholder="Ej: contacto@miempresa.com" />
+            </div>
+            <div class="form-group">
+              <label for="cfg-owner-direccion">Dirección comercial / legal</label>
+              <input type="text" id="cfg-owner-direccion" class="form-control" value="${(owner.direccion || '').replace(/"/g, '&quot;')}" placeholder="Ej: Av. Libertador 1200, CABA" />
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-section-title">Datos Fiscales</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cfg-fiscal-cuit">CUIT / CUIL / ID Fiscal</label>
+              <input type="text" id="cfg-fiscal-cuit" class="form-control" value="${(fiscal.cuit || '').replace(/"/g, '&quot;')}" placeholder="Ej: 20-12345678-9" />
+            </div>
+            <div class="form-group">
+              <label for="cfg-fiscal-iva">Condición frente al IVA</label>
+              <select id="cfg-fiscal-iva" class="form-control">
+                <option value="Monotributo" ${fiscal.condicionIva === 'Monotributo' ? 'selected' : ''}>Monotributo</option>
+                <option value="Responsable Inscripto" ${fiscal.condicionIva === 'Responsable Inscripto' ? 'selected' : ''}>Responsable Inscripto</option>
+                <option value="Exento" ${fiscal.condicionIva === 'Exento' ? 'selected' : ''}>IVA Exento</option>
+                <option value="Consumidor Final" ${fiscal.condicionIva === 'Consumidor Final' ? 'selected' : ''}>Consumidor Final / Particular</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cfg-fiscal-pv">Punto de Venta</label>
+              <input type="text" id="cfg-fiscal-pv" class="form-control" value="${(fiscal.puntoVenta || '0001').replace(/"/g, '&quot;')}" placeholder="0001" maxlength="5" />
+            </div>
+            <div class="form-group">
+              <label for="cfg-fiscal-iibb">Ingresos Brutos (opcional)</label>
+              <input type="text" id="cfg-fiscal-iibb" class="form-control" value="${(fiscal.ingresosBrutos || '').replace(/"/g, '&quot;')}" placeholder="N° de inscripción" />
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-section-title">Preferencias de Impresión y Tickets</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cfg-print-paper">Formato de impresión</label>
+              <select id="cfg-print-paper" class="form-control">
+                <option value="a4" ${print.paperSize === 'a4' ? 'selected' : ''}>Hoja A4 (Estándar)</option>
+                <option value="ticket80" ${print.paperSize === 'ticket80' ? 'selected' : ''}>Ticket Térmico 80mm</option>
+              </select>
+            </div>
+            <div class="form-group" style="display:flex; align-items:center; gap:0.5rem; padding-top:1.4rem;">
+              <input type="checkbox" id="cfg-print-logo" ${print.includeLogo !== false ? 'checked' : ''} style="width:18px; height:18px;" />
+              <label for="cfg-print-logo" style="margin:0; cursor:pointer;">Incluir logo de RentaRent en documentos</label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="cfg-print-footer">Pie de página predeterminado</label>
+            <input type="text" id="cfg-print-footer" class="form-control" value="${(print.defaultFooter || '').replace(/"/g, '&quot;')}" placeholder="Mensaje al pie de tickets y facturas" />
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; margin-top:1rem;">
+        <button type="button" class="btn btn-primary" onclick="guardarConfiguracion()">Guardar Configuración</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>💾 Respaldos Locales (100% Offline)</span>
+      </div>
+      <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:0.85rem;">
+        Exportá toda tu base de datos (alojamientos, reservas, gastos, contratos, tickets y configuración) en un archivo JSON para resguardo o transferencia entre dispositivos.
+      </p>
+      <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="exportarBackupOffline()">⬇️ Exportar Backup JSON</button>
+        <label class="btn btn-secondary btn-sm" style="cursor:pointer; margin:0;">
+          ⬆️ Restaurar Backup JSON
+          <input type="file" id="cfg-backup-file" accept=".json,application/json" style="display:none;" onchange="importarBackupOffline(this)" />
+        </label>
+      </div>
+    </div>
+  `;
+
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
+}
+
+function guardarConfiguracion() {
+  const emailVal = (document.getElementById('cfg-owner-email')?.value || '').trim();
+  const telVal = (document.getElementById('cfg-owner-telefono')?.value || '').trim();
+  const cuitVal = (document.getElementById('cfg-fiscal-cuit')?.value || '').trim();
+
+  if (emailVal) {
+    const vEmail = validarEmail(emailVal);
+    if (!vEmail.ok) {
+      mostrarAlerta(vEmail.message, 'Email inválido');
+      return;
+    }
+  }
+  if (telVal) {
+    const vTel = validarTelefono(telVal);
+    if (!vTel.ok) {
+      mostrarAlerta(vTel.message, 'Teléfono inválido');
+      return;
+    }
+  }
+  if (cuitVal && /^\d[\d-]{9,12}$/.test(cuitVal)) {
+    const vCuit = validarCuit(cuitVal);
+    if (!vCuit.ok) {
+      mostrarAlerta(vCuit.message, 'CUIT/CUIL inválido');
+      return;
+    }
+  }
+
+  const nextSettings = {
+    theme: document.getElementById('cfg-theme')?.value || 'dark',
+    currency: document.getElementById('cfg-currency')?.value || 'ARS',
+    owner: {
+      nombre: (document.getElementById('cfg-owner-nombre')?.value || '').trim(),
+      telefono: telVal,
+      email: emailVal,
+      direccion: (document.getElementById('cfg-owner-direccion')?.value || '').trim()
+    },
+    fiscal: {
+      cuit: cuitVal,
+      condicionIva: document.getElementById('cfg-fiscal-iva')?.value || 'Monotributo',
+      puntoVenta: (document.getElementById('cfg-fiscal-pv')?.value || '0001').trim(),
+      ingresosBrutos: (document.getElementById('cfg-fiscal-iibb')?.value || '').trim()
+    },
+    print: {
+      paperSize: document.getElementById('cfg-print-paper')?.value || 'a4',
+      includeLogo: Boolean(document.getElementById('cfg-print-logo')?.checked),
+      defaultFooter: (document.getElementById('cfg-print-footer')?.value || '').trim()
+    }
+  };
+
+  AppState.saveSettings(nextSettings);
+  storageService.save(STORAGE_KEYS.TICKET_FOOTER, nextSettings.print.defaultFooter);
+  storageService.save(STORAGE_KEYS.LOCADOR, {
+    nombre: nextSettings.owner.nombre,
+    telefono: nextSettings.owner.telefono,
+    email: nextSettings.owner.email,
+    domicilio: nextSettings.owner.direccion,
+    cuit: nextSettings.fiscal.cuit
+  });
+
+  applyThemePreference(nextSettings.theme);
+  if (typeof window.renderDashboard === 'function') window.renderDashboard();
+  mostrarAlerta('La configuración se guardó correctamente.', 'Configuración actualizada');
+}
+
+function exportarBackupOffline() {
+  const snapshot = storageService.backup();
+  const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `RentaRent-Backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importarBackupOffline(inputEl) {
+  const file = inputEl?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ''));
+      if (!parsed || typeof parsed.data !== 'object') {
+        mostrarAlerta('El archivo seleccionado no es un respaldo válido de RentaRent.', 'Error de backup');
+        return;
+      }
+      mostrarConfirmacion(
+        '¿Restaurar este respaldo? Se reemplazarán los datos actuales del dispositivo.',
+        () => {
+          storageService.restore(parsed);
+          AppState.loadAll();
+          poblarSelectsPropiedades();
+          applyThemePreference(AppState.settings?.theme || 'dark');
+          renderSettings();
+          if (typeof window.renderDashboard === 'function') window.renderDashboard();
+          mostrarAlerta('Backup restaurado correctamente.', 'Restauración completa');
+        },
+        'Restaurar Backup'
+      );
+    } catch {
+      mostrarAlerta('No se pudo leer el archivo JSON seleccionado.', 'Error de lectura');
+    } finally {
+      inputEl.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
 /* === src/ui/legacyBridge.js === */
 function registerLegacyGlobals() {
   const api = {
@@ -7457,7 +7793,9 @@ function registerLegacyGlobals() {
     abrirModalCloudAuth, switchCloudAuthMode, submitCloudAuth,
     sincronizarNubeManual, cerrarSesionCloud,
     abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
-    agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal
+    agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
+    // Settings
+    renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline
   };
 
   Object.assign(window, api);
@@ -7495,7 +7833,8 @@ registerTabRenderers({
   propiedades: renderPropiedades,
   reportes: renderReporte,
   graficos: renderGraficoDashboard,
-  finanzas: renderFinanzasModulo
+  finanzas: renderFinanzasModulo,
+  settings: renderSettings
 });
 
 registerLegacyGlobals();
@@ -7506,6 +7845,7 @@ initLicenciaAndPWA();
 
 window.addEventListener('DOMContentLoaded', () => {
   AppState.loadAll();
+  if (AppState.settings?.theme) applyThemePreference(AppState.settings.theme);
   poblarSelectsPropiedades();
   poblarSelectAnios();
   initCustomSelects();

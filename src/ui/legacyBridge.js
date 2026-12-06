@@ -63,6 +63,9 @@ import {
   abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
   agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal
 } from './components/cloudSyncView.js';
+import {
+  renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline
+} from './views/settingsView.js';
 
 export function registerLegacyGlobals() {
   const api = {
@@ -112,7 +115,9 @@ export function registerLegacyGlobals() {
     abrirModalCloudAuth, switchCloudAuthMode, submitCloudAuth,
     sincronizarNubeManual, cerrarSesionCloud,
     abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
-    agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal
+    agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
+    // Settings
+    renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline
   };
 
   Object.assign(window, api);

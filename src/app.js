@@ -11,6 +11,7 @@ import { renderContratosTab } from './ui/components/contractsListView.js';
 import { renderGastos } from './ui/components/expensesView.js';
 import { renderFinanzasModulo } from './ui/components/financeTableView.js';
 import { renderGraficoDashboard, renderReporte } from './ui/components/reportsView.js';
+import { renderSettings, applyThemePreference } from './ui/views/settingsView.js';
 import { registerLegacyGlobals } from './ui/legacyBridge.js';
 
 registerTabRenderers({
@@ -23,7 +24,8 @@ registerTabRenderers({
   propiedades: renderPropiedades,
   reportes: renderReporte,
   graficos: renderGraficoDashboard,
-  finanzas: renderFinanzasModulo
+  finanzas: renderFinanzasModulo,
+  settings: renderSettings
 });
 
 registerLegacyGlobals();
@@ -34,6 +36,7 @@ initLicenciaAndPWA();
 
 window.addEventListener('DOMContentLoaded', () => {
   AppState.loadAll();
+  if (AppState.settings?.theme) applyThemePreference(AppState.settings.theme);
   poblarSelectsPropiedades();
   poblarSelectAnios();
   initCustomSelects();

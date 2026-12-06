@@ -70,6 +70,33 @@ export function migrateExpenses(expenses = []) {
   });
 }
 
+export function migrateSettings(rawSettings = null, legacyLocador = null, legacyTheme = null, legacyFooter = null) {
+  const s = (rawSettings && typeof rawSettings === 'object') ? rawSettings : {};
+  const loc = (legacyLocador && typeof legacyLocador === 'object') ? legacyLocador : {};
+  return {
+    theme: ['light', 'dark', 'auto'].includes(s.theme) ? s.theme : (legacyTheme === 'light' ? 'light' : 'dark'),
+    currency: s.currency || 'ARS',
+    owner: {
+      nombre: s.owner?.nombre ?? loc.nombre ?? '',
+      telefono: s.owner?.telefono ?? loc.telefono ?? '',
+      email: s.owner?.email ?? loc.email ?? '',
+      direccion: s.owner?.direccion ?? loc.domicilio ?? ''
+    },
+    fiscal: {
+      cuit: s.fiscal?.cuit ?? loc.cuit ?? '',
+      condicionIva: s.fiscal?.condicionIva ?? 'Monotributo',
+      puntoVenta: s.fiscal?.puntoVenta ?? '0001',
+      ingresosBrutos: s.fiscal?.ingresosBrutos ?? ''
+    },
+    print: {
+      paperSize: s.print?.paperSize || 'a4',
+      includeLogo: s.print?.includeLogo !== false,
+      defaultFooter: s.print?.defaultFooter ?? (legacyFooter || 'Ante cualquier consulta estamos disponibles durante toda su estadía')
+    },
+    fechaActualizacion: s.fechaActualizacion || new Date().toISOString()
+  };
+}
+
 export function createSeedData() {
   const mesActual = toLocalISO().substring(0, 7);
   const nowISO = new Date().toISOString();
