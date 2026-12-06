@@ -264,7 +264,7 @@
   transform: scale(0.96);
 }
     .app-header {
-      background: linear-gradient(180deg, #163d61 0%, #165564 52%, #12705e 100%);
+      background: linear-gradient(180deg, #1b3b5c 0%, #244a70 100%);
       border-bottom: 1px solid rgba(255, 255, 255, 0.14);
       position: sticky;
       top: 0;
@@ -321,7 +321,7 @@
       right: 0.6rem;
       top: 50%;
       transform: translateY(-50%);
-      color: #003580;
+      color: #244a70;
       pointer-events: none;
       display: flex;
     }
@@ -373,7 +373,7 @@
     body.light-mode .app-header .header-icon-btn {
       background: #ffffff;
       border-color: #cbd5e1;
-      color: #003580;
+      color: #244a70;
     }
     body.light-mode .app-header .header-icon-btn:hover {
       background: #f1f5f9;
@@ -434,12 +434,12 @@
     }
     body.light-mode .header-nav-item:hover {
       background: #f1f5f9;
-      color: #003580;
+      color: #244a70;
     }
     body.light-mode .header-nav-item.active {
       background: #eff6ff;
-      color: #003580;
-      border-bottom-color: #003580;
+      color: #244a70;
+      border-bottom-color: #244a70;
     }
     body.light-mode .header-nav-add {
       color: #047857 !important;
