@@ -40,7 +40,6 @@ function readFormDraft() {
     sena,
     tipoPago,
     pieTicket,
-    contabilizarIngreso: Boolean(document.getElementById('bill-contabilizar')?.checked),
     bookingId: document.getElementById('bill-booking-id')?.value || '',
     propertyId: document.getElementById('bill-property-id')?.value || ''
   };
@@ -176,13 +175,9 @@ export function renderBilling() {
                   <input type="date" id="bill-fecha" class="form-control" value="${toLocalISO()}" oninput="refreshBillingLivePreview()" />
                 </div>
               </div>
-              <div class="form-group">
+              <div class="form-group" style="margin-bottom:0;">
                 <label for="bill-pie">Pie de ticket</label>
                 <input type="text" id="bill-pie" class="form-control" value="${ticketService.obtenerPieTicket().replace(/"/g, '&quot;')}" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
-              </div>
-              <div class="form-group" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0;">
-                <input type="checkbox" id="bill-contabilizar" checked style="width:17px; height:17px;" />
-                <label for="bill-contabilizar" style="margin:0; cursor:pointer; font-size:0.82rem;">Contabilizar como ingreso adicional en Estadísticas (solo sin reserva)</label>
               </div>
             </div>
           </details>
@@ -245,7 +240,7 @@ export function renderBilling() {
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; flex-wrap:wrap;">
                 <div>
                   <div class="list-card-title">${d.tipo} #${d.numero} • ${d.cliente}</div>
-                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong> ${d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.contabilizarIngreso ? '<span class="status-badge" style="font-size:0.68rem;">+ Ingreso</span>' : '<span class="status-badge" style="font-size:0.68rem;opacity:0.7;">Solo comprobante</span>')}</div>
+                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong> ${d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : '')}</div>
                 </div>
                 <span class="status-badge">${d.estado}</span>
               </div>
@@ -302,8 +297,6 @@ export function precargarDocumentoDesdeReserva(bookingIdArg) {
   document.getElementById('bill-salida').value = draft.fechaSalida;
   document.getElementById('bill-booking-id').value = draft.bookingId;
   document.getElementById('bill-property-id').value = draft.propertyId;
-  const cb = document.getElementById('bill-contabilizar');
-  if (cb) cb.checked = false;
   toggleSenaBillingRow();
   refreshBillingLivePreview();
 }
@@ -371,8 +364,6 @@ export function editarDocumentoBilling(id) {
   document.getElementById('bill-salida').value = doc.fechaSalida || '';
   document.getElementById('bill-booking-id').value = doc.bookingId || '';
   document.getElementById('bill-property-id').value = doc.propertyId || '';
-  const cb = document.getElementById('bill-contabilizar');
-  if (cb) cb.checked = Boolean(doc.contabilizarIngreso);
   toggleSenaBillingRow();
   refreshBillingLivePreview();
   document.getElementById('bill-form-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });

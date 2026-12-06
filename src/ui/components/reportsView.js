@@ -127,7 +127,6 @@ export function renderGraficoDashboard() {
 
   const docsAdicionalesPeriodo = (AppState.billingDocuments || []).filter(
     d => !d.bookingId &&
-      d.contabilizarIngreso &&
       d.estado !== 'Anulado' &&
       d.fechaEmision >= rango.desde &&
       d.fechaEmision <= rango.hasta

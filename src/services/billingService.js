@@ -206,7 +206,7 @@ export const billingService = {
       sena: Number(data.sena || 0),
       tipoPago: data.tipoPago || 'total',
       pieTicket: data.pieTicket !== undefined ? data.pieTicket : ticketService.obtenerPieTicket(),
-      contabilizarIngreso: Boolean(data.contabilizarIngreso),
+      contabilizarIngreso: !data.bookingId,
       fechaCreacion: nowISO,
       fechaActualizacion: nowISO
     };
