@@ -55,36 +55,72 @@
     if (sessionStorage.getItem('rr_splash_seen')) { const el = document.getElementById('app-intro-overlay'); if (el) el.remove(); } else { sessionStorage.setItem('rr_splash_seen', '1'); setTimeout(cerrarIntro, 450); }
   </script>
 
-  <!-- APP HEADER -->
+  <!-- APP HEADER PROFESIONAL -->
   <header class="app-header">
-    <div class="brand" style="width:100%;">
-      <img class="brand-logo-img" src="rentarent_logo.jpg" alt="RentaRent Logo" />
-      <div class="brand-title">RentaRent <span id="app-version" style="font-size:0.68rem;font-weight:600;opacity:0.75;margin-left:4px;">v2.04</span></div>
-      <div style="margin-left:auto; display:flex; align-items:center; gap:0.35rem; flex-wrap:nowrap;">
-        <button id="install-pwa-btn" class="btn btn-primary btn-sm" style="display:none; padding:0.35rem 0.6rem; font-size:0.75rem;" onclick="instalarPWA()">Instalar</button>
-        <button type="button" class="btn btn-primary btn-sm header-icon-btn" onclick="abrirModalReserva()" title="Nueva Reserva" aria-label="Nueva Reserva">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-        </button>
-        <div id="dash-prop-selector" class="dash-prop-selector">
-          <button type="button" class="btn btn-secondary btn-sm header-icon-btn header-icon-badge-btn" onclick="toggleDashPropDropdown()" title="Propiedades y Favoritos" aria-label="Propiedades y Favoritos">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
-            <span id="dash-prop-btn-label" class="header-prop-count"></span>
-          </button>
-          <div id="dash-prop-dropdown-menu" class="dash-prop-dropdown-menu">
-            <div id="dash-prop-dropdown-list"></div>
+    <div class="header-inner">
+      <div class="header-top-bar">
+        <div class="header-brand-group">
+          <div class="brand">
+            <img class="brand-logo-img" src="rentarent_logo.jpg" alt="RentaRent Logo" />
+            <div class="brand-title">RentaRent <span id="app-version" style="font-size:0.68rem;font-weight:600;opacity:0.75;margin-left:2px;">v2.04</span></div>
+          </div>
+          <div id="dash-prop-selector" class="dash-prop-selector">
+            <button type="button" class="btn btn-secondary btn-sm header-icon-btn header-icon-badge-btn" onclick="toggleDashPropDropdown()" title="Propiedades y Favoritos" aria-label="Propiedades y Favoritos">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+              <span id="dash-prop-btn-label" class="header-prop-count"></span>
+              <span style="font-size:0.65rem; opacity:0.8;">▾</span>
+            </button>
+            <div id="dash-prop-dropdown-menu" class="dash-prop-dropdown-menu" style="left:0; right:auto;">
+              <div id="dash-prop-dropdown-list"></div>
+            </div>
           </div>
         </div>
-        <button id="billing-nav-btn" type="button" class="btn btn-secondary btn-sm header-icon-btn" onclick="switchTab('billing')" title="Tickets y Facturación" aria-label="Tickets y Facturación">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M14 2H6c-1.1 0-2 .9-2 2v16l4-2 4 2 4-2 4 2V8l-6-6zm2 14H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L17.5 8H13z"/></svg>
-        </button>
-        <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm header-icon-btn cloud-sync-btn" onclick="abrirModalCloudAuth()" title="Sincronización en la nube" aria-label="Sincronización en la nube">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>
-        </button>
-        <button id="settings-nav-btn" type="button" class="btn btn-secondary btn-sm header-icon-btn" onclick="switchTab('settings')" title="Configuración" aria-label="Configuración">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.02 7.02 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.32-.07.64-.07.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-        </button>
-        <button id="theme-toggle-btn" class="btn btn-secondary btn-sm header-icon-btn" onclick="toggleTheme()" title="Alternar modo claro/oscuro" aria-label="Alternar modo claro/oscuro">☀️</button>
+
+        <div id="header-search-wrap" class="header-search-wrap">
+          <input type="text" id="header-global-search" class="header-search-input" placeholder="Buscar huésped, reserva o propiedad..." oninput="onHeaderGlobalSearch(this.value)" onfocus="onHeaderGlobalSearch(this.value)" autocomplete="off" />
+          <span class="header-search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          </span>
+          <div id="header-search-results" class="header-search-results"></div>
+        </div>
+
+        <div class="header-actions-group">
+          <button id="install-pwa-btn" class="btn btn-primary btn-sm" style="display:none; padding:0.35rem 0.6rem; font-size:0.75rem;" onclick="instalarPWA()">Instalar</button>
+          <button type="button" class="btn btn-primary btn-sm header-icon-btn" onclick="abrirModalReserva()" title="Nueva Reserva" aria-label="Nueva Reserva">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+          </button>
+          <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm header-icon-btn cloud-sync-btn" onclick="abrirModalCloudAuth()" title="Sincronización en la nube" aria-label="Sincronización en la nube">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>
+          </button>
+          <button id="settings-nav-btn" type="button" class="btn btn-secondary btn-sm header-icon-btn" onclick="switchTab('settings')" title="Configuración" aria-label="Configuración">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.02 7.02 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.32-.07.64-.07.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+          </button>
+          <button id="theme-toggle-btn" class="btn btn-secondary btn-sm header-icon-btn" onclick="toggleTheme()" title="Alternar modo claro/oscuro" aria-label="Alternar modo claro/oscuro">☀️</button>
+        </div>
       </div>
+
+      <nav class="header-nav-bar" aria-label="Navegación principal">
+        <button type="button" class="header-nav-item active" data-tab="dashboard" onclick="switchTab('dashboard', this)">
+          <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+          <span>Inicio</span>
+        </button>
+        <button type="button" class="header-nav-item" data-tab="reservas" onclick="switchTab('reservas', this)">
+          <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
+          <span>Reservas</span>
+        </button>
+        <button type="button" class="header-nav-item" data-tab="gastos" onclick="switchTab('gastos', this)">
+          <svg viewBox="0 0 24 24"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"/></svg>
+          <span>Gastos</span>
+        </button>
+        <button type="button" class="header-nav-item" data-tab="billing" onclick="switchTab('billing', this)">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16l4-2 4 2 4-2 4 2V8l-6-6zm2 14H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L17.5 8H13z"/></svg>
+          <span>Facturación</span>
+        </button>
+        <button type="button" class="header-nav-item" data-tab="graficos" onclick="switchTab('graficos', this)">
+          <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
+          <span>Estadísticas</span>
+        </button>
+      </nav>
     </div>
   </header>
 
@@ -462,28 +498,6 @@
   <div id="tab-billing" class="tab-content" style="padding: 1rem; max-width: 960px; margin: 0 auto;">
     <div id="billing-view-root"></div>
   </div>
-
-  <!-- ========================================== -->
-  <!-- NAVBAR INFERIOR CON BOTON + CENTRADO -->
-  <!-- ========================================== -->
-  <nav class="bottom-nav">
-    <button class="nav-item active" onclick="switchTab('dashboard', this)">
-      <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8v-10h-8v10zm0-18v6h8V3h-8z"/></svg>
-      Inicio
-    </button>
-    <button class="nav-item" onclick="switchTab('reservas', this)">
-      <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
-      Reservas
-    </button>
-    <button class="nav-item" onclick="switchTab('gastos', this)">
-      <svg viewBox="0 0 24 24"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"/></svg>
-      Gastos
-    </button>
-    <button class="nav-item" onclick="switchTab('graficos', this)">
-      <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
-      Estadísticas
-    </button>
-  </nav>
 
   <!-- ========================================== -->
   <!-- MODALES -->

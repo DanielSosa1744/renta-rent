@@ -9,7 +9,7 @@ export function registerTabRenderers(renderersMap) {
 
 export function switchTab(tabId, btnEl) {
   document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-item, .header-nav-item').forEach(el => el.classList.remove('active'));
 
   const tabEl = document.getElementById('tab-' + tabId);
   if (tabEl) tabEl.classList.add('active');
@@ -18,10 +18,9 @@ export function switchTab(tabId, btnEl) {
   if (btnEl) {
     btnEl.classList.add('active');
   } else {
-    const navBtns = document.querySelectorAll('.nav-item');
-    const tabNames = ['dashboard', 'reservas', 'gastos', 'propiedades', 'reportes'];
-    const idx = tabNames.indexOf(tabId);
-    if (idx !== -1 && navBtns[idx]) navBtns[idx].classList.add('active');
+    document.querySelectorAll('.header-nav-item, .nav-item').forEach(btn => {
+      if (btn.dataset && btn.dataset.tab === tabId) btn.classList.add('active');
+    });
   }
 
   if (AppState.ui.tabRenderedVersion[tabId] === AppState.ui.dataVersion) return;
@@ -125,4 +124,54 @@ export function poblarSelectAnios() {
   }
   repSel.innerHTML = html;
   if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
+}
+
+export function closeHeaderSearch() {
+  const resEl = document.getElementById('header-search-results');
+  if (resEl) resEl.classList.remove('open');
+}
+
+export function onHeaderGlobalSearch(rawQuery) {
+  const resEl = document.getElementById('header-search-results');
+  if (!resEl) return;
+  const q = String(rawQuery || '').trim().toLowerCase();
+  if (!q) {
+    resEl.classList.remove('open');
+    resEl.innerHTML = '';
+    return;
+  }
+
+  const propMatches = AppState.properties
+    .filter(p => p.estadoOperativo !== 'archivado' && (
+      (p.nombre || '').toLowerCase().includes(q) ||
+      (p.direccion || '').toLowerCase().includes(q)
+    ))
+    .slice(0, 4);
+
+  const propMap = new Map(AppState.properties.map(p => [p.id, p]));
+  const bookMatches = AppState.bookings
+    .filter(b => {
+      const p = propMap.get(b.propertyId);
+      const hay = `${b.huesped || ''} ${b.canal || ''} ${p ? p.nombre : ''}`.toLowerCase();
+      return hay.includes(q);
+    })
+    .sort((a, b) => (b.fechaEntrada || '').localeCompare(a.fechaEntrada || ''))
+    .slice(0, 6);
+
+  if (propMatches.length === 0 && bookMatches.length === 0) {
+    resEl.innerHTML = '<div class="header-search-item" style="color:var(--text-muted);cursor:default;">Sin resultados para "' + q.replace(/</g, '&lt;') + '"</div>';
+    resEl.classList.add('open');
+    return;
+  }
+
+  let html = '';
+  propMatches.forEach(p => {
+    html += `<div class="header-search-item" onclick="closeHeaderSearch(); abrirModalPropDetalle('${p.id}')"><span>🏠 <strong>${p.nombre}</strong></span><span style="font-size:0.74rem;color:var(--text-muted);">${p.tipo || 'Alojamiento'}</span></div>`;
+  });
+  bookMatches.forEach(b => {
+    const p = propMap.get(b.propertyId);
+    html += `<div class="header-search-item" onclick="closeHeaderSearch(); irAReservaDesdeDashboard('${b.id}')"><span>📅 <strong>${b.huesped || b.canal || 'Reserva'}</strong> • ${p ? p.nombre : ''}</span><span style="font-size:0.74rem;color:var(--text-muted);">${formatFechaAR(b.fechaEntrada)}</span></div>`;
+  });
+  resEl.innerHTML = html;
+  resEl.classList.add('open');
 }

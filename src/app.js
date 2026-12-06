@@ -51,5 +51,10 @@ window.addEventListener('DOMContentLoaded', () => {
     if (menu && menu.classList.contains('open') && wrap && !wrap.contains(e.target)) {
       menu.classList.remove('open');
     }
+    const sWrap = document.getElementById('header-search-wrap');
+    const sRes = document.getElementById('header-search-results');
+    if (sRes && sRes.classList.contains('open') && sWrap && !sWrap.contains(e.target)) {
+      sRes.classList.remove('open');
+    }
   });
 });

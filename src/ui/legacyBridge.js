@@ -14,7 +14,10 @@ import { instalarPWA } from '../modules/licensing/licenseService.js';
 
 import { cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme } from './components/modalManager.js';
 import { refreshCustomSelects } from './components/customSelect.js';
-import { switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios } from './components/tabRouter.js';
+import {
+  switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios,
+  onHeaderGlobalSearch, closeHeaderSearch
+} from './components/tabRouter.js';
 import {
   renderDashboard, renderGiftcards, cambiarPeriodo,
   renderDashPropSelector, toggleDashPropDropdown, cerrarDashPropDropdown, toggleFavoritaDash,
@@ -81,6 +84,7 @@ export function registerLegacyGlobals() {
     cerrarModal, mostrarAlerta, mostrarConfirmacion, toggleTheme, refreshCustomSelects,
     // Navigation & Selects
     switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios,
+    onHeaderGlobalSearch, closeHeaderSearch,
     // Dashboard
     renderDashboard, renderGiftcards, cambiarPeriodo,
     renderDashPropSelector, toggleDashPropDropdown, cerrarDashPropDropdown, toggleFavoritaDash,
