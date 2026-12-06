@@ -976,20 +976,25 @@ export function abrirHistorialReservas(propIdFiltro = null) {
   if (!listEl) return;
   const hoyStr = toLocalISO();
   const pasadas = AppState.bookings
-    .filter(b => (b.fechaSalida < hoyStr || b.estado === 'cancelado') && (!propIdFiltro || b.propertyId === propIdFiltro))
+    .filter(b =>
+      b.fechaSalida < hoyStr &&
+      b.estado !== 'cancelado' &&
+      Number(b.importeCobrado || 0) > 0 &&
+      (!propIdFiltro || b.propertyId === propIdFiltro)
+    )
     .sort((a, b) => b.fechaSalida.localeCompare(a.fechaSalida));
-  const totalHist = pasadas.filter(b => b.estado !== 'cancelado').reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  const totalHist = pasadas.reduce((s, b) => s + (b.importeCobrado || 0), 0);
 
   if (pasadas.length === 0) {
-    listEl.innerHTML = '<div class="empty-state" style="padding:1.5rem;">No hay reservas pasadas o canceladas en el historial.</div>';
+    listEl.innerHTML = '<div class="empty-state" style="padding:1.5rem;">No hay reservas cobradas y finalizadas en el historial.</div>';
   } else {
     const propMap = new Map(AppState.properties.map(x => [x.id, x]));
-    listEl.innerHTML = '<div style="font-size:0.85rem;font-weight:700;color:var(--accent-primary);margin-bottom:0.65rem;">Total histórico vigente (' + pasadas.filter(b => b.estado !== 'cancelado').length + ' reservas): ' + fmtMonto(totalHist) + '</div>' + pasadas.map(b => {
+    listEl.innerHTML = '<div style="font-size:0.85rem;font-weight:700;color:var(--accent-primary);margin-bottom:0.65rem;">Total histórico cobrado (' + pasadas.length + ' reservas): ' + fmtMonto(totalHist) + '</div>' + pasadas.map(b => {
       const p = propMap.get(b.propertyId);
       const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
       const st = rentalService.getStatus(b, hoyStr);
       const propLabel = p ? (p.estadoOperativo === 'archivado' ? p.nombre + ' (Archivado)' : p.nombre) : 'Propiedad';
-      return '<div class="list-card" style="padding:0.8rem;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + propLabel + ' <span class="status-badge ' + st.badgeClass + '">' + st.label + '</span></div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + (b.estado === 'cancelado' ? '$0' : fmtMonto(b.importeCobrado || 0)) + '</div><button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');editarReserva(\'' + b.id + '\')">Editar</button><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');eliminarReserva(\'' + b.id + '\')">X</button></div></div></div>';
+      return '<div class="list-card" style="padding:0.8rem;cursor:pointer;" onclick="cerrarModal(\'modal-historial-reservas\');irAReservaDesdeDashboard(\'' + b.id + '\')" title="Tocar para ver detalles completos"><div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + propLabel + ' <span class="status-badge ' + st.badgeClass + '">' + st.label + '</span></div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;" onclick="event.stopPropagation()"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + fmtMonto(b.importeCobrado || 0) + '</div><button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.5rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');irAReservaDesdeDashboard(\'' + b.id + '\')">Ver</button><button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');editarReserva(\'' + b.id + '\')">Editar</button></div></div></div>';
     }).join('');
   }
   document.getElementById('modal-historial-reservas').classList.add('open');
