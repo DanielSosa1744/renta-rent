@@ -1,4 +1,6 @@
 import { AppState } from '../state/appState.js';
+import { STORAGE_KEYS } from '../config/constants.js';
+import { storageService } from '../storage/storageService.js';
 import { rentalService } from '../rentals/rentalService.js';
 import { ticketService } from '../rentals/ticketService.js';
 import { toLocalISO, calcularNoches, formatFechaAR } from '../utils/dateUtils.js';
@@ -15,9 +17,18 @@ export const billingService = {
     return this.getAll().find(d => d.id === id) || null;
   },
 
-  getNextNumber(tipo = 'Ticket') {
+  peekNextNumber(tipo = 'Ticket') {
     if (tipo === 'Ticket') {
-      return ticketService.obtenerSiguienteNroTicket();
+      const seqRaw = parseInt(storageService.loadRaw(STORAGE_KEYS.TICKET_SEQ, '0'), 10) || 0;
+      let maxDoc = 0;
+      this.getAll().filter(d => d.tipo === 'Ticket').forEach(d => {
+        const m = String(d.numero || '').match(/(\d+)$/);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (n > maxDoc) maxDoc = n;
+        }
+      });
+      return String(Math.max(seqRaw, maxDoc) + 1).padStart(6, '0');
     }
     const pv = (AppState.settings?.fiscal?.puntoVenta || '0001').toString().padStart(4, '0');
     const sameType = this.getAll().filter(d => d.tipo === tipo);
@@ -30,6 +41,15 @@ export const billingService = {
       }
     });
     return `${pv}-${String(maxSeq + 1).padStart(8, '0')}`;
+  },
+
+  getNextNumber(tipo = 'Ticket') {
+    if (tipo === 'Ticket') {
+      const nextNum = this.peekNextNumber('Ticket');
+      storageService.save(STORAGE_KEYS.TICKET_SEQ, String(parseInt(nextNum, 10)));
+      return nextNum;
+    }
+    return this.peekNextNumber(tipo);
   },
 
   buildDraftFromBooking(bookingId) {

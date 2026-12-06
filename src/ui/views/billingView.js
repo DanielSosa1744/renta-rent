@@ -23,7 +23,7 @@ function readFormDraft() {
 
   return {
     id: editingDocId || undefined,
-    numero: editingDocId ? (billingService.getById(editingDocId)?.numero || '000001') : 'BORRADOR',
+    numero: editingDocId ? (billingService.getById(editingDocId)?.numero || billingService.peekNextNumber(tipo)) : billingService.peekNextNumber(tipo),
     tipo,
     estado,
     fechaEmision,
