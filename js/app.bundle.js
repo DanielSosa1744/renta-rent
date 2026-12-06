@@ -5510,11 +5510,9 @@ function renderReservas() {
       if (nochesFiltro === '7-14' && !(noches >= 7 && noches <= 14)) return false;
       if (nochesFiltro === '15+' && !(noches >= 15)) return false;
     }
-    if (estadoFiltro === 'activas') {
-      if (st.key !== 'proximo' && st.key !== 'en_curso') return false;
-    } else if (estadoFiltro && estadoFiltro !== 'todas') {
-      if (st.key !== estadoFiltro) return false;
-    }
+    if (st.key !== 'proximo' && st.key !== 'en_curso') return false;
+    if (estadoFiltro === 'proximo' && st.key !== 'proximo') return false;
+    if (estadoFiltro === 'en_curso' && st.key !== 'en_curso') return false;
     return true;
   });
 
@@ -5620,7 +5618,12 @@ function irAReservaDesdeDashboard(bookingId) {
   if (fNoches) fNoches.value = '';
   if (fEstado) {
     const st = rentalService.getStatus(b, toLocalISO());
-    fEstado.value = (st.key === 'proximo' || st.key === 'en_curso') ? 'activas' : 'todas';
+    if (st.key !== 'proximo' && st.key !== 'en_curso') {
+      switchTab('reservas');
+      abrirHistorialReservas();
+      return;
+    }
+    fEstado.value = 'activas';
   }
   if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
 
@@ -6433,19 +6436,83 @@ function abrirHistorialReservas(propIdFiltro = null) {
       (!propIdFiltro || b.propertyId === propIdFiltro)
     )
     .sort((a, b) => b.fechaSalida.localeCompare(a.fechaSalida));
-  const totalHist = pasadas.reduce((s, b) => s + (b.importeCobrado || 0), 0);
 
   if (pasadas.length === 0) {
     listEl.innerHTML = '<div class="empty-state" style="padding:1.5rem;">No hay reservas cobradas y finalizadas en el historial.</div>';
   } else {
     const propMap = new Map(AppState.properties.map(x => [x.id, x]));
-    listEl.innerHTML = '<div style="font-size:0.85rem;font-weight:700;color:var(--accent-primary);margin-bottom:0.65rem;">Total histórico cobrado (' + pasadas.length + ' reservas): ' + fmtMonto(totalHist) + '</div>' + pasadas.map(b => {
+    const bookMap = new Map();
+    const expByBooking = new Map();
+    AppState.expenses.forEach(e => {
+      if (!e.bookingId) return;
+      let arr = expByBooking.get(e.bookingId);
+      if (!arr) { arr = []; expByBooking.set(e.bookingId, arr); }
+      arr.push(e);
+    });
+
+    let sumIng = 0;
+    let sumGas = 0;
+    let sumNet = 0;
+    const rowsHtml = pasadas.map(b => {
+      bookMap.set(b.id, b);
       const p = propMap.get(b.propertyId);
       const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
-      const st = rentalService.getStatus(b, hoyStr);
-      const propLabel = p ? (p.estadoOperativo === 'archivado' ? p.nombre + ' (Archivado)' : p.nombre) : 'Propiedad';
-      return '<div class="list-card" style="padding:0.8rem;cursor:pointer;" onclick="cerrarModal(\'modal-historial-reservas\');irAReservaDesdeDashboard(\'' + b.id + '\')" title="Tocar para ver detalles completos"><div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + propLabel + ' <span class="status-badge ' + st.badgeClass + '">' + st.label + '</span></div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;" onclick="event.stopPropagation()"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + fmtMonto(b.importeCobrado || 0) + '</div><button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.5rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');irAReservaDesdeDashboard(\'' + b.id + '\')">Ver</button><button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');editarReserva(\'' + b.id + '\')">Editar</button></div></div></div>';
+      const rent = calcularRentabilidadReserva(b.id, bookMap, expByBooking);
+      const propLabel = p ? (p.estadoOperativo === 'archivado' ? p.nombre + ' (Arch.)' : p.nombre) : 'Propiedad';
+      const totalRes = b.costoTotal || rent.bruto;
+      sumIng += rent.bruto;
+      sumGas += rent.totalGastos;
+      sumNet += rent.neto;
+      return `
+        <tr style="cursor:pointer;" onclick="cerrarModal('modal-historial-reservas');editarReserva('${b.id}')" title="Clic para abrir detalles">
+          <td><strong>${propLabel}</strong></td>
+          <td>${b.huesped || 'Reserva sin nombre'}</td>
+          <td>${b.canal || '-'}</td>
+          <td>${formatFechaAR(b.fechaEntrada)}</td>
+          <td>${formatFechaAR(b.fechaSalida)}</td>
+          <td style="text-align:center;">${noches}</td>
+          <td style="text-align:right;">${fmtMonto(totalRes)}</td>
+          <td style="text-align:right; color:var(--accent-primary); font-weight:700;">${fmtMonto(rent.bruto)}</td>
+          <td style="text-align:right; color:var(--color-expense);">${rent.totalGastos > 0 ? '-' + fmtMonto(rent.totalGastos) : '$0'}</td>
+          <td style="text-align:right; font-weight:800;">${fmtMonto(rent.neto)}</td>
+          <td style="white-space:nowrap;" onclick="event.stopPropagation()">
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal('modal-historial-reservas');editarReserva('${b.id}')">Ver</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal('modal-historial-reservas');generarTicketReserva('${b.id}')">Ticket</button>
+          </td>
+        </tr>
+      `;
     }).join('');
+
+    listEl.innerHTML = `
+      <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.75rem; font-size:0.84rem; font-weight:700;">
+        <span style="color:var(--text-main);">${pasadas.length} reservas cobradas</span>
+        <span style="color:var(--accent-primary);">Pagado: ${fmtMonto(sumIng)}</span>
+        <span style="color:var(--color-expense);">Gastos: -${fmtMonto(sumGas)}</span>
+        <span style="color:var(--text-main);">Neto: ${fmtMonto(sumNet)}</span>
+      </div>
+      <div class="excel-table-wrap">
+        <table class="excel-table">
+          <thead>
+            <tr>
+              <th>Propiedad</th>
+              <th>Huésped</th>
+              <th>Canal</th>
+              <th>Check-in</th>
+              <th>Check-out</th>
+              <th style="text-align:center;">Noches</th>
+              <th style="text-align:right;">Total</th>
+              <th style="text-align:right;">Pagado</th>
+              <th style="text-align:right;">Gastos</th>
+              <th style="text-align:right;">Neto</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+    `;
   }
   document.getElementById('modal-historial-reservas').classList.add('open');
 }
