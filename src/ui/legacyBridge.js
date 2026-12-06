@@ -73,7 +73,7 @@ import {
   renderBilling, refreshBillingLivePreview, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
   cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
   copiarTextoBilling, descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
-  eliminarDocumentoBilling
+  eliminarDocumentoBilling, imprimirFacturaBilling
 } from './views/billingView.js';
 
 export function registerLegacyGlobals() {
@@ -131,7 +131,7 @@ export function registerLegacyGlobals() {
     renderBilling, refreshBillingLivePreview, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
     cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
     copiarTextoBilling, descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
-    eliminarDocumentoBilling
+    eliminarDocumentoBilling, imprimirFacturaBilling
   };
 
   Object.assign(window, api);

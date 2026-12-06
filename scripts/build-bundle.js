@@ -11,6 +11,7 @@ const JS_ORDER = [
   'src/utils/ordinalUtils.js',
   'src/utils/domUtils.js',
   'src/utils/formValidators.js',
+  'src/utils/documentGenerator.js',
   'src/storage/storageService.js',
   'src/storage/migrations.js',
   'src/state/appState.js',

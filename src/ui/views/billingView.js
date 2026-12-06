@@ -1,6 +1,7 @@
 import { AppState } from '../../state/appState.js';
 import { billingService, DOCUMENT_TYPES, DOCUMENT_STATES } from '../../services/billingService.js';
 import { ticketService } from '../../rentals/ticketService.js';
+import { printInvoiceMode } from '../../utils/documentGenerator.js';
 import { fmtMonto } from '../../utils/currencyUtils.js';
 import { formatFechaAR, toLocalISO } from '../../utils/dateUtils.js';
 import { mostrarAlerta, mostrarConfirmacion } from '../components/modalManager.js';
@@ -195,11 +196,12 @@ export function renderBilling() {
         </div>
 
         <div class="billing-preview-panel">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-            <strong>Vista Previa (Formato Ticket)</strong>
-            <div style="display:flex; gap:0.35rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; gap:0.4rem; flex-wrap:wrap;">
+            <strong>Vista Previa</strong>
+            <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
               <button type="button" class="btn btn-secondary btn-sm" onclick="copiarTextoBilling()">Copiar</button>
               <button type="button" class="btn btn-secondary btn-sm" onclick="descargarImagenBilling()">PNG</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="imprimirFacturaBilling()">🖨️ Modo Factura</button>
             </div>
           </div>
           <div style="background:#e2e8f0; border-radius:10px; padding:10px; text-align:center;">
@@ -246,6 +248,7 @@ export function renderBilling() {
               </div>
               <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.6rem; justify-content:flex-end;">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="verDocumentoBilling('${d.id}')">Ver</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="imprimirFacturaBilling('${d.id}')">🖨️ Factura</button>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="editarDocumentoBilling('${d.id}')">Editar</button>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="duplicarDocumentoBilling('${d.id}')">Duplicar</button>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="descargarDocumentoBilling('${d.id}')">Descargar</button>
@@ -398,6 +401,14 @@ export function descargarImagenBilling(docId) {
 
 export function descargarDocumentoBilling(id) {
   descargarImagenBilling(id);
+}
+
+export function imprimirFacturaBilling(docId) {
+  const doc = docId
+    ? billingService.getById(docId)
+    : (selectedPreviewDocId ? billingService.getById(selectedPreviewDocId) : readFormDraft());
+  if (!doc) return;
+  printInvoiceMode(doc, AppState.settings || {});
 }
 
 export function duplicarDocumentoBilling(id) {
