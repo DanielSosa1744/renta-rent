@@ -176,7 +176,7 @@
             <span>Gestión de Reservas</span>
             <div id="res-header-actions" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
               <button class="btn btn-secondary btn-sm" onclick="abrirHistorialReservas()">Historial</button>
-              <button class="btn btn-secondary btn-sm" onclick="abrirArchivoTickets()">Archivo Tickets</button>
+              <button class="btn btn-secondary btn-sm" onclick="switchTab('billing')">Tickets y Facturación</button>
             </div>
           </div>
           <div id="res-filtros-bar">
@@ -407,7 +407,7 @@
       <div class="card-title">
         <span>Finanzas & Consolidado</span>
         <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
-          <button class="btn btn-secondary btn-sm" onclick="abrirArchivoTickets()">Archivo Tickets</button>
+          <button class="btn btn-secondary btn-sm" onclick="switchTab('billing')">Tickets y Facturación</button>
           <button class="btn btn-secondary btn-sm" onclick="exportarExcelCSV()">Exportar Excel CSV</button>
           <button class="btn btn-secondary btn-sm" onclick="switchTab('graficos')">&larr; Estadísticas</button>
         </div>
@@ -481,6 +481,13 @@
   </div>
 
   <!-- ========================================== -->
+  <!-- TAB 9: TICKETS Y FACTURACION -->
+  <!-- ========================================== -->
+  <div id="tab-billing" class="tab-content" style="padding: 1rem; max-width: 960px; margin: 0 auto;">
+    <div id="billing-view-root"></div>
+  </div>
+
+  <!-- ========================================== -->
   <!-- NAVBAR INFERIOR CON BOTON + CENTRADO -->
   <!-- ========================================== -->
   <nav class="bottom-nav">
@@ -529,74 +536,6 @@
       <div id="historial-reservas-list" class="item-list" style="max-height: 380px; overflow-y: auto;"></div>
       <div class="modal-footer-back">
         <button type="button" class="modal-back-btn" onclick="cerrarModal('modal-historial-reservas')">&larr; Atrás</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL IMAGEN TICKET -->
-  <div class="modal-overlay" id="modal-ticket-imagen" style="z-index: 260;">
-    <div class="modal-box" style="max-width: 440px; text-align:center;">
-      <div class="modal-header">
-        <h3 class="modal-title">Comprobante en Imagen</h3>
-        <button class="modal-close" onclick="cerrarModal('modal-ticket-imagen')">&times;</button>
-      </div>
-      <div style="max-height: 62vh; overflow-y: auto; border-radius: 12px; background:#e2e8f0; padding:10px;">
-        <img id="ticket-img-preview" alt="Ticket RentaRent" style="width:100%; max-width:380px; height:auto; display:block; margin:0 auto; box-shadow:0 6px 18px rgba(0,0,0,0.2);" />
-      </div>
-      <div style="display:flex; gap:0.5rem; margin-top: 0.75rem;">
-        <button type="button" id="btn-copiar-img-ticket" class="btn btn-primary" style="flex:1;" onclick="copiarTicketImagen(this)">Copiar Imagen</button>
-        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="bajarTicketImagen()">Descargar PNG</button>
-      </div>
-      <div class="modal-footer-back">
-        <button type="button" class="modal-back-btn" onclick="cerrarModal('modal-ticket-imagen')">&larr; Atrás</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL TICKET RESERVA -->
-  <div class="modal-overlay" id="modal-ticket" style="z-index: 250;">
-    <div class="modal-box" style="max-width: 420px;">
-      <div class="modal-header">
-        <h3 class="modal-title">Ticket de Reserva</h3>
-        <button class="modal-close" onclick="cerrarModal('modal-ticket')">&times;</button>
-      </div>
-      <div id="ticket-pago-options" class="form-group" style="margin-bottom: 0.65rem;">
-        <label style="font-size: 0.78rem; margin-bottom: 0.35rem; display:block;">Opción de pago</label>
-        <div class="segmented-toggle" style="margin-bottom: 0;">
-          <button type="button" id="btn-ticket-pago-total" class="segmented-btn active" onclick="setTipoPagoTicket('total')">Pago Total</button>
-          <button type="button" id="btn-ticket-pago-anticipo" class="segmented-btn" onclick="setTipoPagoTicket('anticipo')">Anticipo</button>
-          <button type="button" id="btn-ticket-pago-saldo" class="segmented-btn" onclick="setTipoPagoTicket('saldo')">Saldo restante</button>
-        </div>
-      </div>
-      <div id="ticket-anticipo-row" class="form-group" style="display:none; margin-bottom: 0.65rem;">
-        <label for="ticket-anticipo-input" style="font-size: 0.78rem; margin-bottom: 0.25rem; display:block;">Monto de Anticipo ($)</label>
-        <input type="number" step="0.01" min="0" class="form-control" id="ticket-anticipo-input" placeholder="0.00" oninput="actualizarMontoAnticipoTicket()" />
-      </div>
-      <textarea id="ticket-texto" class="form-control" rows="13" readonly style="font-family: monospace; font-size: 0.85rem; line-height: 1.5; resize: none;"></textarea>
-      <div id="ticket-pie-row" class="form-group" style="margin-top: 0.65rem; margin-bottom: 0;">
-        <label for="ticket-pie-input" style="font-size: 0.78rem; margin-bottom: 0.25rem; display:block;">Pie de ticket</label>
-        <input type="text" class="form-control" id="ticket-pie-input" placeholder="Ante cualquier consulta estamos disponibles durante toda su estadía" oninput="actualizarPieTicket()" />
-      </div>
-      <div style="display:flex; gap:0.5rem; margin-top: 0.75rem;"><button type="button" id="btn-copiar-ticket" class="btn btn-primary" style="flex:1;" onclick="copiarTicket()">Copiar Ticket</button><button type="button" class="btn btn-secondary" style="flex:1;" onclick="descargarTicketImagen()">Imagen (PNG)</button></div>
-      <div class="modal-footer-back">
-        <button type="button" class="modal-back-btn" onclick="cerrarModal('modal-ticket')">&larr; Atrás</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL ARCHIVO DE TICKETS -->
-  <div class="modal-overlay" id="modal-archivo-tickets" style="z-index: 210;">
-    <div class="modal-box" style="max-width: 480px;">
-      <div class="modal-header">
-        <h3 class="modal-title">Archivo de Tickets</h3>
-        <button class="modal-close" onclick="cerrarModal('modal-archivo-tickets')">&times;</button>
-      </div>
-      <div class="form-group" style="margin-bottom: 0.75rem;">
-        <input type="text" class="form-control" id="buscar-ticket-input" placeholder="Buscar por N° comprobante, huésped, alojamiento o fecha..." oninput="debouncedRenderArchivoTickets()" />
-      </div>
-      <div id="archivo-tickets-list" class="item-list" style="max-height: 340px; overflow-y: auto;"></div>
-      <div class="modal-footer-back">
-        <button type="button" class="modal-back-btn" onclick="cerrarModal('modal-archivo-tickets')">&larr; Atrás</button>
       </div>
     </div>
   </div>

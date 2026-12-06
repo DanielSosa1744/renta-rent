@@ -1,0 +1,161 @@
+import { AppState } from '../state/appState.js';
+import { ticketService } from '../rentals/ticketService.js';
+import { toLocalISO, calcularNoches, formatFechaAR } from '../utils/dateUtils.js';
+
+export const DOCUMENT_TYPES = ['Ticket', 'Factura', 'Recibo', 'Comprobante interno'];
+export const DOCUMENT_STATES = ['Emitido', 'Pagado', 'Pendiente', 'Anulado'];
+
+export const billingService = {
+  getAll() {
+    return Array.isArray(AppState.billingDocuments) ? AppState.billingDocuments : [];
+  },
+
+  getById(id) {
+    return this.getAll().find(d => d.id === id) || null;
+  },
+
+  getNextNumber(tipo = 'Ticket') {
+    if (tipo === 'Ticket') {
+      return ticketService.obtenerSiguienteNroTicket();
+    }
+    const pv = (AppState.settings?.fiscal?.puntoVenta || '0001').toString().padStart(4, '0');
+    const sameType = this.getAll().filter(d => d.tipo === tipo);
+    let maxSeq = 0;
+    sameType.forEach(d => {
+      const m = String(d.numero || '').match(/(\d+)$/);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxSeq) maxSeq = n;
+      }
+    });
+    return `${pv}-${String(maxSeq + 1).padStart(8, '0')}`;
+  },
+
+  buildDraftFromBooking(bookingId) {
+    const b = AppState.bookings.find(x => x.id === bookingId);
+    if (!b) return null;
+    const p = AppState.properties.find(x => x.id === b.propertyId);
+    const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
+    const total = Number(b.costoTotal || b.importeCobrado || 0);
+    const sena = Number(b.importeCobrado || 0);
+    const tipoPago = total > 0 && sena < total ? 'anticipo' : 'total';
+    const estado = total > 0 && sena >= total ? 'Pagado' : (sena > 0 ? 'Pendiente' : 'Emitido');
+
+    return {
+      tipo: 'Ticket',
+      estado,
+      fechaEmision: toLocalISO(),
+      bookingId: b.id,
+      propertyId: b.propertyId || '',
+      propiedadNombre: p ? p.nombre : 'Alojamiento',
+      propiedadDireccion: p ? (p.unidad ? `${p.direccion || ''}, ${p.unidad}` : (p.direccion || '')) : '',
+      cliente: b.huesped || 'Huésped',
+      cantHuespedes: Number(b.cantHuespedes || 1),
+      canal: b.canal || 'Directo',
+      fechaEntrada: b.fechaEntrada || '',
+      fechaSalida: b.fechaSalida || '',
+      concepto: `Estadía ${noches} noche${noches === 1 ? '' : 's'} en ${p ? p.nombre : 'Alojamiento'} (${formatFechaAR(b.fechaEntrada)} al ${formatFechaAR(b.fechaSalida)})`,
+      importe: total,
+      sena,
+      tipoPago,
+      pieTicket: ticketService.obtenerPieTicket()
+    };
+  },
+
+  buildDocumentText(doc) {
+    const noches = (doc.fechaEntrada && doc.fechaSalida)
+      ? Math.max(1, calcularNoches(doc.fechaEntrada, doc.fechaSalida))
+      : 1;
+    const baseText = ticketService.buildTicketText({
+      compNum: doc.numero || '000001',
+      fechaHora: doc.fechaHora || ticketService.obtenerFechaHoraTicket(),
+      propNombre: doc.propiedadNombre || (AppState.settings?.owner?.nombre || 'RentaRent'),
+      propDireccion: doc.propiedadDireccion || (AppState.settings?.owner?.direccion || ''),
+      huesped: doc.cliente || 'Sin especificar',
+      cantHuespedes: doc.cantHuespedes || 1,
+      noches,
+      fechaEntrada: doc.fechaEntrada || doc.fechaEmision || toLocalISO(),
+      fechaSalida: doc.fechaSalida || doc.fechaEmision || toLocalISO(),
+      canal: doc.canal || 'Directo',
+      total: Number(doc.importe || 0),
+      senaFinal: Number(doc.sena || 0),
+      tipoPago: doc.tipoPago || 'total',
+      pieTicket: doc.pieTicket !== undefined ? doc.pieTicket : ticketService.obtenerPieTicket()
+    });
+    if (doc.tipo && doc.tipo !== 'Ticket') {
+      return baseText.replace('COMPROBANTE DE RESERVA', `${doc.tipo.toUpperCase()}`);
+    }
+    return baseText;
+  },
+
+  upsert(data) {
+    const nowISO = new Date().toISOString();
+    const list = this.getAll();
+    const idx = data.id ? list.findIndex(d => d.id === data.id) : -1;
+
+    if (idx !== -1) {
+      const prev = list[idx];
+      const merged = {
+        ...prev,
+        ...data,
+        fechaCreacion: prev.fechaCreacion || nowISO,
+        fechaActualizacion: nowISO
+      };
+      merged.texto = data.texto || this.buildDocumentText(merged);
+      list[idx] = merged;
+      AppState.saveBilling();
+      return list[idx];
+    }
+
+    const tipo = DOCUMENT_TYPES.includes(data.tipo) ? data.tipo : 'Ticket';
+    const numero = data.numero || this.getNextNumber(tipo);
+    const created = {
+      id: data.id || `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      numero,
+      fechaHora: data.fechaHora || ticketService.obtenerFechaHoraTicket(),
+      tipo,
+      estado: DOCUMENT_STATES.includes(data.estado) ? data.estado : 'Emitido',
+      fechaEmision: data.fechaEmision || toLocalISO(),
+      bookingId: data.bookingId || '',
+      propertyId: data.propertyId || '',
+      propiedadNombre: data.propiedadNombre || '',
+      propiedadDireccion: data.propiedadDireccion || '',
+      cliente: data.cliente || 'Consumidor Final',
+      cantHuespedes: Number(data.cantHuespedes || 1),
+      canal: data.canal || 'Directo',
+      fechaEntrada: data.fechaEntrada || '',
+      fechaSalida: data.fechaSalida || '',
+      concepto: data.concepto || '',
+      importe: Number(data.importe || 0),
+      sena: Number(data.sena || 0),
+      tipoPago: data.tipoPago || 'total',
+      pieTicket: data.pieTicket !== undefined ? data.pieTicket : ticketService.obtenerPieTicket(),
+      fechaCreacion: nowISO,
+      fechaActualizacion: nowISO
+    };
+    created.texto = data.texto || this.buildDocumentText(created);
+    AppState.billingDocuments.unshift(created);
+    AppState.saveBilling();
+    return created;
+  },
+
+  duplicate(id) {
+    const orig = this.getById(id);
+    if (!orig) return null;
+    const copy = {
+      ...orig,
+      id: undefined,
+      numero: this.getNextNumber(orig.tipo),
+      fechaHora: ticketService.obtenerFechaHoraTicket(),
+      fechaEmision: toLocalISO(),
+      estado: 'Emitido',
+      texto: undefined
+    };
+    return this.upsert(copy);
+  },
+
+  remove(id) {
+    AppState.billingDocuments = this.getAll().filter(d => d.id !== id);
+    AppState.saveBilling();
+  }
+};

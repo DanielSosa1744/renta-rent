@@ -66,6 +66,12 @@ import {
 import {
   renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline
 } from './views/settingsView.js';
+import {
+  renderBilling, refreshBillingLivePreview, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
+  cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
+  copiarTextoBilling, descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
+  eliminarDocumentoBilling
+} from './views/billingView.js';
 
 export function registerLegacyGlobals() {
   const api = {
@@ -116,8 +122,12 @@ export function registerLegacyGlobals() {
     sincronizarNubeManual, cerrarSesionCloud,
     abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
     agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
-    // Settings
-    renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline
+    // Settings & Billing
+    renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
+    renderBilling, refreshBillingLivePreview, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
+    cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
+    copiarTextoBilling, descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
+    eliminarDocumentoBilling
   };
 
   Object.assign(window, api);

@@ -12,6 +12,7 @@ import { renderGastos } from './ui/components/expensesView.js';
 import { renderFinanzasModulo } from './ui/components/financeTableView.js';
 import { renderGraficoDashboard, renderReporte } from './ui/components/reportsView.js';
 import { renderSettings, applyThemePreference } from './ui/views/settingsView.js';
+import { renderBilling } from './ui/views/billingView.js';
 import { registerLegacyGlobals } from './ui/legacyBridge.js';
 
 registerTabRenderers({
@@ -25,6 +26,7 @@ registerTabRenderers({
   reportes: renderReporte,
   graficos: renderGraficoDashboard,
   finanzas: renderFinanzasModulo,
+  billing: renderBilling,
   settings: renderSettings
 });
 

@@ -710,10 +710,7 @@ export function renderArchivoTickets() {
 export const debouncedRenderArchivoTickets = debounce(() => renderArchivoTickets(), 150);
 
 export function abrirArchivoTickets() {
-  const inp = document.getElementById('buscar-ticket-input');
-  if (inp) inp.value = '';
-  renderArchivoTickets();
-  document.getElementById('modal-archivo-tickets').classList.add('open');
+  switchTab('billing');
 }
 
 export function verTicketArchivo(id) {
@@ -832,6 +829,13 @@ export function generarTicketDesdeForm() {
 }
 
 export function generarTicketReserva(id) {
+  switchTab('billing');
+  if (typeof window.precargarDocumentoDesdeReserva === 'function') {
+    window.precargarDocumentoDesdeReserva(id);
+  }
+}
+
+export function _legacyGenerarTicketReserva(id) {
   const b = AppState.bookings.find(x => x.id === id);
   if (!b) return;
   const p = AppState.properties.find(x => x.id === b.propertyId);

@@ -27,6 +27,7 @@ const JS_ORDER = [
   'src/rentals/calendarEngine.js',
   'src/rentals/rentalService.js',
   'src/rentals/ticketService.js',
+  'src/services/billingService.js',
   'src/guests/guestService.js',
   'src/dashboard/financeEngine.js',
   'src/dashboard/reportService.js',
@@ -45,6 +46,7 @@ const JS_ORDER = [
   'src/ui/components/contractBuilderView.js',
   'src/ui/components/cloudSyncView.js',
   'src/ui/views/settingsView.js',
+  'src/ui/views/billingView.js',
   'src/ui/legacyBridge.js',
   'src/app.js'
 ];

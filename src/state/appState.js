@@ -5,6 +5,7 @@ import {
   migrateBookings,
   migrateExpenses,
   migrateSettings,
+  migrateBillingDocuments,
   isDemoSeedProperty,
   isDemoSeedBooking,
   isDemoSeedExpense
@@ -16,6 +17,7 @@ export const AppState = {
   bookings: [],
   expenses: [],
   tickets: [],
+  billingDocuments: [],
   settings: null,
 
   filters: {
@@ -98,6 +100,12 @@ export const AppState = {
     this.settings = migrateSettings(rawSettings, legacyLocador, legacyTheme, legacyFooter);
     if (!rawSettings) storageService.save(STORAGE_KEYS.SETTINGS, this.settings);
 
+    const rawBilling = storageService.load(STORAGE_KEYS.BILLING_DOCS, []);
+    this.billingDocuments = migrateBillingDocuments(rawBilling, this.tickets);
+    if ((!Array.isArray(rawBilling) || rawBilling.length === 0) && this.billingDocuments.length > 0) {
+      storageService.save(STORAGE_KEYS.BILLING_DOCS, this.billingDocuments);
+    }
+
     if (this._isUntouchedLegacySeed()) {
       this.properties = [];
       this.bookings = [];
@@ -145,6 +153,11 @@ export const AppState = {
     };
     storageService.save(STORAGE_KEYS.SETTINGS, this.settings);
     this.commit('settings');
+  },
+
+  saveBilling() {
+    storageService.save(STORAGE_KEYS.BILLING_DOCS, this.billingDocuments);
+    this.commit('billing');
   },
 
   saveCore() {

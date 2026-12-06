@@ -97,6 +97,48 @@ export function migrateSettings(rawSettings = null, legacyLocador = null, legacy
   };
 }
 
+export function migrateBillingDocuments(docs = [], legacyTickets = []) {
+  const nowISO = new Date().toISOString();
+  const baseDocs = Array.isArray(docs) ? docs : [];
+  if (baseDocs.length > 0) {
+    return baseDocs.map(d => {
+      const fechaCreacion = d.fechaCreacion || nowISO;
+      return {
+        tipo: d.tipo || 'Ticket',
+        estado: d.estado || 'Emitido',
+        ...d,
+        fechaCreacion,
+        fechaActualizacion: d.fechaActualizacion || fechaCreacion
+      };
+    });
+  }
+  if (!Array.isArray(legacyTickets) || legacyTickets.length === 0) return [];
+  return legacyTickets.map((t, idx) => ({
+    id: t.id || `doc_mig_${Date.now()}_${idx}`,
+    numero: t.numero || String(idx + 1).padStart(6, '0'),
+    tipo: 'Ticket',
+    estado: 'Emitido',
+    fechaEmision: toLocalISO(),
+    bookingId: t.data?.bookingId || '',
+    propertyId: t.data?.propertyId || '',
+    propiedadNombre: t.propiedad || '',
+    propiedadDireccion: t.data?.propDireccion || '',
+    cliente: t.huesped || 'Sin especificar',
+    cantHuespedes: Number(t.data?.cantHuespedes || 1),
+    canal: t.data?.canal || 'Directo',
+    fechaEntrada: t.data?.fechaEntrada || '',
+    fechaSalida: t.data?.fechaSalida || '',
+    concepto: `Estadía en ${t.propiedad || 'Alojamiento'}`,
+    importe: Number(t.data?.total ?? 0),
+    sena: Number(t.data?.senaFinal ?? 0),
+    tipoPago: t.data?.tipoPago || 'total',
+    pieTicket: t.data?.pieTicket || '',
+    texto: t.texto || '',
+    fechaCreacion: nowISO,
+    fechaActualizacion: nowISO
+  }));
+}
+
 export function createSeedData() {
   const mesActual = toLocalISO().substring(0, 7);
   const nowISO = new Date().toISOString();
