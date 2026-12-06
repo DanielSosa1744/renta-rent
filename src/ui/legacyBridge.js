@@ -20,6 +20,7 @@ import {
 } from './components/tabRouter.js';
 import {
   renderDashboard, renderGiftcards, cambiarPeriodo,
+  renderMovimientosAlert, dismissMovimientosAlert,
   renderDashPropSelector, toggleDashPropDropdown, cerrarDashPropDropdown, toggleFavoritaDash,
   toggleGiftcardsCustomize, moverGiftcardPaso, iniciarIntercambioGiftcard,
   abrirModalColorGiftcard, setGiftcardColorMode, onGiftcardCustomColorInput,
@@ -87,6 +88,7 @@ export function registerLegacyGlobals() {
     onHeaderGlobalSearch, closeHeaderSearch,
     // Dashboard
     renderDashboard, renderGiftcards, cambiarPeriodo,
+  renderMovimientosAlert, dismissMovimientosAlert,
     renderDashPropSelector, toggleDashPropDropdown, cerrarDashPropDropdown, toggleFavoritaDash,
     toggleGiftcardsCustomize, moverGiftcardPaso, iniciarIntercambioGiftcard,
     abrirModalColorGiftcard, setGiftcardColorMode, onGiftcardCustomColorInput,
