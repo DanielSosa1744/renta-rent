@@ -62,7 +62,8 @@
       <div class="brand-title">RentaRent <span id="app-version" style="font-size:0.68rem;font-weight:600;opacity:0.75;margin-left:4px;">v2.04</span></div>
       <div style="margin-left:auto; display:flex; align-items:center; gap:0.4rem;">
         <button id="install-pwa-btn" class="btn btn-primary btn-sm" style="display:none; padding:0.35rem 0.65rem; font-size:0.75rem;" onclick="instalarPWA()">Instalar App</button>
-        <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm cloud-sync-btn" onclick="switchTab('settings')" title="Configuración general, fiscal y backups" style="padding:0.4rem 0.65rem; font-size:0.78rem;">⚙️ Configuración</button>
+        <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm cloud-sync-btn" onclick="abrirModalCloudAuth()" title="Sincronización en la nube" style="padding:0.4rem 0.65rem; font-size:0.78rem;">☁️ Nube</button>
+        <button id="settings-nav-btn" type="button" class="btn btn-secondary btn-sm" onclick="switchTab('settings')" title="Configuración general, fiscal y backups" style="padding:0.4rem 0.65rem; font-size:0.78rem;">⚙️ Configuración</button>
         <button id="theme-toggle-btn" class="btn btn-secondary btn-sm" onclick="toggleTheme()" title="Alternar modo claro/oscuro" style="padding:0.4rem 0.65rem; font-size:1rem;">☀️</button>
       </div>
     </div>
