@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rentarent-v2.53';
+const CACHE_NAME = 'rentarent-v2.54';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const ASSETS = [
   './icon-512.png',
   './icon-192.jpg',
   './rentarent_logo.jpg',
+  './rentarent_logo.png',
   './css/app.bundle.css',
   './js/app.bundle.js',
   './js/vendor/chart.umd.min.js',
