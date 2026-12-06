@@ -252,6 +252,21 @@ export function setTipoPagoReserva(tipo) {
   actualizarRestaPagar();
 }
 
+function getMaxFutureMonthDate() {
+  const hoy = new Date();
+  return new Date(hoy.getFullYear(), hoy.getMonth() + 12, 1);
+}
+
+function getMaxFutureISO() {
+  const hoy = new Date();
+  return toLocalISO(new Date(hoy.getFullYear() + 1, hoy.getMonth(), hoy.getDate()));
+}
+
+function clampCalendarDate(dt) {
+  const maxDt = getMaxFutureMonthDate();
+  return dt > maxDt ? maxDt : dt;
+}
+
 export function renderResCalendario() {
   const grid = document.getElementById('res-cal-grid');
   const label = document.getElementById('res-cal-month-label');
@@ -266,7 +281,9 @@ export function renderResCalendario() {
   const sal = document.getElementById('res-salida')?.value || '';
   const propId = document.getElementById('res-propiedad')?.value || '';
   const editId = document.getElementById('res-id')?.value || '';
-  const propBookings = rentalService.getActiveBookingsForProperty(propId, editId);
+  const maxFutureISO = getMaxFutureISO();
+  const propBookings = rentalService.getActiveBookingsForProperty(propId, editId)
+    .filter(b => b.fechaEntrada <= maxFutureISO);
   const maxCheckout = (AppState.ui.resSelectStep === 1 && ent)
     ? rentalService.getMaxCheckoutDate(propId, ent, editId)
     : null;
@@ -407,7 +424,7 @@ export function onCambioPropiedadReserva({ preservePricing = false } = {}) {
 
 export function cambiarMesResCal(delta) {
   const f = AppState.ui.resCalFecha;
-  AppState.ui.resCalFecha = new Date(f.getFullYear(), f.getMonth() + delta, 1);
+  AppState.ui.resCalFecha = clampCalendarDate(new Date(f.getFullYear(), f.getMonth() + delta, 1));
   renderResCalendario();
   recalcularCostoReservaPorNoches(true);
 }
@@ -422,7 +439,12 @@ export function renderCalendarioPropiedad() {
   if (propMonthSel) propMonthSel.value = String(AppState.ui.calFechaActual.getMonth());
   if (propYearInp) propYearInp.value = String(AppState.ui.calFechaActual.getFullYear());
 
-  const propBookings = AppState.bookings.filter(b => b.propertyId === AppState.ui.propDetalleActualId && b.estado !== 'cancelado');
+  const maxFutureISO = getMaxFutureISO();
+  const propBookings = AppState.bookings.filter(
+    b => b.propertyId === AppState.ui.propDetalleActualId &&
+      b.estado !== 'cancelado' &&
+      b.fechaEntrada <= maxFutureISO
+  );
   const hlId = AppState.ui.highlightedBookingId;
 
   calendarEngine.buildMonthGrid(grid, label, AppState.ui.calFechaActual, (d, dateStr, hoyStr) => {
@@ -450,7 +472,7 @@ export function renderCalendarioPropiedad() {
 
 export function cambiarMesCalendario(delta) {
   const f = AppState.ui.calFechaActual;
-  AppState.ui.calFechaActual = new Date(f.getFullYear(), f.getMonth() + delta, 1);
+  AppState.ui.calFechaActual = clampCalendarDate(new Date(f.getFullYear(), f.getMonth() + delta, 1));
   renderCalendarioPropiedad();
 }
 
@@ -465,12 +487,13 @@ export function irAMesAnioCalendario(calType) {
     ? parsedYear
     : current.getFullYear();
 
+  const target = clampCalendarDate(new Date(year, month, 1));
   if (isRes) {
-    AppState.ui.resCalFecha = new Date(year, month, 1);
+    AppState.ui.resCalFecha = target;
     renderResCalendario();
     recalcularCostoReservaPorNoches(true);
   } else {
-    AppState.ui.calFechaActual = new Date(year, month, 1);
+    AppState.ui.calFechaActual = target;
     renderCalendarioPropiedad();
   }
 }
