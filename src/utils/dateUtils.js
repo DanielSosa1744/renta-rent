@@ -19,10 +19,14 @@ export function calcularNoches(f1, f2) {
   return Math.max(0, Math.round((d2 - d1) / 86400000));
 }
 
+const MESES_ABREV = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
 export function formatFechaAR(isoStr) {
-  if (!isoStr || !isoStr.includes('-')) return isoStr || '--/--/----';
+  if (!isoStr || !isoStr.includes('-')) return isoStr || '-- --- ----';
   const [y, m, d] = isoStr.split('-');
-  return `${d}-${m}-${y}`;
+  const mIdx = parseInt(m, 10) - 1;
+  const mesTxt = MESES_ABREV[mIdx] || m;
+  return `${d} ${mesTxt} ${y}`;
 }
 
 export function getRangoFechas(preset, customDesde, customHasta) {
