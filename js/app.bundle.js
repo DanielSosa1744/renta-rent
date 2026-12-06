@@ -441,6 +441,7 @@ function migrateProperties(props = []) {
       unidad: p.unidad || '',
       estadoOperativo,
       activa: estadoOperativo === 'activo',
+      favorita: Boolean(p.favorita),
       contratosHistorial: Array.isArray(p.contratosHistorial) ? p.contratosHistorial : [],
       ajusteManual: p.ajusteManual ?? p.ajusteIndice ?? '',
       icalExportToken: p.icalExportToken || '',
@@ -2095,6 +2096,23 @@ const propertyService = {
 
   getTemporarioAptProperties() {
     return AppState.properties.filter(p => p.estadoOperativo === 'activo' && p.modalidad !== 'largo_plazo');
+  },
+
+  getFeaturedProperties() {
+    const visibles = this.getVisibleProperties();
+    const favoritas = visibles.filter(p => Boolean(p.favorita));
+    if (favoritas.length > 0) return favoritas;
+    const activas = visibles.filter(p => p.estadoOperativo === 'activo');
+    return activas.length > 0 ? activas : visibles;
+  },
+
+  toggleFavorite(id) {
+    const p = this.getById(id);
+    if (!p) return null;
+    p.favorita = !Boolean(p.favorita);
+    p.fechaActualizacion = new Date().toISOString();
+    AppState.saveCore();
+    return p;
   },
 
   upsert(data) {
@@ -3760,9 +3778,10 @@ function renderGiftcards() {
   grid.innerHTML = '';
   updateCustomizeHeaderUI();
 
-  const visibles = AppState.properties.filter(p => p.estadoOperativo !== 'archivado');
+  const visibles = propertyService.getFeaturedProperties();
+  renderDashPropSelector();
   if (visibles.length === 0) {
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:1rem;">No hay alojamientos activos. Crea uno con "+ Nuevo Alojamiento".</div>';
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:1rem;">No hay alojamientos activos. Crea uno desde "Propiedades ▾".</div>';
     return;
   }
 
@@ -4103,7 +4122,7 @@ function renderDashboard(opts) {
       const fechas = `${formatFechaAR(b.fechaEntrada)} - ${formatFechaAR(b.fechaSalida)}`;
       const nombreOCanal = b.huesped || b.canal || 'Reserva';
       return `
-        <div class="list-card dash-res-card" onclick="editarReserva('${b.id}')">
+        <div class="list-card dash-res-card" onclick="irAReservaDesdeDashboard('${b.id}')" title="Ver reserva en Reservas">
           <div class="dash-res-line">
             <strong class="dash-res-prop">${propNombre}</strong>
             <span class="dash-res-sep">•</span>
@@ -4122,6 +4141,67 @@ function cambiarPeriodo(periodo, el) {
   document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
   if (el) el.classList.add('active');
   renderDashboard({ skipGiftcards: true });
+}
+
+function renderDashPropSelector() {
+  const listEl = document.getElementById('dash-prop-dropdown-list');
+  const labelEl = document.getElementById('dash-prop-btn-label');
+  if (!listEl) return;
+
+  const props = propertyService.getVisibleProperties();
+  const favCount = props.filter(p => Boolean(p.favorita)).length;
+  if (labelEl) {
+    labelEl.textContent = favCount > 0 ? `🏠 Propiedades (${favCount} ★)` : `🏠 Propiedades (${props.length})`;
+  }
+
+  let html = '';
+  if (props.length === 0) {
+    html += '<div class="dash-prop-empty">Sin alojamientos cargados</div>';
+  } else {
+    html += '<div class="dash-prop-hint">Tocá ★ para mostrar como giftcard en Inicio</div>';
+    props.forEach(p => {
+      const isFav = Boolean(p.favorita);
+      const isMaint = p.estadoOperativo === 'mantenimiento';
+      html += `
+        <div class="dash-prop-item" onclick="toggleFavoritaDash('${p.id}')">
+          <div class="dash-prop-item-info">
+            <span class="dash-prop-item-name">${p.nombre}</span>
+            <span class="dash-prop-item-sub">${p.tipo || 'Alojamiento'}${isMaint ? ' • Mantenimiento' : ''}</span>
+          </div>
+          <button type="button" class="dash-prop-fav-btn ${isFav ? 'is-fav' : ''}" title="${isFav ? 'Quitar de favoritos' : 'Marcar como favorito'}" onclick="event.stopPropagation(); toggleFavoritaDash('${p.id}')">
+            ${isFav ? '★' : '☆'}
+          </button>
+        </div>
+      `;
+    });
+  }
+  html += `
+    <div class="dash-prop-footer">
+      <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="cerrarDashPropDropdown(); abrirModalPropiedad();">+ Nuevo Alojamiento</button>
+    </div>
+  `;
+  listEl.innerHTML = html;
+}
+
+function toggleDashPropDropdown(forceClose = false) {
+  const menu = document.getElementById('dash-prop-dropdown-menu');
+  if (!menu) return;
+  if (forceClose) {
+    menu.classList.remove('open');
+    return;
+  }
+  renderDashPropSelector();
+  menu.classList.toggle('open');
+}
+
+function cerrarDashPropDropdown() {
+  toggleDashPropDropdown(true);
+}
+
+function toggleFavoritaDash(propId) {
+  propertyService.toggleFavorite(propId);
+  renderDashPropSelector();
+  renderGiftcards();
 }
 
 /* === src/ui/components/financeTableView.js === */
@@ -4908,9 +4988,10 @@ function renderReservas() {
       const costoTotalShow = esCancelada ? 0 : (b.costoTotal || rent.bruto);
       const restaPagarShow = esCancelada ? 0 : Math.max(0, costoTotalShow - rent.bruto);
 
+      const isHighlighted = AppState.ui.highlightedBookingId === b.id;
       return `
-        <div class="list-card${esCancelada ? ' is-canceled' : ''}">
-          <details class="res-card-details">
+        <div class="list-card${esCancelada ? ' is-canceled' : ''}${isHighlighted ? ' reserva-highlighted' : ''}" data-booking-id="${b.id}">
+          <details class="res-card-details"${isHighlighted ? ' open' : ''}>
             <summary class="res-card-summary">
               <div style="min-width:0; flex:1;">
                 <div class="list-card-title" style="margin-bottom:2px;">${propLabel}</div>
@@ -4949,6 +5030,45 @@ function renderReservas() {
         </div>
       `;
     }).join('');
+}
+
+function irAReservaDesdeDashboard(bookingId) {
+  const b = AppState.bookings.find(x => x.id === bookingId);
+  if (!b) return;
+  AppState.ui.highlightedBookingId = bookingId;
+  AppState.ui.inquilinosSubtab = 'reservas';
+
+  const btnRes = document.getElementById('btn-subtab-reservas');
+  const btnCon = document.getElementById('btn-subtab-contratos');
+  const wrapRes = document.getElementById('subtab-reservas-wrap');
+  const wrapCon = document.getElementById('subtab-contratos-wrap');
+  if (btnRes) btnRes.classList.add('active');
+  if (btnCon) btnCon.classList.remove('active');
+  if (wrapRes) wrapRes.style.display = 'block';
+  if (wrapCon) wrapCon.style.display = 'none';
+
+  const fProp = document.getElementById('filtro-reserva-prop');
+  const fCanal = document.getElementById('filtro-reserva-canal');
+  const fNoches = document.getElementById('filtro-reserva-noches');
+  const fEstado = document.getElementById('filtro-reserva-estado');
+  if (fProp) fProp.value = '';
+  if (fCanal) fCanal.value = '';
+  if (fNoches) fNoches.value = '';
+  if (fEstado) {
+    const st = rentalService.getStatus(b, toLocalISO());
+    fEstado.value = (st.key === 'proximo' || st.key === 'en_curso') ? 'activas' : 'todas';
+  }
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
+
+  switchTab('reservas');
+  renderReservas();
+
+  requestAnimationFrame(() => {
+    const el = document.querySelector(`#reservas-list [data-booking-id="${bookingId}"]`);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  });
 }
 
 function actualizarRestaPagar() {
@@ -7299,6 +7419,7 @@ function registerLegacyGlobals() {
     switchTab, renderIfActive, poblarSelectsPropiedades, actualizarSelectReservaGasto, poblarSelectAnios,
     // Dashboard
     renderDashboard, renderGiftcards, cambiarPeriodo,
+    renderDashPropSelector, toggleDashPropDropdown, cerrarDashPropDropdown, toggleFavoritaDash,
     toggleGiftcardsCustomize, moverGiftcardPaso, iniciarIntercambioGiftcard,
     abrirModalColorGiftcard, setGiftcardColorMode, onGiftcardCustomColorInput,
     resetGiftcardColor, saveGiftcardColor,
@@ -7314,7 +7435,7 @@ function registerLegacyGlobals() {
     quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
     exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
     // Rentals, Calendar & Tickets
-    renderReservas, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
+    renderReservas, irAReservaDesdeDashboard, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
     abrirModalReserva, guardarReserva, editarReserva, cancelarReserva, eliminarReserva,
     setTipoPagoReserva, actualizarRestaPagar,
     abrirArchivoTickets, renderArchivoTickets, debouncedRenderArchivoTickets,
@@ -7391,6 +7512,13 @@ window.addEventListener('DOMContentLoaded', () => {
   renderDashboard();
   AppState.ui.tabRenderedVersion.dashboard = AppState.ui.dataVersion;
   initCloudSyncUI();
+  document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('dash-prop-selector');
+    const menu = document.getElementById('dash-prop-dropdown-menu');
+    if (menu && menu.classList.contains('open') && wrap && !wrap.contains(e.target)) {
+      menu.classList.remove('open');
+    }
+  });
 });
 
 })();

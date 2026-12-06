@@ -14,6 +14,7 @@ export function migrateProperties(props = []) {
       unidad: p.unidad || '',
       estadoOperativo,
       activa: estadoOperativo === 'activo',
+      favorita: Boolean(p.favorita),
       contratosHistorial: Array.isArray(p.contratosHistorial) ? p.contratosHistorial : [],
       ajusteManual: p.ajusteManual ?? p.ajusteIndice ?? '',
       icalExportToken: p.icalExportToken || '',

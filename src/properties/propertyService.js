@@ -18,6 +18,23 @@ export const propertyService = {
     return AppState.properties.filter(p => p.estadoOperativo === 'activo' && p.modalidad !== 'largo_plazo');
   },
 
+  getFeaturedProperties() {
+    const visibles = this.getVisibleProperties();
+    const favoritas = visibles.filter(p => Boolean(p.favorita));
+    if (favoritas.length > 0) return favoritas;
+    const activas = visibles.filter(p => p.estadoOperativo === 'activo');
+    return activas.length > 0 ? activas : visibles;
+  },
+
+  toggleFavorite(id) {
+    const p = this.getById(id);
+    if (!p) return null;
+    p.favorita = !Boolean(p.favorita);
+    p.fechaActualizacion = new Date().toISOString();
+    AppState.saveCore();
+    return p;
+  },
+
   upsert(data) {
     const nowISO = new Date().toISOString();
     const idx = AppState.properties.findIndex(p => p.id === data.id);

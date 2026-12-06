@@ -40,4 +40,11 @@ window.addEventListener('DOMContentLoaded', () => {
   renderDashboard();
   AppState.ui.tabRenderedVersion.dashboard = AppState.ui.dataVersion;
   initCloudSyncUI();
+  document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('dash-prop-selector');
+    const menu = document.getElementById('dash-prop-dropdown-menu');
+    if (menu && menu.classList.contains('open') && wrap && !wrap.contains(e.target)) {
+      menu.classList.remove('open');
+    }
+  });
 });

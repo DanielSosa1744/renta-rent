@@ -1048,6 +1048,92 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
       color: #0F172A;
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
     }
+.list-card.reserva-highlighted {
+  border: 2px solid var(--accent-primary) !important;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.dash-prop-selector {
+  position: relative;
+}
+.dash-prop-dropdown-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 265px;
+  max-width: 320px;
+  background: var(--bg-card-solid);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  z-index: 220;
+  overflow: hidden;
+}
+.dash-prop-dropdown-menu.open {
+  display: block;
+}
+.dash-prop-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  padding: 0.45rem 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.02);
+}
+.dash-prop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border-color);
+}
+.dash-prop-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+body.light-mode .dash-prop-item:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+.dash-prop-item-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dash-prop-item-name {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-prop-item-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.dash-prop-fav-btn {
+  background: transparent;
+  border: none;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 0.2rem 0.3rem;
+}
+.dash-prop-fav-btn.is-fav {
+  color: #f59e0b;
+}
+.dash-prop-empty {
+  padding: 0.75rem;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.dash-prop-footer {
+  padding: 0.6rem 0.75rem;
+  background: rgba(0, 0, 0, 0.06);
+}
     .metrics-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);

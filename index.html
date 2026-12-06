@@ -95,10 +95,16 @@
       <!-- GIFTCARDS DE ALOJAMIENTOS -->
       <div class="giftcards-header">
         <h2>Mis Alojamientos</h2>
-        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
           <button id="giftcards-customize-btn" type="button" class="btn btn-secondary btn-sm" onclick="toggleGiftcardsCustomize()">🎨 Personalizar</button>
-          <button class="btn btn-secondary btn-sm" onclick="switchTab('finanzas')">Finanzas</button>
-          <button class="btn btn-secondary btn-sm" onclick="abrirModalPropiedad()">+ Nuevo Alojamiento</button>
+          <div id="dash-prop-selector" class="dash-prop-selector">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleDashPropDropdown()">
+              <span id="dash-prop-btn-label">🏠 Propiedades</span> ▾
+            </button>
+            <div id="dash-prop-dropdown-menu" class="dash-prop-dropdown-menu">
+              <div id="dash-prop-dropdown-list"></div>
+            </div>
+          </div>
         </div>
       </div>
       <div id="giftcards-customize-hint" class="giftcards-customize-hint" style="display:none;"></div>
@@ -156,7 +162,7 @@
     </div>
 
     <!-- ========================================== -->
-    <!-- TAB 2: INQUILINOS (RESERVAS & CONTRATOS) -->
+    <!-- TAB 2: RESERVAS & CONTRATOS -->
     <!-- ========================================== -->
     <div id="tab-reservas" class="tab-content">
       <div class="segmented-toggle" style="margin-bottom: 1rem;">
@@ -344,7 +350,10 @@
     <div class="card">
       <div class="card-title">
         <span>Estadísticas</span>
-        <button class="btn btn-primary btn-sm" onclick="switchTab('finanzas')">Finanzas & Planilla Excel</button>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="switchTab('finanzas')">Finanzas & Planilla Excel</button>
+          <button class="btn btn-secondary btn-sm" onclick="switchTab('reportes')">Reportes & Exportar</button>
+        </div>
       </div>
       <div class="global-filter-bar" id="est-filter-bar">
         <button type="button" class="period-btn" onclick="aplicarFiltroEstadisticas('mes', this)">Mes</button>
@@ -400,7 +409,7 @@
         <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
           <button class="btn btn-secondary btn-sm" onclick="abrirArchivoTickets()">Archivo Tickets</button>
           <button class="btn btn-secondary btn-sm" onclick="exportarExcelCSV()">Exportar Excel CSV</button>
-          <button class="btn btn-secondary btn-sm" onclick="switchTab('dashboard')">&larr; Volver</button>
+          <button class="btn btn-secondary btn-sm" onclick="switchTab('graficos')">&larr; Estadísticas</button>
         </div>
       </div>
 
@@ -473,8 +482,8 @@
       Inicio
     </button>
     <button class="nav-item" onclick="switchTab('reservas', this)">
-      <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
-      Inquilinos
+      <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
+      Reservas
     </button>
     <button class="nav-add-btn" onclick="abrirModalReserva()" title="Nueva Reserva">+</button>
     <button class="nav-item" onclick="switchTab('gastos', this)">

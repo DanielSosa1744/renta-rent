@@ -101,9 +101,10 @@ export function renderReservas() {
       const costoTotalShow = esCancelada ? 0 : (b.costoTotal || rent.bruto);
       const restaPagarShow = esCancelada ? 0 : Math.max(0, costoTotalShow - rent.bruto);
 
+      const isHighlighted = AppState.ui.highlightedBookingId === b.id;
       return `
-        <div class="list-card${esCancelada ? ' is-canceled' : ''}">
-          <details class="res-card-details">
+        <div class="list-card${esCancelada ? ' is-canceled' : ''}${isHighlighted ? ' reserva-highlighted' : ''}" data-booking-id="${b.id}">
+          <details class="res-card-details"${isHighlighted ? ' open' : ''}>
             <summary class="res-card-summary">
               <div style="min-width:0; flex:1;">
                 <div class="list-card-title" style="margin-bottom:2px;">${propLabel}</div>
@@ -142,6 +143,45 @@ export function renderReservas() {
         </div>
       `;
     }).join('');
+}
+
+export function irAReservaDesdeDashboard(bookingId) {
+  const b = AppState.bookings.find(x => x.id === bookingId);
+  if (!b) return;
+  AppState.ui.highlightedBookingId = bookingId;
+  AppState.ui.inquilinosSubtab = 'reservas';
+
+  const btnRes = document.getElementById('btn-subtab-reservas');
+  const btnCon = document.getElementById('btn-subtab-contratos');
+  const wrapRes = document.getElementById('subtab-reservas-wrap');
+  const wrapCon = document.getElementById('subtab-contratos-wrap');
+  if (btnRes) btnRes.classList.add('active');
+  if (btnCon) btnCon.classList.remove('active');
+  if (wrapRes) wrapRes.style.display = 'block';
+  if (wrapCon) wrapCon.style.display = 'none';
+
+  const fProp = document.getElementById('filtro-reserva-prop');
+  const fCanal = document.getElementById('filtro-reserva-canal');
+  const fNoches = document.getElementById('filtro-reserva-noches');
+  const fEstado = document.getElementById('filtro-reserva-estado');
+  if (fProp) fProp.value = '';
+  if (fCanal) fCanal.value = '';
+  if (fNoches) fNoches.value = '';
+  if (fEstado) {
+    const st = rentalService.getStatus(b, toLocalISO());
+    fEstado.value = (st.key === 'proximo' || st.key === 'en_curso') ? 'activas' : 'todas';
+  }
+  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
+
+  switchTab('reservas');
+  renderReservas();
+
+  requestAnimationFrame(() => {
+    const el = document.querySelector(`#reservas-list [data-booking-id="${bookingId}"]`);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  });
 }
 
 export function actualizarRestaPagar() {
