@@ -64,16 +64,6 @@
             <img class="brand-logo-img" src="rentarent_logo.jpg" alt="RentaRent Logo" />
             <div class="brand-title">RentaRent <span id="app-version" style="font-size:0.68rem;font-weight:600;opacity:0.75;margin-left:2px;">v2.04</span></div>
           </div>
-          <div id="dash-prop-selector" class="dash-prop-selector">
-            <button type="button" class="btn btn-secondary btn-sm header-icon-btn header-icon-badge-btn" onclick="toggleDashPropDropdown()" title="Propiedades y Favoritos" aria-label="Propiedades y Favoritos">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
-              <span id="dash-prop-btn-label" class="header-prop-count"></span>
-              <span style="font-size:0.65rem; opacity:0.8;">▾</span>
-            </button>
-            <div id="dash-prop-dropdown-menu" class="dash-prop-dropdown-menu" style="left:0; right:auto;">
-              <div id="dash-prop-dropdown-list"></div>
-            </div>
-          </div>
         </div>
 
         <div id="header-search-wrap" class="header-search-wrap">
@@ -86,9 +76,6 @@
 
         <div class="header-actions-group">
           <button id="install-pwa-btn" class="btn btn-primary btn-sm" style="display:none; padding:0.35rem 0.6rem; font-size:0.75rem;" onclick="instalarPWA()">Instalar</button>
-          <button type="button" class="btn btn-primary btn-sm header-icon-btn" onclick="abrirModalReserva()" title="Nueva Reserva" aria-label="Nueva Reserva">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-          </button>
           <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm header-icon-btn cloud-sync-btn" onclick="abrirModalCloudAuth()" title="Sincronización en la nube" aria-label="Sincronización en la nube">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>
           </button>
@@ -108,6 +95,14 @@
           <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
           <span>Reservas</span>
         </button>
+        <button type="button" class="header-nav-item" id="btn-nav-prop-fav" onclick="toggleDashPropDropdown()" title="Propiedades y Favoritos">
+          <svg viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+          <span>Prop. Fav <small id="dash-prop-btn-label" style="opacity:0.85;"></small> ▾</span>
+        </button>
+        <button type="button" class="header-nav-item header-nav-add" onclick="abrirModalReserva()" title="Nueva Reserva">
+          <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+          <span>Nueva</span>
+        </button>
         <button type="button" class="header-nav-item" data-tab="gastos" onclick="switchTab('gastos', this)">
           <svg viewBox="0 0 24 24"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"/></svg>
           <span>Gastos</span>
@@ -121,6 +116,12 @@
           <span>Estadísticas</span>
         </button>
       </nav>
+
+      <div id="dash-prop-selector" class="dash-prop-selector-anchor">
+        <div id="dash-prop-dropdown-menu" class="dash-prop-dropdown-menu">
+          <div id="dash-prop-dropdown-list"></div>
+        </div>
+      </div>
     </div>
   </header>
 

@@ -47,8 +47,9 @@ window.addEventListener('DOMContentLoaded', () => {
   initCloudSyncUI();
   document.addEventListener('click', (e) => {
     const wrap = document.getElementById('dash-prop-selector');
+    const btnProp = document.getElementById('btn-nav-prop-fav');
     const menu = document.getElementById('dash-prop-dropdown-menu');
-    if (menu && menu.classList.contains('open') && wrap && !wrap.contains(e.target)) {
+    if (menu && menu.classList.contains('open') && wrap && !wrap.contains(e.target) && (!btnProp || !btnProp.contains(e.target))) {
       menu.classList.remove('open');
     }
     const sWrap = document.getElementById('header-search-wrap');
