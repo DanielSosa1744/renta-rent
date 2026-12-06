@@ -60,7 +60,16 @@
     <div class="brand" style="width:100%;">
       <img class="brand-logo-img" src="rentarent_logo.jpg" alt="RentaRent Logo" />
       <div class="brand-title">RentaRent <span id="app-version" style="font-size:0.68rem;font-weight:600;opacity:0.75;margin-left:4px;">v2.04</span></div>
-      <div style="margin-left:auto; display:flex; align-items:center; gap:0.4rem;">
+      <div style="margin-left:auto; display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; justify-content:flex-end;">
+        <div id="dash-prop-selector" class="dash-prop-selector">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="toggleDashPropDropdown()" style="padding:0.4rem 0.65rem; font-size:0.78rem;">
+            <span id="dash-prop-btn-label">🏠 Propiedades</span> ▾
+          </button>
+          <div id="dash-prop-dropdown-menu" class="dash-prop-dropdown-menu">
+            <div id="dash-prop-dropdown-list"></div>
+          </div>
+        </div>
+        <button id="billing-nav-btn" type="button" class="btn btn-secondary btn-sm" onclick="switchTab('billing')" title="Tickets y Facturación" style="padding:0.4rem 0.65rem; font-size:0.78rem;">🧾 Facturación</button>
         <button id="install-pwa-btn" class="btn btn-primary btn-sm" style="display:none; padding:0.35rem 0.65rem; font-size:0.75rem;" onclick="instalarPWA()">Instalar App</button>
         <button id="cloud-sync-btn" type="button" class="btn btn-secondary btn-sm cloud-sync-btn" onclick="abrirModalCloudAuth()" title="Sincronización en la nube" style="padding:0.4rem 0.65rem; font-size:0.78rem;">☁️ Nube</button>
         <button id="settings-nav-btn" type="button" class="btn btn-secondary btn-sm" onclick="switchTab('settings')" title="Configuración general, fiscal y backups" style="padding:0.4rem 0.65rem; font-size:0.78rem;">⚙️ Configuración</button>
@@ -98,14 +107,6 @@
         <h2>Mis Alojamientos</h2>
         <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
           <button id="giftcards-customize-btn" type="button" class="btn btn-secondary btn-sm" onclick="toggleGiftcardsCustomize()">🎨 Personalizar</button>
-          <div id="dash-prop-selector" class="dash-prop-selector">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleDashPropDropdown()">
-              <span id="dash-prop-btn-label">🏠 Propiedades</span> ▾
-            </button>
-            <div id="dash-prop-dropdown-menu" class="dash-prop-dropdown-menu">
-              <div id="dash-prop-dropdown-list"></div>
-            </div>
-          </div>
         </div>
       </div>
       <div id="giftcards-customize-hint" class="giftcards-customize-hint" style="display:none;"></div>

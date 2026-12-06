@@ -1067,7 +1067,7 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
   border: 1px solid var(--border-color);
   border-radius: 12px;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
-  z-index: 220;
+  z-index: 350;
   overflow: hidden;
 }
 .dash-prop-dropdown-menu.open {
