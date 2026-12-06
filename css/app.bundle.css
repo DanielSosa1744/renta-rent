@@ -458,6 +458,9 @@
       background: #ecfdf5 !important;
       color: #065f46 !important;
     }
+    .mobile-bottom-dock {
+      display: none !important;
+    }
     @media (max-width: 640px) {
       .header-top-bar {
         flex-wrap: wrap;
@@ -468,14 +471,23 @@
         flex: 1 1 100%;
         max-width: 100%;
       }
+      .header-nav-mobile-docked {
+        display: none !important;
+      }
       .header-nav-item {
         min-width: 98px;
-        padding: 0.7rem 1rem;
+        padding: 0.65rem 1rem;
         font-size: 0.9rem;
       }
       .header-nav-item svg {
         width: 26px;
         height: 26px;
+      }
+      .mobile-bottom-dock {
+        display: flex !important;
+      }
+      body {
+        padding-bottom: 92px;
       }
     }
     .brand {
