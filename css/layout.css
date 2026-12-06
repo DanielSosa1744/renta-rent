@@ -1,6 +1,6 @@
 /* ---- HEADER PROFESIONAL (2 FILAS ESTILO EXTRANET) ---- */
     .app-header {
-      background: linear-gradient(180deg, #002b6b 0%, #003580 100%);
+      background: linear-gradient(180deg, #163d61 0%, #165564 52%, #12705e 100%);
       border-bottom: 1px solid rgba(255, 255, 255, 0.14);
       position: sticky;
       top: 0;
