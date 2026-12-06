@@ -55,21 +55,21 @@ function updateHeaderCloudButton(status) {
   const btn = document.getElementById('cloud-sync-btn');
   if (!btn) return;
   if (!status.configured) {
-    btn.textContent = '☁️ Local';
+    btn.title = 'Modo Local (Nube no configurada)';
     btn.classList.remove('is-connected', 'is-syncing');
     return;
   }
   if (status.syncing) {
-    btn.textContent = '🔄 Sync...';
+    btn.title = 'Sincronizando con la nube...';
     btn.classList.add('is-syncing');
     return;
   }
   btn.classList.remove('is-syncing');
   if (status.user) {
-    btn.textContent = status.online ? '☁️ Conectado' : '☁️ Offline';
+    btn.title = status.online ? 'Nube conectada' : 'Sin conexión (Offline)';
     btn.classList.toggle('is-connected', status.online);
   } else {
-    btn.textContent = '⚙️ Configuración';
+    btn.title = 'Iniciar sesión en la nube';
     btn.classList.remove('is-connected');
   }
 }

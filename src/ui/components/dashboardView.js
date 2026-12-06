@@ -536,7 +536,7 @@ export function renderDashPropSelector() {
   const props = propertyService.getVisibleProperties();
   const favCount = props.filter(p => Boolean(p.favorita)).length;
   if (labelEl) {
-    labelEl.textContent = favCount > 0 ? `🏠 Propiedades (${favCount} ★)` : `🏠 Propiedades (${props.length})`;
+    labelEl.textContent = favCount > 0 ? `${favCount}★` : `${props.length}`;
   }
 
   let html = '';
