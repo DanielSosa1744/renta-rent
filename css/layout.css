@@ -127,11 +127,11 @@
       display: flex;
       align-items: stretch;
       justify-content: safe center;
-      gap: 0.35rem;
+      gap: 0.45rem;
       overflow-x: auto;
       scrollbar-width: none;
       -ms-overflow-style: none;
-      padding-top: 0.1rem;
+      padding-top: 0.15rem;
     }
     .header-nav-bar::-webkit-scrollbar {
       display: none;
@@ -142,14 +142,14 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 0.32rem;
-      padding: 0.65rem 1.2rem;
-      min-width: 96px;
+      gap: 0.4rem;
+      padding: 0.85rem 1.55rem;
+      min-width: 124px;
       background: transparent;
       border: none;
       border-bottom: 3px solid transparent;
-      color: rgba(255, 255, 255, 0.85);
-      font-size: 0.84rem;
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 1rem;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
@@ -165,15 +165,36 @@
       color: #ffffff;
       border-bottom-color: #ffffff;
     }
-    body.light-mode .header-nav-item.active {
-      background: #ffffff;
-      color: #003580;
-      border-bottom-color: #0ea5e9;
-    }
     .header-nav-item svg {
-      width: 24px;
-      height: 24px;
+      width: 31px;
+      height: 31px;
       fill: currentColor;
+    }
+
+    /* Contrastes invertidos en Modo Claro (header blanco) */
+    body.light-mode .header-search-input {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+    body.light-mode .header-nav-item {
+      color: #334155;
+    }
+    body.light-mode .header-nav-item:hover {
+      background: #f1f5f9;
+      color: #003580;
+    }
+    body.light-mode .header-nav-item.active {
+      background: #eff6ff;
+      color: #003580;
+      border-bottom-color: #003580;
+    }
+    body.light-mode .header-nav-add {
+      color: #047857 !important;
+    }
+    body.light-mode .header-nav-add:hover {
+      background: #ecfdf5 !important;
+      color: #065f46 !important;
     }
 
     @media (max-width: 640px) {
@@ -187,13 +208,13 @@
         max-width: 100%;
       }
       .header-nav-item {
-        min-width: 78px;
-        padding: 0.55rem 0.8rem;
-        font-size: 0.76rem;
+        min-width: 98px;
+        padding: 0.7rem 1rem;
+        font-size: 0.9rem;
       }
       .header-nav-item svg {
-        width: 21px;
-        height: 21px;
+        width: 26px;
+        height: 26px;
       }
     }
 
