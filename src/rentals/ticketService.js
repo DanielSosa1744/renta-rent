@@ -236,23 +236,48 @@ export const ticketService = {
     }
     ctx.restore();
 
-    // Header: logo pequeño a la izquierda en línea con RentaRent centrado
+    // Header: nuevo logo geométrico a la izquierda en línea con RentaRent centrado
     ctx.save();
-    ctx.translate(22, 14);
-    ctx.scale(0.30, 0.30);
-    ctx.fillStyle = 'rgba(179,207,229,0.5)';
-    ctx.beginPath(); ctx.moveTo(16, 56); ctx.lineTo(60, 18); ctx.lineTo(104, 56); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(74,127,167,0.5)';
-    ctx.fillRect(26, 56, 34, 44);
-    ctx.fillStyle = 'rgba(80,168,142,0.5)';
-    ctx.fillRect(60, 56, 34, 44);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 6;
-    ctx.strokeStyle = '#1A3D63';
-    ctx.beginPath(); ctx.moveTo(14, 56); ctx.lineTo(60, 18); ctx.lineTo(106, 56); ctx.closePath(); ctx.stroke();
-    ctx.strokeStyle = '#4A7FA7';
-    ctx.beginPath(); ctx.moveTo(26, 56); ctx.lineTo(26, 100); ctx.lineTo(94, 100); ctx.lineTo(94, 56); ctx.stroke();
-    ctx.fillStyle = '#0A1931'; ctx.fillRect(50, 74, 20, 26);
-    ctx.fillStyle = '#FFC64F'; ctx.fillRect(53, 37, 14, 14);
+    ctx.translate(22, 13);
+    ctx.scale(0.32, 0.32);
+    // Fondo azul marino redondeado
+    ctx.fillStyle = '#0A1931';
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.lineTo(98, 0);
+    ctx.quadraticCurveTo(120, 0, 120, 22);
+    ctx.lineTo(120, 98);
+    ctx.quadraticCurveTo(120, 120, 98, 120);
+    ctx.lineTo(22, 120);
+    ctx.quadraticCurveTo(0, 120, 0, 98);
+    ctx.lineTo(0, 22);
+    ctx.quadraticCurveTo(0, 0, 22, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Chimenea + lado izquierdo (azul acero)
+    ctx.fillStyle = '#5c8ab5';
+    ctx.fillRect(28, 30, 10, 18);
+    ctx.beginPath();
+    ctx.moveTo(14, 62); ctx.lineTo(60, 22); ctx.lineTo(60, 34); ctx.lineTo(28, 62);
+    ctx.lineTo(28, 90); ctx.lineTo(42, 90); ctx.lineTo(42, 100); ctx.lineTo(18, 100);
+    ctx.lineTo(18, 62); ctx.closePath(); ctx.fill();
+    // Lado derecho techo + pared (celeste suave)
+    ctx.fillStyle = '#B3CFE5';
+    ctx.beginPath();
+    ctx.moveTo(60, 22); ctx.lineTo(106, 62); ctx.lineTo(92, 62); ctx.lineTo(60, 34);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(92, 62); ctx.lineTo(102, 62); ctx.lineTo(102, 100); ctx.lineTo(48, 100);
+    ctx.lineTo(48, 76); ctx.lineTo(58, 68); ctx.lineTo(58, 90); ctx.lineTo(92, 90);
+    ctx.closePath(); ctx.fill();
+    // Trazo verde esmeralda central
+    ctx.fillStyle = '#10b981';
+    ctx.beginPath();
+    ctx.moveTo(38, 100); ctx.lineTo(38, 62); ctx.lineTo(60, 44); ctx.lineTo(74, 56);
+    ctx.lineTo(48, 78); ctx.lineTo(48, 100); ctx.closePath(); ctx.fill();
+    // Ventana dorada
+    ctx.fillStyle = '#FFC64F';
+    ctx.fillRect(68, 66, 14, 14);
     ctx.restore();
 
     ctx.fillStyle = '#0f172a';
