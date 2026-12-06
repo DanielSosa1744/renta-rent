@@ -66,14 +66,18 @@ export const rentalService = {
         message: 'No se puede crear una reserva temporaria porque el alojamiento tiene un contrato de largo plazo vigente en esas fechas.'
       };
     }
-    const conflict = this.getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId);
-    if (conflict) {
-      const label = conflict.huesped || conflict.canal || 'Otra reserva';
-      return {
-        ok: false,
-        title: 'Fechas ocupadas',
-        message: `Las fechas seleccionadas se superponen con una reserva activa (${label}: ${formatFechaAR(conflict.fechaEntrada)} al ${formatFechaAR(conflict.fechaSalida)}).`
-      };
+    const existing = excludeId ? AppState.bookings.find(x => x.id === excludeId) : null;
+    const sameDatesAndProp = existing && existing.propertyId === propertyId && existing.fechaEntrada === fechaEntrada && existing.fechaSalida === fechaSalida;
+    if (!sameDatesAndProp) {
+      const conflict = this.getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId);
+      if (conflict) {
+        const label = conflict.huesped || conflict.canal || 'Otra reserva';
+        return {
+          ok: false,
+          title: 'Fechas ocupadas',
+          message: `Las fechas seleccionadas se superponen con una reserva activa (${label}: ${formatFechaAR(conflict.fechaEntrada)} al ${formatFechaAR(conflict.fechaSalida)}).`
+        };
+      }
     }
     return { ok: true };
   },

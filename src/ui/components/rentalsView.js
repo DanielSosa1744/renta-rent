@@ -807,26 +807,7 @@ export function generarTicketDesdeForm() {
   renderIfActive('reservas', renderReservas);
   renderIfActive('finanzas', renderFinanzasModulo);
   cerrarModal('modal-reserva');
-
-  const compNum = ticketService.obtenerSiguienteNroTicket();
-  const fechaHora = ticketService.obtenerFechaHoraTicket();
-  const senaFinal = (AppState.ui.tipoPagoReserva === 'total') ? total : sena;
-  const tipoDefault = (AppState.ui.tipoPagoReserva === 'parcial' || (total > 0 && senaFinal < total)) ? 'anticipo' : 'total';
-  abrirModalTicketConDatos({
-    bookingId: id,
-    compNum,
-    fechaHora,
-    propNombre: p ? p.nombre : 'Propiedad',
-    propDireccion: p && p.direccion ? p.direccion : '',
-    huesped,
-    cantHuespedes,
-    noches,
-    fechaEntrada,
-    fechaSalida,
-    canal,
-    total,
-    senaFinal
-  }, tipoDefault);
+  generarTicketReserva(id);
 }
 
 export function generarTicketReserva(id) {

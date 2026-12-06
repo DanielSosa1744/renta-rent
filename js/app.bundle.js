@@ -2540,14 +2540,18 @@ const rentalService = {
         message: 'No se puede crear una reserva temporaria porque el alojamiento tiene un contrato de largo plazo vigente en esas fechas.'
       };
     }
-    const conflict = this.getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId);
-    if (conflict) {
-      const label = conflict.huesped || conflict.canal || 'Otra reserva';
-      return {
-        ok: false,
-        title: 'Fechas ocupadas',
-        message: `Las fechas seleccionadas se superponen con una reserva activa (${label}: ${formatFechaAR(conflict.fechaEntrada)} al ${formatFechaAR(conflict.fechaSalida)}).`
-      };
+    const existing = excludeId ? AppState.bookings.find(x => x.id === excludeId) : null;
+    const sameDatesAndProp = existing && existing.propertyId === propertyId && existing.fechaEntrada === fechaEntrada && existing.fechaSalida === fechaSalida;
+    if (!sameDatesAndProp) {
+      const conflict = this.getConflictingBooking(propertyId, fechaEntrada, fechaSalida, excludeId);
+      if (conflict) {
+        const label = conflict.huesped || conflict.canal || 'Otra reserva';
+        return {
+          ok: false,
+          title: 'Fechas ocupadas',
+          message: `Las fechas seleccionadas se superponen con una reserva activa (${label}: ${formatFechaAR(conflict.fechaEntrada)} al ${formatFechaAR(conflict.fechaSalida)}).`
+        };
+      }
     }
     return { ok: true };
   },
@@ -6006,26 +6010,7 @@ function generarTicketDesdeForm() {
   renderIfActive('reservas', renderReservas);
   renderIfActive('finanzas', renderFinanzasModulo);
   cerrarModal('modal-reserva');
-
-  const compNum = ticketService.obtenerSiguienteNroTicket();
-  const fechaHora = ticketService.obtenerFechaHoraTicket();
-  const senaFinal = (AppState.ui.tipoPagoReserva === 'total') ? total : sena;
-  const tipoDefault = (AppState.ui.tipoPagoReserva === 'parcial' || (total > 0 && senaFinal < total)) ? 'anticipo' : 'total';
-  abrirModalTicketConDatos({
-    bookingId: id,
-    compNum,
-    fechaHora,
-    propNombre: p ? p.nombre : 'Propiedad',
-    propDireccion: p && p.direccion ? p.direccion : '',
-    huesped,
-    cantHuespedes,
-    noches,
-    fechaEntrada,
-    fechaSalida,
-    canal,
-    total,
-    senaFinal
-  }, tipoDefault);
+  generarTicketReserva(id);
 }
 
 function generarTicketReserva(id) {
