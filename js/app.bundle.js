@@ -4612,13 +4612,33 @@ function dismissMovimientosAlert() {
   try {
     localStorage.setItem(MOV_ALERT_DISMISSED_KEY, hoyStr);
   } catch (e) {}
-  const el = document.getElementById('dash-movimientos-alert');
-  if (el) el.style.display = 'none';
+  cerrarModal('modal-movimientos-alert');
+}
+
+function buildMovimientosHeadline(counts) {
+  const partes = [];
+  if (counts.outHoy === 1) partes.push('una salida hoy');
+  else if (counts.outHoy > 1) partes.push(`${counts.outHoy} salidas hoy`);
+
+  if (counts.inHoy === 1) partes.push('una entrada hoy');
+  else if (counts.inHoy > 1) partes.push(`${counts.inHoy} entradas hoy`);
+
+  if (counts.outManana === 1) partes.push('una salida mañana');
+  else if (counts.outManana > 1) partes.push(`${counts.outManana} salidas mañana`);
+
+  if (counts.inManana === 1) partes.push('una entrada mañana');
+  else if (counts.inManana > 1) partes.push(`${counts.inManana} entradas mañana`);
+
+  if (partes.length === 1) return `Tenés ${partes[0]}`;
+  if (partes.length === 2) return `Tenés ${partes[0]} y ${partes[1]}`;
+  return `Tenés ${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
 }
 
 function renderMovimientosAlert() {
-  const el = document.getElementById('dash-movimientos-alert');
-  if (!el) return;
+  const modalEl = document.getElementById('modal-movimientos-alert');
+  const headlineEl = document.getElementById('mov-alert-headline');
+  const sublistEl = document.getElementById('mov-alert-sublist');
+  if (!modalEl || !headlineEl || !sublistEl) return;
 
   const hoy = new Date();
   const hoyStr = toLocalISO(hoy);
@@ -4627,67 +4647,41 @@ function renderMovimientosAlert() {
 
   try {
     if (localStorage.getItem(MOV_ALERT_DISMISSED_KEY) === hoyStr) {
-      el.style.display = 'none';
+      cerrarModal('modal-movimientos-alert');
       return;
     }
   } catch (e) {}
 
   const activas = AppState.bookings.filter(b => b.estado !== 'cancelado');
   const items = [];
+  const counts = { outHoy: 0, inHoy: 0, outManana: 0, inManana: 0 };
 
   activas.forEach(b => {
     const fEntrada = String(b.fechaEntrada || '').slice(0, 10);
     const fSalida = String(b.fechaSalida || '').slice(0, 10);
-    if (fSalida === hoyStr) items.push({ orden: 1, cls: 'checkout-hoy', label: 'Sale hoy', isCheckin: false, b });
-    if (fEntrada === hoyStr) items.push({ orden: 2, cls: 'checkin-hoy', label: 'Entra hoy', isCheckin: true, b });
-    if (fSalida === mananaStr) items.push({ orden: 3, cls: 'manana', label: 'Sale mañana', isCheckin: false, b });
-    if (fEntrada === mananaStr) items.push({ orden: 4, cls: 'manana', label: 'Entra mañana', isCheckin: true, b });
+    if (fSalida === hoyStr) { counts.outHoy++; items.push({ orden: 1, tag: 'Salida hoy', b }); }
+    if (fEntrada === hoyStr) { counts.inHoy++; items.push({ orden: 2, tag: 'Entrada hoy', b }); }
+    if (fSalida === mananaStr) { counts.outManana++; items.push({ orden: 3, tag: 'Salida mañana', b }); }
+    if (fEntrada === mananaStr) { counts.inManana++; items.push({ orden: 4, tag: 'Entrada mañana', b }); }
   });
 
   if (items.length === 0) {
-    el.style.display = 'none';
-    el.innerHTML = '';
+    cerrarModal('modal-movimientos-alert');
     return;
   }
 
   items.sort((a, b) => a.orden - b.orden);
   const propMap = new Map(AppState.properties.map(p => [p.id, p]));
 
-  const rowsHtml = items.map(item => {
-    const { b, cls, label, isCheckin } = item;
+  headlineEl.textContent = buildMovimientosHeadline(counts);
+  sublistEl.innerHTML = items.map(({ tag, b }) => {
     const prop = propMap.get(b.propertyId);
     const propNombre = escHtml(prop ? prop.nombre : 'Propiedad');
     const huesped = escHtml(b.huesped || b.canal || 'Reserva');
-    const noches = isCheckin ? calcularNoches(b.fechaEntrada, b.fechaSalida) : 0;
-    const saldo = isCheckin ? Math.max(0, (b.costoTotal || 0) - (b.importeCobrado || 0)) : 0;
-    const detalleExtra = isCheckin && noches > 0 ? ` · ${noches} noche${noches === 1 ? '' : 's'}` : '';
-    const saldoHtml = saldo > 0
-      ? `<span class="movements-alert-saldo">Resta ${fmtMonto(saldo)}</span>`
-      : '';
-
-    return `
-      <div class="movements-alert-row" onclick="irAReservaDesdeDashboard('${escHtml(b.id)}')" title="Ver reserva">
-        <div class="movements-alert-main">
-          <span class="movements-alert-badge ${cls}">${label}</span>
-          <span class="movements-alert-prop">${propNombre}</span>
-          <span class="movements-alert-guest">• ${huesped}${detalleExtra}</span>
-        </div>
-        ${saldoHtml}
-      </div>
-    `;
+    return `<div class="movements-modal-item" onclick="dismissMovimientosAlert(); irAReservaDesdeDashboard('${escHtml(b.id)}')"><strong>${tag}:</strong> ${propNombre} • ${huesped}</div>`;
   }).join('');
 
-  el.innerHTML = `
-    <div class="movements-alert-header">
-      <div class="movements-alert-title">
-        <span>🔔</span>
-        <span>Entradas y salidas (${items.length})</span>
-      </div>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="dismissMovimientosAlert()">Ocultar hoy</button>
-    </div>
-    <div class="movements-alert-list">${rowsHtml}</div>
-  `;
-  el.style.display = 'block';
+  modalEl.classList.add('open');
 }
 
 function renderDashboard(opts) {

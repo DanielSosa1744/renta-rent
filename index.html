@@ -155,9 +155,6 @@
       </div>
 
       <div id="dash-content-wrap">
-      <!-- ALERTA DE ENTRADAS Y SALIDAS (HOY / MAÑANA) -->
-      <div id="dash-movimientos-alert" class="movements-alert-card" style="display:none;" role="region" aria-label="Alertas de entradas y salidas"></div>
-
       <!-- GIFTCARDS DE ALOJAMIENTOS -->
       <div class="giftcards-header">
         <h2>Mis Alojamientos</h2>
@@ -535,6 +532,16 @@
         <button type="button" id="app-dialog-cancel" class="btn btn-secondary" style="flex:1;" onclick="cerrarModal('modal-app-dialog')">Cancelar</button>
         <button type="button" id="app-dialog-ok" class="btn btn-primary" style="flex:1;">Aceptar</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL ALERTA ENTRADAS Y SALIDAS -->
+  <div class="modal-overlay" id="modal-movimientos-alert" style="z-index: 9990;" onclick="if(event.target===this) dismissMovimientosAlert()">
+    <div class="modal-box movements-modal-card" role="dialog" aria-modal="true" aria-labelledby="mov-alert-headline">
+      <div class="movements-modal-icon" aria-hidden="true">🔔</div>
+      <h3 id="mov-alert-headline" class="movements-modal-headline"></h3>
+      <div id="mov-alert-sublist" class="movements-modal-sublist"></div>
+      <button type="button" class="btn movements-modal-btn" onclick="dismissMovimientosAlert()">Aceptar</button>
     </div>
   </div>
 
