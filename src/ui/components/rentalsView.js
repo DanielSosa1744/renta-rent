@@ -135,6 +135,7 @@ export function renderReservas() {
               </div>
               <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem;">
                 <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
+                <button class="btn btn-secondary btn-sm" onclick="generarTicketReserva('${b.id}')">Ticket</button>
                 ${b.estado !== 'cancelado' ? `<button class="btn btn-secondary btn-sm" onclick="cancelarReserva('${b.id}')">Cancelar</button>` : ''}
                 <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
               </div>
@@ -1007,7 +1008,7 @@ export function abrirHistorialReservas(propIdFiltro = null) {
       const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
       const st = rentalService.getStatus(b, hoyStr);
       const propLabel = p ? (p.estadoOperativo === 'archivado' ? p.nombre + ' (Archivado)' : p.nombre) : 'Propiedad';
-      return '<div class="list-card" style="padding:0.8rem;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + propLabel + ' <span class="status-badge ' + st.badgeClass + '">' + st.label + '</span></div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + (b.estado === 'cancelado' ? '$0' : fmtMonto(b.importeCobrado || 0)) + '</div><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');eliminarReserva(\'' + b.id + '\')">X</button></div></div></div>';
+      return '<div class="list-card" style="padding:0.8rem;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + propLabel + ' <span class="status-badge ' + st.badgeClass + '">' + st.label + '</span></div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + (b.estado === 'cancelado' ? '$0' : fmtMonto(b.importeCobrado || 0)) + '</div><button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');editarReserva(\'' + b.id + '\')">Editar</button><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');eliminarReserva(\'' + b.id + '\')">X</button></div></div></div>';
     }).join('');
   }
   document.getElementById('modal-historial-reservas').classList.add('open');

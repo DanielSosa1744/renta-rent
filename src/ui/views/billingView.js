@@ -319,6 +319,11 @@ export function guardarDocumentoBilling() {
   const saved = billingService.upsert(draft);
   editingDocId = null;
   selectedPreviewDocId = saved.id;
+  if (typeof window.poblarSelectsPropiedades === 'function') window.poblarSelectsPropiedades();
+  if (typeof window.renderDashboard === 'function') window.renderDashboard();
+  if (typeof window.renderReservas === 'function') window.renderReservas();
+  if (typeof window.renderFinanzasModulo === 'function') window.renderFinanzasModulo();
+  if (typeof window.renderGraficoDashboard === 'function') window.renderGraficoDashboard();
   renderBilling();
   mostrarAlerta(`${saved.tipo} #${saved.numero} guardado en el historial.`, 'Documento emitido');
 }

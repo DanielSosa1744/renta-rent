@@ -3065,6 +3065,7 @@ const billingService = {
       merged.texto = data.texto || this.buildDocumentText(merged);
       list[idx] = merged;
       AppState.saveBilling();
+      this.syncBookingPayment(merged);
       return list[idx];
     }
 
@@ -3097,7 +3098,33 @@ const billingService = {
     created.texto = data.texto || this.buildDocumentText(created);
     AppState.billingDocuments.unshift(created);
     AppState.saveBilling();
+    this.syncBookingPayment(created);
     return created;
+  },
+
+  syncBookingPayment(doc) {
+    if (!doc || !doc.bookingId || doc.estado === 'Anulado') return;
+    const b = AppState.bookings.find(x => x.id === doc.bookingId);
+    if (!b) return;
+
+    const total = Math.max(0, Number(b.costoTotal || doc.importe || b.importeCobrado || 0));
+    let nuevoCobrado = Number(b.importeCobrado || 0);
+
+    if (doc.tipoPago === 'total' || doc.tipoPago === 'saldo') {
+      nuevoCobrado = total;
+    } else if (doc.tipoPago === 'anticipo') {
+      const sena = Math.max(0, Number(doc.sena || 0));
+      nuevoCobrado = total > 0 ? Math.min(total, sena) : sena;
+    }
+
+    if (nuevoCobrado !== b.importeCobrado || total !== b.costoTotal || b.requiereRevision) {
+      rentalService.upsert({
+        id: b.id,
+        costoTotal: total,
+        importeCobrado: nuevoCobrado,
+        requiereRevision: false
+      });
+    }
   },
 
   duplicate(id) {
@@ -5307,6 +5334,7 @@ function renderReservas() {
               </div>
               <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem;">
                 <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
+                <button class="btn btn-secondary btn-sm" onclick="generarTicketReserva('${b.id}')">Ticket</button>
                 ${b.estado !== 'cancelado' ? `<button class="btn btn-secondary btn-sm" onclick="cancelarReserva('${b.id}')">Cancelar</button>` : ''}
                 <button class="btn btn-danger btn-sm" onclick="eliminarReserva('${b.id}')">Eliminar</button>
               </div>
@@ -6179,7 +6207,7 @@ function abrirHistorialReservas(propIdFiltro = null) {
       const noches = calcularNoches(b.fechaEntrada, b.fechaSalida);
       const st = rentalService.getStatus(b, hoyStr);
       const propLabel = p ? (p.estadoOperativo === 'archivado' ? p.nombre + ' (Archivado)' : p.nombre) : 'Propiedad';
-      return '<div class="list-card" style="padding:0.8rem;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + propLabel + ' <span class="status-badge ' + st.badgeClass + '">' + st.label + '</span></div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + (b.estado === 'cancelado' ? '$0' : fmtMonto(b.importeCobrado || 0)) + '</div><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');eliminarReserva(\'' + b.id + '\')">X</button></div></div></div>';
+      return '<div class="list-card" style="padding:0.8rem;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:800;font-size:0.9rem;color:var(--text-main);">' + propLabel + ' <span class="status-badge ' + st.badgeClass + '">' + st.label + '</span></div><div style="font-size:0.78rem;color:var(--text-muted);">' + (b.huesped || 'Reserva sin nombre') + ' • ' + b.canal + '</div><div style="font-size:0.74rem;color:var(--text-muted);">' + formatFechaAR(b.fechaEntrada) + ' a ' + formatFechaAR(b.fechaSalida) + ' (' + noches + 'n)</div></div><div style="display:flex;align-items:center;gap:0.45rem;"><div style="font-weight:800;color:var(--accent-primary);font-size:0.95rem;">' + (b.estado === 'cancelado' ? '$0' : fmtMonto(b.importeCobrado || 0)) + '</div><button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');editarReserva(\'' + b.id + '\')">Editar</button><button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;" onclick="cerrarModal(\'modal-historial-reservas\');eliminarReserva(\'' + b.id + '\')">X</button></div></div></div>';
     }).join('');
   }
   document.getElementById('modal-historial-reservas').classList.add('open');
@@ -8278,6 +8306,11 @@ function guardarDocumentoBilling() {
   const saved = billingService.upsert(draft);
   editingDocId = null;
   selectedPreviewDocId = saved.id;
+  if (typeof window.poblarSelectsPropiedades === 'function') window.poblarSelectsPropiedades();
+  if (typeof window.renderDashboard === 'function') window.renderDashboard();
+  if (typeof window.renderReservas === 'function') window.renderReservas();
+  if (typeof window.renderFinanzasModulo === 'function') window.renderFinanzasModulo();
+  if (typeof window.renderGraficoDashboard === 'function') window.renderGraficoDashboard();
   renderBilling();
   mostrarAlerta(`${saved.tipo} #${saved.numero} guardado en el historial.`, 'Documento emitido');
 }

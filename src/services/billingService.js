@@ -1,4 +1,5 @@
 import { AppState } from '../state/appState.js';
+import { rentalService } from '../rentals/rentalService.js';
 import { ticketService } from '../rentals/ticketService.js';
 import { toLocalISO, calcularNoches, formatFechaAR } from '../utils/dateUtils.js';
 
@@ -104,6 +105,7 @@ export const billingService = {
       merged.texto = data.texto || this.buildDocumentText(merged);
       list[idx] = merged;
       AppState.saveBilling();
+      this.syncBookingPayment(merged);
       return list[idx];
     }
 
@@ -136,7 +138,33 @@ export const billingService = {
     created.texto = data.texto || this.buildDocumentText(created);
     AppState.billingDocuments.unshift(created);
     AppState.saveBilling();
+    this.syncBookingPayment(created);
     return created;
+  },
+
+  syncBookingPayment(doc) {
+    if (!doc || !doc.bookingId || doc.estado === 'Anulado') return;
+    const b = AppState.bookings.find(x => x.id === doc.bookingId);
+    if (!b) return;
+
+    const total = Math.max(0, Number(b.costoTotal || doc.importe || b.importeCobrado || 0));
+    let nuevoCobrado = Number(b.importeCobrado || 0);
+
+    if (doc.tipoPago === 'total' || doc.tipoPago === 'saldo') {
+      nuevoCobrado = total;
+    } else if (doc.tipoPago === 'anticipo') {
+      const sena = Math.max(0, Number(doc.sena || 0));
+      nuevoCobrado = total > 0 ? Math.min(total, sena) : sena;
+    }
+
+    if (nuevoCobrado !== b.importeCobrado || total !== b.costoTotal || b.requiereRevision) {
+      rentalService.upsert({
+        id: b.id,
+        costoTotal: total,
+        importeCobrado: nuevoCobrado,
+        requiereRevision: false
+      });
+    }
   },
 
   duplicate(id) {
