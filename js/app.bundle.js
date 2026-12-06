@@ -4381,13 +4381,14 @@ function renderDashboard(opts) {
   const ocupacionPct = activePropsCount > 0 ? Math.min(100, Math.round((diasOcupados / capacidadTotalDias) * 100)) : 0;
   const adr = diasOcupados > 0 ? Math.round(totalIngresosTemp / diasOcupados) : 0;
 
-  document.getElementById('dash-neto').textContent = fmtMonto(beneficioNeto);
-  document.getElementById('dash-ingresos').textContent = fmtMonto(totalIngresos);
-  document.getElementById('dash-gastos').textContent = fmtMonto(totalGastos);
-  document.getElementById('dash-res-cant').textContent = `${resFiltradas.length} reservas`;
-  document.getElementById('dash-ocupacion').textContent = `${ocupacionPct}%`;
-  document.getElementById('dash-dias-sub').textContent = `${diasOcupados} noches reservadas`;
-  document.getElementById('dash-adr').textContent = fmtMonto(adr);
+  const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setText('dash-neto', fmtMonto(beneficioNeto));
+  setText('dash-ingresos', fmtMonto(totalIngresos));
+  setText('dash-gastos', fmtMonto(totalGastos));
+  setText('dash-res-cant', `${resFiltradas.length} reservas`);
+  setText('dash-ocupacion', `${ocupacionPct}%`);
+  setText('dash-dias-sub', `${diasOcupados} noches reservadas`);
+  setText('dash-adr', fmtMonto(adr));
 
   const listEl = document.getElementById('dash-reservas-list');
   const hoyStr = toLocalISO();
