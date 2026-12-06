@@ -103,18 +103,15 @@ export function renderBilling() {
 
       <div class="billing-creator-box">
         <div class="form-row" style="align-items:flex-end;">
-          <div class="form-group" style="flex:2;">
-            <label for="bill-from-booking-sel">A) Precargar desde reserva existente</label>
-            <select id="bill-from-booking-sel" class="form-control">
-              <option value="">-- Seleccioná una reserva --</option>
+          <div class="form-group" style="flex:1; margin-bottom:0;">
+            <label for="bill-from-booking-sel">Cargar desde reserva (opcional)</label>
+            <select id="bill-from-booking-sel" class="form-control" onchange="if(this.value) precargarDocumentoDesdeReserva(this.value)">
+              <option value="">-- Documento manual (sin reserva) --</option>
               ${bookingsActivas.map(b => {
                 const p = propMap.get(b.propertyId);
                 return `<option value="${b.id}">${b.huesped || 'Huésped'} • ${p ? p.nombre : 'Alojamiento'} (${formatFechaAR(b.fechaEntrada)})</option>`;
               }).join('')}
             </select>
-          </div>
-          <div class="form-group" style="flex:0 0 auto;">
-            <button type="button" class="btn btn-secondary" onclick="precargarDocumentoDesdeReserva()">Precargar Reserva</button>
           </div>
         </div>
       </div>
@@ -122,7 +119,7 @@ export function renderBilling() {
       <div class="billing-split-grid" style="margin-top:0.95rem;">
         <div id="bill-form-wrap">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
-            <strong id="bill-form-title">${editingDocId ? 'Editar Documento' : 'B) Datos del Documento'}</strong>
+            <strong id="bill-form-title">${editingDocId ? 'Editar Documento' : 'Datos del Comprobante'}</strong>
             ${editingDocId ? '<button type="button" class="btn btn-secondary btn-sm" onclick="cancelarEdicionDocumento()">Cancelar edición</button>' : ''}
           </div>
           <div class="form-row">
@@ -132,57 +129,63 @@ export function renderBilling() {
                 ${DOCUMENT_TYPES.map(t => `<option value="${t}">${t}</option>`).join('')}
               </select>
             </div>
-            <div class="form-group">
-              <label for="bill-estado">Estado</label>
-              <select id="bill-estado" class="form-control">
-                ${DOCUMENT_STATES.map(s => `<option value="${s}">${s}</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="bill-fecha">Fecha</label>
-              <input type="date" id="bill-fecha" class="form-control" value="${toLocalISO()}" oninput="refreshBillingLivePreview()" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
+            <div class="form-group" style="flex:2;">
               <label for="bill-cliente">Huésped / Cliente *</label>
               <input type="text" id="bill-cliente" class="form-control" placeholder="Nombre o Razón Social" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
             </div>
-            <div class="form-group">
-              <label for="bill-propiedad">Alojamiento</label>
-              <input type="text" id="bill-propiedad" class="form-control" placeholder="Ej: Depto Centro 2B" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
-            </div>
           </div>
           <div class="form-row">
             <div class="form-group">
-              <label for="bill-tipo-pago">Opción de pago</label>
-              <select id="bill-tipo-pago" class="form-control" onchange="selectedPreviewDocId=null; refreshBillingLivePreview()">
+              <label for="bill-tipo-pago">Pago</label>
+              <select id="bill-tipo-pago" class="form-control" onchange="selectedPreviewDocId=null; toggleSenaBillingRow(); refreshBillingLivePreview()">
                 <option value="total">Pago Total</option>
                 <option value="anticipo">Anticipo / Seña</option>
                 <option value="saldo">Saldo restante</option>
               </select>
             </div>
             <div class="form-group">
-              <label for="bill-importe">Costo Total *</label>
+              <label for="bill-importe">Importe Total *</label>
               <input type="number" step="0.01" min="0" id="bill-importe" class="form-control" placeholder="0" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
             </div>
-            <div class="form-group">
+            <div class="form-group" id="bill-sena-wrap" style="display:none;">
               <label for="bill-sena">Seña / Pagado</label>
               <input type="number" step="0.01" min="0" id="bill-sena" class="form-control" placeholder="0" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
             </div>
           </div>
           <div class="form-group">
             <label for="bill-concepto">Concepto / Detalle</label>
-            <input type="text" id="bill-concepto" class="form-control" placeholder="Descripción del servicio, adicional o estadía" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
+            <input type="text" id="bill-concepto" class="form-control" placeholder="Descripción del servicio o adicional" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
           </div>
-          <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
-            <input type="checkbox" id="bill-contabilizar" style="width:17px; height:17px;" />
-            <label for="bill-contabilizar" style="margin:0; cursor:pointer; font-size:0.84rem;">Contabilizar como ingreso adicional en Estadísticas (solo documentos sin reserva)</label>
-          </div>
-          <div class="form-group">
-            <label for="bill-pie">Pie de ticket</label>
-            <input type="text" id="bill-pie" class="form-control" value="${ticketService.obtenerPieTicket().replace(/"/g, '&quot;')}" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
-          </div>
+
+          <details style="margin-bottom:0.85rem; border:1px solid var(--border-color); border-radius:8px; padding:0.55rem 0.75rem;">
+            <summary style="cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--text-muted);">Más opciones (alojamiento, fecha, estado, pie, estadísticas)</summary>
+            <div style="margin-top:0.65rem;">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="bill-propiedad">Alojamiento</label>
+                  <input type="text" id="bill-propiedad" class="form-control" placeholder="Ej: Depto Centro 2B" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
+                </div>
+                <div class="form-group">
+                  <label for="bill-estado">Estado</label>
+                  <select id="bill-estado" class="form-control">
+                    ${DOCUMENT_STATES.map(s => `<option value="${s}">${s}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="bill-fecha">Fecha</label>
+                  <input type="date" id="bill-fecha" class="form-control" value="${toLocalISO()}" oninput="refreshBillingLivePreview()" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="bill-pie">Pie de ticket</label>
+                <input type="text" id="bill-pie" class="form-control" value="${ticketService.obtenerPieTicket().replace(/"/g, '&quot;')}" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
+              </div>
+              <div class="form-group" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0;">
+                <input type="checkbox" id="bill-contabilizar" style="width:17px; height:17px;" />
+                <label for="bill-contabilizar" style="margin:0; cursor:pointer; font-size:0.82rem;">Contabilizar como ingreso adicional en Estadísticas (solo sin reserva)</label>
+              </div>
+            </div>
+          </details>
           <input type="hidden" id="bill-prop-dir" value="" />
           <input type="hidden" id="bill-cant-huesp" value="1" />
           <input type="hidden" id="bill-canal" value="Directo" />
@@ -263,6 +266,12 @@ export function renderBilling() {
   refreshBillingLivePreview();
 }
 
+export function toggleSenaBillingRow() {
+  const tipoPago = document.getElementById('bill-tipo-pago')?.value || 'total';
+  const wrap = document.getElementById('bill-sena-wrap');
+  if (wrap) wrap.style.display = (tipoPago === 'anticipo' || tipoPago === 'saldo') ? 'block' : 'none';
+}
+
 export function precargarDocumentoDesdeReserva(bookingIdArg) {
   const bookingId = bookingIdArg || document.getElementById('bill-from-booking-sel')?.value;
   if (!bookingId) {
@@ -295,6 +304,7 @@ export function precargarDocumentoDesdeReserva(bookingIdArg) {
   document.getElementById('bill-property-id').value = draft.propertyId;
   const cb = document.getElementById('bill-contabilizar');
   if (cb) cb.checked = false;
+  toggleSenaBillingRow();
   refreshBillingLivePreview();
 }
 
@@ -363,6 +373,7 @@ export function editarDocumentoBilling(id) {
   document.getElementById('bill-property-id').value = doc.propertyId || '';
   const cb = document.getElementById('bill-contabilizar');
   if (cb) cb.checked = Boolean(doc.contabilizarIngreso);
+  toggleSenaBillingRow();
   refreshBillingLivePreview();
   document.getElementById('bill-form-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }

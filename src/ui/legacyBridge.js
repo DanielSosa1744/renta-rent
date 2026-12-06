@@ -70,7 +70,7 @@ import {
   renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline
 } from './views/settingsView.js';
 import {
-  renderBilling, refreshBillingLivePreview, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
+  renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
   cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
   copiarTextoBilling, descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
   eliminarDocumentoBilling, imprimirFacturaBilling
@@ -128,7 +128,7 @@ export function registerLegacyGlobals() {
     agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
     // Settings & Billing
     renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
-    renderBilling, refreshBillingLivePreview, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
+    renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
     cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
     copiarTextoBilling, descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
     eliminarDocumentoBilling, imprimirFacturaBilling

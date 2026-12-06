@@ -175,9 +175,9 @@ export const ticketService = {
     };
 
     const hasPropBlock = Boolean(propNombre || propDireccion);
-    const propBoxY = 74;
-    const propBoxH = propDireccion ? 46 : 30;
-    const startY = hasPropBlock ? propBoxY + propBoxH + 22 : 88;
+    const propBoxY = 78;
+    const propBoxH = propDireccion ? 54 : 36;
+    const startY = hasPropBlock ? propBoxY + propBoxH + 26 : 94;
 
     const measureCanvas = document.createElement('canvas');
     const mCtx = measureCanvas.getContext('2d');
@@ -186,7 +186,7 @@ export const ticketService = {
     let calcY = startY;
     let sepCount = 0;
     bodyLines.forEach((clean) => {
-      if (!clean) { calcY += 8; return; }
+      if (!clean) { calcY += 10; return; }
       if (clean.startsWith('----')) {
         sepCount++;
         calcY += 14;
@@ -200,27 +200,54 @@ export const ticketService = {
       }
     });
 
-    const h = Math.max(400, calcY + 24);
+    const h = Math.max(440, calcY + 24 + zigH);
 
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
 
-    // Fondo blanco limpio sin marca de agua ni zigzag
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
+    ctx.clearRect(0, 0, w, h);
+
+    // Fondo 5% gris sin bordes
+    ctx.fillStyle = '#f2f2f2';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(w, h - zigH);
+    const step = 14;
+    for (let x = w; x > 0; x -= step) {
+      ctx.lineTo(x - step / 2, h);
+      ctx.lineTo(x - step, h - zigH);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.028)';
+    ctx.font = 'bold 64px sans-serif';
+    ctx.textAlign = 'center';
+    for (let y = 140; y < h - 30; y += 140) {
+      ctx.save();
+      ctx.translate(w / 2, y);
+      ctx.rotate(-0.35);
+      ctx.fillText('RentaRent', 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
 
     // Header: nuevo logo geométrico con fondo transparente a la izquierda en línea con RentaRent centrado
     ctx.save();
-    ctx.translate(24, 14);
-    ctx.scale(0.34, 0.34);
+    ctx.translate(22, 13);
+    ctx.scale(0.36, 0.36);
+    // Chimenea + lado izquierdo (azul acero)
     ctx.fillStyle = '#4A7FA7';
     ctx.fillRect(20, 16, 11, 22);
     ctx.beginPath();
     ctx.moveTo(4, 50); ctx.lineTo(50, 10); ctx.lineTo(50, 24); ctx.lineTo(20, 50);
     ctx.lineTo(20, 78); ctx.lineTo(34, 78); ctx.lineTo(34, 90); ctx.lineTo(8, 90);
     ctx.lineTo(8, 50); ctx.closePath(); ctx.fill();
+    // Lado derecho techo + pared (azul marino para contraste sobre fondo gris)
     ctx.fillStyle = '#1b3b5c';
     ctx.beginPath();
     ctx.moveTo(50, 10); ctx.lineTo(96, 50); ctx.lineTo(80, 50); ctx.lineTo(50, 24);
@@ -229,50 +256,69 @@ export const ticketService = {
     ctx.moveTo(80, 50); ctx.lineTo(92, 50); ctx.lineTo(92, 90); ctx.lineTo(40, 90);
     ctx.lineTo(40, 66); ctx.lineTo(52, 56); ctx.lineTo(52, 78); ctx.lineTo(80, 78);
     ctx.closePath(); ctx.fill();
+    // Trazo verde esmeralda central
     ctx.fillStyle = '#10b981';
     ctx.beginPath();
     ctx.moveTo(30, 90); ctx.lineTo(30, 50); ctx.lineTo(50, 33); ctx.lineTo(66, 46);
     ctx.lineTo(40, 68); ctx.lineTo(40, 90); ctx.closePath(); ctx.fill();
+    // Ventana dorada
     ctx.fillStyle = '#FFC64F';
     ctx.fillRect(60, 55, 14, 14);
     ctx.restore();
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 20px sans-serif';
+    ctx.font = 'bold 21px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('RentaRent', w / 2 + 8, 34);
+    ctx.fillText('RentaRent', w / 2 + 8, 35);
     ctx.font = '9.5px sans-serif';
-    ctx.fillStyle = '#64748b';
-    ctx.fillText('ADMINISTRACIÓN Y GESTIÓN DE INMUEBLES', w / 2 + 8, 49);
+    ctx.fillStyle = '#475569';
+    ctx.fillText('ADMINISTRACIÓN Y GESTIÓN DE INMUEBLES', w / 2 + 8, 50);
 
-    ctx.strokeStyle = '#1b3b5c';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(24, 62);
-    ctx.lineTo(w - 24, 62);
+    ctx.moveTo(24, 64);
+    ctx.lineTo(w - 24, 64);
     ctx.stroke();
 
-    // Bloque limpio de propiedad y dirección
+    // Bloque destacado de propiedad y dirección (sin bordes)
     if (hasPropBlock) {
+      const boxX = 24;
+      const boxW = w - 48;
+      const r = 8;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(boxX + r, propBoxY);
+      ctx.lineTo(boxX + boxW - r, propBoxY);
+      ctx.quadraticCurveTo(boxX + boxW, propBoxY, boxX + boxW, propBoxY + r);
+      ctx.lineTo(boxX + boxW, propBoxY + propBoxH - r);
+      ctx.quadraticCurveTo(boxX + boxW, propBoxY + propBoxH, boxX + boxW - r, propBoxY + propBoxH);
+      ctx.lineTo(boxX + r, propBoxY + propBoxH);
+      ctx.quadraticCurveTo(boxX, propBoxY + propBoxH, boxX, propBoxY + propBoxH - r);
+      ctx.lineTo(boxX, propBoxY + r);
+      ctx.quadraticCurveTo(boxX, propBoxY, boxX + r, propBoxY);
+      ctx.closePath();
+      ctx.fill();
+
       ctx.textAlign = 'center';
       ctx.fillStyle = '#0f172a';
       ctx.font = 'bold 15px sans-serif';
-      ctx.fillText(propNombre || 'Propiedad', w / 2, propBoxY + 18);
+      ctx.fillText(propNombre || 'Propiedad', w / 2, propBoxY + 23);
       if (propDireccion) {
-        ctx.fillStyle = '#64748b';
+        ctx.fillStyle = '#475569';
         ctx.font = '12.5px sans-serif';
-        ctx.fillText(propDireccion, w / 2, propBoxY + 36);
+        ctx.fillText(propDireccion, w / 2, propBoxY + 42);
       }
     }
 
     let yPos = startY;
     let renderSepCount = 0;
     bodyLines.forEach((clean) => {
-      if (!clean) { yPos += 8; return; }
+      if (!clean) { yPos += 10; return; }
       if (clean.startsWith('----')) {
         renderSepCount++;
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(24, yPos - 6);
         ctx.lineTo(w - 24, yPos - 6);
@@ -282,19 +328,19 @@ export const ticketService = {
       }
 
       if (renderSepCount >= 3) {
-        ctx.fillStyle = '#64748b';
-        ctx.font = '12px sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.font = '12.5px sans-serif';
         ctx.textAlign = 'center';
         const wrapped = wrapText(ctx, clean, w - 56);
         wrapped.forEach((wLine) => {
           ctx.fillText(wLine, w / 2, yPos);
-          yPos += 17;
+          yPos += 18;
         });
         return;
       }
 
-      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('FACTURA') || clean.startsWith('RECIBO') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Seña') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta') || clean === 'PENDIENTE DE PAGO';
-      ctx.font = (isBold ? 'bold ' : '') + '13.5px sans-serif';
+      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Seña') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar') || clean.startsWith('Resta pagar') || clean === 'PENDIENTE DE PAGO';
+      ctx.font = (isBold ? 'bold ' : '') + '15px monospace';
       ctx.fillStyle = (clean === 'PAGADO' || clean.startsWith('Estado:'))
         ? '#047857'
         : (clean === 'PENDIENTE DE PAGO' ? '#b45309' : '#0f172a');
@@ -304,10 +350,8 @@ export const ticketService = {
         const k = clean.substring(0, colonIdx + 1);
         const v = clean.substring(colonIdx + 1).trim();
         ctx.textAlign = 'left';
-        ctx.fillStyle = '#475569';
         ctx.fillText(k, 26, yPos);
         ctx.textAlign = 'right';
-        ctx.fillStyle = '#0f172a';
         ctx.fillText(v, w - 26, yPos);
       } else {
         ctx.textAlign = 'center';
