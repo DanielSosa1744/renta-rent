@@ -263,9 +263,16 @@
       display: none;
     }
     .res-card-chevron {
-      font-size: 1rem;
+      font-size: 1.6rem;
+      line-height: 1;
+      min-width: 38px;
+      min-height: 38px;
+      padding: 0.25rem 0.5rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       color: var(--text-muted);
-      transition: transform 0.2s ease;
+      transition: transform 0.2s ease, color 0.15s ease;
       flex-shrink: 0;
     }
     .res-card-details[open] .res-card-chevron {
@@ -716,9 +723,22 @@
       background: none;
       border: none;
       color: var(--text-muted);
-      font-size: 1.4rem;
+      font-size: 2.2rem;
+      line-height: 1;
       cursor: pointer;
-      padding: 0.2rem;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0.25rem 0.5rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .modal-close:hover {
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text-main);
     }
 
 .segmented-toggle {

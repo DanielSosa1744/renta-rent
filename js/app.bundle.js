@@ -5989,6 +5989,7 @@ function renderCalendarioPropiedad() {
       b.fechaEntrada <= maxFutureISO
   );
   const hlId = AppState.ui.highlightedBookingId;
+  const hb = hlId ? propBookings.find(b => b.id === hlId) : null;
 
   calendarEngine.buildMonthGrid(grid, label, AppState.ui.calFechaActual, (d, dateStr, hoyStr) => {
     const cell = document.createElement('div');
@@ -6002,9 +6003,8 @@ function renderCalendarioPropiedad() {
       cell.title = `${booking.huesped || 'Reserva'} (${booking.canal || 'Directo'})`;
     }
 
-    if (hlId) {
-      const hb = propBookings.find(b => b.id === hlId);
-      if (hb && dateStr >= hb.fechaEntrada && dateStr < hb.fechaSalida) cell.classList.add('highlighted-booking');
+    if (hb) {
+      if (dateStr >= hb.fechaEntrada && dateStr < hb.fechaSalida) cell.classList.add('highlighted-booking');
       else cell.classList.add('dimmed');
     }
 

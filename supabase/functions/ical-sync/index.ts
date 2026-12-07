@@ -93,6 +93,12 @@ function addDaysISO(isoDate: string, days: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
+function daysBetweenISO(startISO: string, endISO: string): number {
+  const a = Date.parse(`${startISO}T00:00:00Z`);
+  const b = Date.parse(`${endISO}T00:00:00Z`);
+  return Math.max(0, Math.round((b - a) / 86_400_000));
+}
+
 function parseIcalDate(rawVal: string): string | null {
   const val = rawVal.trim();
   const m = val.match(/^(\d{4})(\d{2})(\d{2})/);
@@ -274,6 +280,7 @@ Deno.serve(async (req: Request) => {
 
   const todayISO = new Date().toISOString().slice(0, 10);
   const pastCutoffISO = addDaysISO(todayISO, -7);
+  const futureCutoffISO = addDaysISO(todayISO, 365);
 
   let totalImported = 0;
   let totalUpdated = 0;
@@ -329,23 +336,28 @@ Deno.serve(async (req: Request) => {
       if (bkErr) throw new Error(bkErr.message);
 
       const byFeedUid = new Map<string, any>();
-      const activeOtherBookings: any[] = [];
+      const activeRanges: Array<{ fecha_entrada: string; fecha_salida: string }> = [];
       for (const b of propBookings || []) {
         if (b.feed_id === feed.id && b.external_uid) {
           byFeedUid.set(b.external_uid, b);
-        } else if (b.estado !== 'cancelado') {
-          activeOtherBookings.push(b);
+        }
+        if (b.estado !== 'cancelado') {
+          activeRanges.push({ fecha_entrada: b.fecha_entrada, fecha_salida: b.fecha_salida });
         }
       }
 
       const seenUids = new Set<string>();
 
       for (const ev of events) {
-        seenUids.add(ev.uid);
+        const isUnopenedHorizonBlock =
+          ev.isGenericBlock &&
+          (ev.start > futureCutoffISO || daysBetweenISO(ev.start, ev.end) >= 60);
+
         const existing = byFeedUid.get(ev.uid);
 
         if (existing) {
-          if (ev.status === 'CANCELLED') {
+          seenUids.add(ev.uid);
+          if (ev.status === 'CANCELLED' || (isUnopenedHorizonBlock && existing.requiere_revision && (existing.importe_cobrado ?? 0) === 0)) {
             if (existing.estado !== 'cancelado') {
               await supabaseAdmin
                 .from('bookings')
@@ -383,15 +395,16 @@ Deno.serve(async (req: Request) => {
           continue;
         }
 
-        if (ev.status === 'CANCELLED' || ev.end < pastCutoffISO) {
+        if (ev.status === 'CANCELLED' || ev.end < pastCutoffISO || isUnopenedHorizonBlock) {
           continue;
         }
+        seenUids.add(ev.uid);
 
-        // Prevent echo bounce if another OTA re-emits an exact-date generic block already covered in RentaRent
-        const sameRangeOther = activeOtherBookings.some(
-          b => b.fecha_entrada === ev.start && b.fecha_salida === ev.end
+        // Prevent echo bounce / duplicate generic blocks already covered by any active booking in RentaRent
+        const coveredByActive = activeRanges.some(
+          b => b.fecha_entrada <= ev.start && b.fecha_salida >= ev.end
         );
-        if (sameRangeOther && ev.isGenericBlock) {
+        if (coveredByActive && ev.isGenericBlock) {
           continue;
         }
 
@@ -426,34 +439,32 @@ Deno.serve(async (req: Request) => {
 
       // Guard against ongoing stays (OTAs omit events whose DTSTART already started)
       // and transient empty VCALENDAR responses (especially from Booking.com rate-limits)
-      const cancelCutoffISO = addDaysISO(todayISO, 1);
+      const cancelCutoffISO = todayISO;
       const futureActiveInFeed = Array.from(byFeedUid.values()).filter(
         b => b.estado === 'confirmada' && b.fecha_entrada > cancelCutoffISO
       );
 
+      const isBookingFeed = feed.ical_url.toLowerCase().includes('booking.com');
       let skipCancellationGuard = false;
       let emptyGuardReason: string | null = null;
-      if (events.length === 0 && futureActiveInFeed.length > 0) {
-        if (feed.ical_url.toLowerCase().includes('booking.com')) {
+      if (events.length === 0 && futureActiveInFeed.length > 0 && !isBookingFeed) {
+        const { data: recentLogs } = await supabaseAdmin
+          .from('ical_sync_logs')
+          .select('status, message')
+          .eq('feed_id', feed.id)
+          .eq('status', 'ok')
+          .order('created_at', { ascending: false })
+          .limit(2);
+        const isEmptyLogMsg = (m: unknown) =>
+          m === 'Eventos procesados: 0' ||
+          (typeof m === 'string' && m.startsWith('Respuesta vacía puntual ignorada'));
+        const bothPrevEmpty = Array.isArray(recentLogs) && recentLogs.length >= 2 && recentLogs.every(l => isEmptyLogMsg(l.message));
+        if (!bothPrevEmpty) {
           skipCancellationGuard = true;
-          emptyGuardReason = 'Respuesta vacía transitoria de Booking ignorada (reservas activas preservadas)';
-        } else {
-          const { data: recentLogs } = await supabaseAdmin
-            .from('ical_sync_logs')
-            .select('status, message')
-            .eq('feed_id', feed.id)
-            .eq('status', 'ok')
-            .order('created_at', { ascending: false })
-            .limit(2);
-          const bothPrevEmpty = Array.isArray(recentLogs) && recentLogs.length >= 2 && recentLogs.every(l => l.message === 'Eventos procesados: 0');
-          if (!bothPrevEmpty) {
-            skipCancellationGuard = true;
-            emptyGuardReason = 'Respuesta vacía puntual ignorada (reservas activas preservadas)';
-          }
+          emptyGuardReason = 'Respuesta vacía puntual ignorada (reservas activas preservadas)';
         }
       }
 
-      const isBookingFeed = feed.ical_url.toLowerCase().includes('booking.com');
       if (!skipCancellationGuard) {
         for (const [uid, existing] of byFeedUid.entries()) {
           if (!seenUids.has(uid) && existing.estado === 'confirmada' && existing.fecha_entrada > cancelCutoffISO) {
