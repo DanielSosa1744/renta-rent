@@ -429,7 +429,9 @@ export function saveGiftcardColor() {
   renderGiftcards();
 }
 
-const MOV_ALERT_DISMISSED_KEY = 'rentarent_mov_alert_dismissed_v2';
+const MOV_ALERT_SALIDA_KEY = 'rentarent_alert_salida_v1';
+const MOV_ALERT_ENTRADA_KEY = 'rentarent_alert_entrada_v1';
+let activeMovAlertState = null;
 
 function escHtml(str) {
   return String(str || '')
@@ -441,57 +443,75 @@ function escHtml(str) {
 }
 
 export function dismissMovimientosAlert() {
-  const hoyStr = toLocalISO();
-  try {
-    localStorage.setItem(MOV_ALERT_DISMISSED_KEY, hoyStr);
-  } catch (e) {}
+  if (activeMovAlertState) {
+    try {
+      localStorage.setItem(activeMovAlertState.key, activeMovAlertState.targetDate);
+    } catch (e) {}
+    activeMovAlertState = null;
+  }
   cerrarModal('modal-movimientos-alert');
 }
 
-export function renderMovimientosAlert() {
+export function renderMovimientosAlert(nowOverride) {
   const modalEl = document.getElementById('modal-movimientos-alert');
   const headlineEl = document.getElementById('mov-alert-headline');
   const sublistEl = document.getElementById('mov-alert-sublist');
   if (!modalEl || !headlineEl || !sublistEl) return;
 
-  const hoy = new Date();
+  const hoy = nowOverride instanceof Date ? nowOverride : new Date();
+  const hora = hoy.getHours();
   const hoyStr = toLocalISO(hoy);
   const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
   const mananaStr = toLocalISO(manana);
 
-  try {
-    if (localStorage.getItem(MOV_ALERT_DISMISSED_KEY) === hoyStr) {
-      cerrarModal('modal-movimientos-alert');
-      return;
-    }
-  } catch (e) {}
-
   const activas = AppState.bookings.filter(b => b.estado !== 'cancelado');
-  const items = [];
 
-  activas.forEach(b => {
-    const fEntrada = String(b.fechaEntrada || '').slice(0, 10);
-    const fSalida = String(b.fechaSalida || '').slice(0, 10);
-    if (fSalida === hoyStr) items.push({ orden: 1, tag: 'Salida hoy', b });
-    if (fEntrada === hoyStr) items.push({ orden: 2, tag: 'Entrada hoy', b });
-    if (fSalida === mananaStr) items.push({ orden: 3, tag: 'Salida mañana', b });
-    if (fEntrada === mananaStr) items.push({ orden: 4, tag: 'Entrada mañana', b });
-  });
+  const getDismissed = (key) => {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  };
 
-  if (items.length === 0) {
+  // Salida: desde las 18hs del día previo (mañana), o hoy antes de las 18hs si no fue descartada ayer
+  const salidaTargetDate = hora >= 18 ? mananaStr : hoyStr;
+  const salidaTag = hora >= 18 ? 'Salida mañana' : 'Salida hoy';
+  const salidas = getDismissed(MOV_ALERT_SALIDA_KEY) === salidaTargetDate
+    ? []
+    : activas.filter(b => String(b.fechaSalida || '').slice(0, 10) === salidaTargetDate);
+
+  // Entrada: desde las 9hs del mismo día de la entrada
+  const entradas = (hora >= 9 && getDismissed(MOV_ALERT_ENTRADA_KEY) !== hoyStr)
+    ? activas.filter(b => String(b.fechaEntrada || '').slice(0, 10) === hoyStr)
+    : [];
+
+  let seleccionado = null;
+  if (hora >= 18) {
+    if (salidas.length > 0) {
+      seleccionado = { key: MOV_ALERT_SALIDA_KEY, targetDate: salidaTargetDate, titulo: 'Recordatorio de salida', tag: salidaTag, list: salidas };
+    } else if (entradas.length > 0) {
+      seleccionado = { key: MOV_ALERT_ENTRADA_KEY, targetDate: hoyStr, titulo: 'Recordatorio de entrada', tag: 'Entrada hoy', list: entradas };
+    }
+  } else {
+    if (entradas.length > 0) {
+      seleccionado = { key: MOV_ALERT_ENTRADA_KEY, targetDate: hoyStr, titulo: 'Recordatorio de entrada', tag: 'Entrada hoy', list: entradas };
+    } else if (salidas.length > 0) {
+      seleccionado = { key: MOV_ALERT_SALIDA_KEY, targetDate: salidaTargetDate, titulo: 'Recordatorio de salida', tag: salidaTag, list: salidas };
+    }
+  }
+
+  if (!seleccionado) {
+    activeMovAlertState = null;
     cerrarModal('modal-movimientos-alert');
     return;
   }
 
-  items.sort((a, b) => a.orden - b.orden);
+  activeMovAlertState = { key: seleccionado.key, targetDate: seleccionado.targetDate };
   const propMap = new Map(AppState.properties.map(p => [p.id, p]));
 
-  headlineEl.textContent = 'Recordatorio de entrada o salida';
-  sublistEl.innerHTML = items.map(({ tag, b }) => {
+  headlineEl.textContent = seleccionado.titulo;
+  sublistEl.innerHTML = seleccionado.list.map(b => {
     const prop = propMap.get(b.propertyId);
     const propNombre = escHtml(prop ? prop.nombre : 'Propiedad');
     const huesped = escHtml(b.huesped || b.canal || 'Reserva');
-    return `<div class="movements-modal-item" onclick="dismissMovimientosAlert(); irAReservaDesdeDashboard('${escHtml(b.id)}')"><strong>${tag}:</strong> ${propNombre} • ${huesped}</div>`;
+    return `<div class="movements-modal-item" onclick="dismissMovimientosAlert(); irAReservaDesdeDashboard('${escHtml(b.id)}')"><strong>${seleccionado.tag}:</strong> ${propNombre} • ${huesped}</div>`;
   }).join('');
 
   modalEl.classList.add('open');
