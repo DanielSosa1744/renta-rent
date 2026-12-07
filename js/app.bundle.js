@@ -4615,25 +4615,6 @@ function dismissMovimientosAlert() {
   cerrarModal('modal-movimientos-alert');
 }
 
-function buildMovimientosHeadline(counts) {
-  const partes = [];
-  if (counts.outHoy === 1) partes.push('una salida hoy');
-  else if (counts.outHoy > 1) partes.push(`${counts.outHoy} salidas hoy`);
-
-  if (counts.inHoy === 1) partes.push('una entrada hoy');
-  else if (counts.inHoy > 1) partes.push(`${counts.inHoy} entradas hoy`);
-
-  if (counts.outManana === 1) partes.push('una salida mañana');
-  else if (counts.outManana > 1) partes.push(`${counts.outManana} salidas mañana`);
-
-  if (counts.inManana === 1) partes.push('una entrada mañana');
-  else if (counts.inManana > 1) partes.push(`${counts.inManana} entradas mañana`);
-
-  if (partes.length === 1) return `Tenés ${partes[0]}`;
-  if (partes.length === 2) return `Tenés ${partes[0]} y ${partes[1]}`;
-  return `Tenés ${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
-}
-
 function renderMovimientosAlert() {
   const modalEl = document.getElementById('modal-movimientos-alert');
   const headlineEl = document.getElementById('mov-alert-headline');
@@ -4654,15 +4635,14 @@ function renderMovimientosAlert() {
 
   const activas = AppState.bookings.filter(b => b.estado !== 'cancelado');
   const items = [];
-  const counts = { outHoy: 0, inHoy: 0, outManana: 0, inManana: 0 };
 
   activas.forEach(b => {
     const fEntrada = String(b.fechaEntrada || '').slice(0, 10);
     const fSalida = String(b.fechaSalida || '').slice(0, 10);
-    if (fSalida === hoyStr) { counts.outHoy++; items.push({ orden: 1, tag: 'Salida hoy', b }); }
-    if (fEntrada === hoyStr) { counts.inHoy++; items.push({ orden: 2, tag: 'Entrada hoy', b }); }
-    if (fSalida === mananaStr) { counts.outManana++; items.push({ orden: 3, tag: 'Salida mañana', b }); }
-    if (fEntrada === mananaStr) { counts.inManana++; items.push({ orden: 4, tag: 'Entrada mañana', b }); }
+    if (fSalida === hoyStr) items.push({ orden: 1, tag: 'Salida hoy', b });
+    if (fEntrada === hoyStr) items.push({ orden: 2, tag: 'Entrada hoy', b });
+    if (fSalida === mananaStr) items.push({ orden: 3, tag: 'Salida mañana', b });
+    if (fEntrada === mananaStr) items.push({ orden: 4, tag: 'Entrada mañana', b });
   });
 
   if (items.length === 0) {
@@ -4673,7 +4653,7 @@ function renderMovimientosAlert() {
   items.sort((a, b) => a.orden - b.orden);
   const propMap = new Map(AppState.properties.map(p => [p.id, p]));
 
-  headlineEl.textContent = buildMovimientosHeadline(counts);
+  headlineEl.textContent = 'Recordatorio de entrada o salida';
   sublistEl.innerHTML = items.map(({ tag, b }) => {
     const prop = propMap.get(b.propertyId);
     const propNombre = escHtml(prop ? prop.nombre : 'Propiedad');
