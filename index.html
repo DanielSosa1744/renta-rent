@@ -1068,7 +1068,7 @@
             <span style="font-size:0.75rem; color:var(--text-muted);">Vista previa generada desde JSON (editable abajo):</span>
             <span id="con-saved-status" style="font-size:0.74rem; color:var(--accent-primary); font-weight:600;"></span>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="generarTextoContratoLP(true, true)">🔄 Regenerar</button>
+          <button type="button" id="btn-regenerar-contrato-lp" class="btn btn-secondary btn-sm" onclick="generarTextoContratoLP(true, true)">🔄 Regenerar</button>
         </div>
         <textarea id="contrato-lp-texto" class="form-control" rows="16" oninput="marcarContratoEditadoManualLP()" style="font-family:monospace; font-size:0.78rem; line-height:1.45; min-height:260px; resize:vertical;"></textarea>
       </div>
@@ -1076,6 +1076,7 @@
         <button type="button" class="modal-back-btn" onclick="cerrarModal('modal-contrato-lp')">&larr; Atrás</button>
         <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
           <button type="button" id="btn-guardar-contrato-lp" class="btn btn-primary btn-sm" onclick="guardarCambiosContratoLP()">💾 Guardar cambios</button>
+          <button type="button" id="btn-bloquear-contrato-lp" class="btn btn-secondary btn-sm" onclick="toggleBloqueoContratoLP()">🔒 Finalizar / Bloquear</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="copiarContratoLP()">📋 Copiar</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="descargarContratoLP()">💾 .TXT</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="exportarContratoJSON()">🧬 .JSON</button>

@@ -7494,13 +7494,48 @@ function setContractStatus(text, isUnsaved = false) {
   el.style.color = isUnsaved ? 'var(--color-warning-text)' : 'var(--accent-primary)';
 }
 
+function isCurrentContractLocked() {
+  const p = propertyService.getById(AppState.ui.contratoPropIdActual);
+  return Boolean(p?.contractDocument?.metadata?.isLocked);
+}
+
+function applyContractLockUI(isLocked) {
+  const modal = document.getElementById('modal-contrato-lp');
+  if (!modal) return;
+  const body = modal.querySelector('.modal-body');
+  if (body) {
+    body.querySelectorAll('input, select, textarea, button').forEach(el => {
+      if (el.id === 'contrato-lp-texto') {
+        el.readOnly = isLocked;
+      } else {
+        el.disabled = isLocked;
+      }
+    });
+  }
+  const btnSave = document.getElementById('btn-guardar-contrato-lp');
+  const btnRegen = document.getElementById('btn-regenerar-contrato-lp');
+  const btnLock = document.getElementById('btn-bloquear-contrato-lp');
+  if (btnSave) btnSave.disabled = isLocked;
+  if (btnRegen) btnRegen.disabled = isLocked;
+  if (btnLock) {
+    btnLock.textContent = isLocked ? '🔓 Desbloquear' : '🔒 Finalizar / Bloquear';
+  }
+  if (typeof window.refreshCustomSelects === 'function') {
+    window.refreshCustomSelects(modal);
+  }
+  if (isLocked) {
+    setContractStatus('🔒 Contrato finalizado (solo lectura)', false);
+  }
+}
+
 function marcarContratoEditadoManualLP() {
+  if (isCurrentContractLocked()) return;
   setContractStatus('● Cambios sin guardar', true);
 }
 
 function generarTextoContratoLP(immediateSave = false, forceResetManual = false) {
   const p = propertyService.getById(AppState.ui.contratoPropIdActual);
-  if (!p) return;
+  if (!p || p.contractDocument?.metadata?.isLocked) return;
   const formInput = leerFormContratoUI(p);
   const doc = buildContractDocument(p, formInput);
   doc.hasManualEdits = false;
@@ -7514,10 +7549,14 @@ function generarTextoContratoLP(immediateSave = false, forceResetManual = false)
   setContractStatus(forceResetManual ? '✓ Regenerado desde plantilla' : '', false);
 }
 
-function guardarCambiosContratoLP() {
+function guardarCambiosContratoLP({ silent = false } = {}) {
   const p = propertyService.getById(AppState.ui.contratoPropIdActual);
   const ta = document.getElementById('contrato-lp-texto');
-  if (!p || !ta) return;
+  if (!p || !ta) return false;
+  if (p.contractDocument?.metadata?.isLocked) {
+    if (!silent) mostrarAlerta('El contrato está bloqueado. Desbloquealo primero si necesitás editarlo.', 'Contrato bloqueado');
+    return false;
+  }
 
   const modalEl = document.getElementById('modal-contrato-lp');
   clearFormErrors(modalEl);
@@ -7560,7 +7599,7 @@ function guardarCambiosContratoLP() {
 
   if (errors.length > 0) {
     mostrarAlerta('Revisá los campos marcados en rojo antes de guardar:\n• ' + errors.join('\n• '), 'Validación de contrato');
-    return;
+    return false;
   }
 
   const doc = buildContractDocument(p, leerFormContratoUI(p));
@@ -7572,10 +7611,57 @@ function guardarCambiosContratoLP() {
   AppState.saveCore();
 
   setContractStatus('✓ Cambios guardados', false);
-  mostrarAlerta('Los cambios del contrato se guardaron correctamente.', 'Contrato guardado');
+  if (!silent) {
+    mostrarAlerta('Los cambios del contrato se guardaron correctamente.', 'Contrato guardado');
+  }
+  return true;
+}
+
+function toggleBloqueoContratoLP() {
+  const p = propertyService.getById(AppState.ui.contratoPropIdActual);
+  if (!p) return;
+  const currentlyLocked = Boolean(p.contractDocument?.metadata?.isLocked);
+
+  if (currentlyLocked) {
+    mostrarConfirmacion(
+      '¿Desbloquear este contrato para volver a editarlo?',
+      () => {
+        if (!p.contractDocument) return;
+        const nowISO = new Date().toISOString();
+        p.contractDocument.metadata.isLocked = false;
+        p.contractDocument.metadata.status = 'DRAFT';
+        p.contractDocument.metadata.lockedAt = null;
+        p.contractDocument.metadata.updatedAt = nowISO;
+        p.fechaActualizacion = nowISO;
+        AppState.saveCore();
+        applyContractLockUI(false);
+        setContractStatus('✓ Contrato desbloqueado', false);
+      },
+      'Desbloquear contrato'
+    );
+    return;
+  }
+
+  if (!guardarCambiosContratoLP({ silent: true })) return;
+  mostrarConfirmacion(
+    '¿Finalizar y bloquear este contrato? Quedará en modo solo lectura para evitar modificaciones accidentales (podrás desbloquearlo luego si necesitás editarlo).',
+    () => {
+      if (!p.contractDocument) return;
+      const nowISO = new Date().toISOString();
+      p.contractDocument.metadata.isLocked = true;
+      p.contractDocument.metadata.status = 'FINALIZED';
+      p.contractDocument.metadata.lockedAt = nowISO;
+      p.contractDocument.metadata.updatedAt = nowISO;
+      p.fechaActualizacion = nowISO;
+      AppState.saveCore();
+      applyContractLockUI(true);
+    },
+    'Finalizar y bloquear contrato'
+  );
 }
 
 function agregarClausulaAdicionalLP(titulo = '', texto = '', regen = true) {
+  if (regen && isCurrentContractLocked()) return;
   const wrap = document.getElementById('con-clausulas-extra-list');
   if (!wrap) return;
   const item = document.createElement('div');
@@ -7596,12 +7682,14 @@ function agregarClausulaAdicionalLP(titulo = '', texto = '', regen = true) {
 }
 
 function quitarClausulaAdicionalLP(btn) {
+  if (isCurrentContractLocked()) return;
   const item = btn?.closest('.con-extra-item');
   if (item) item.remove();
   generarTextoContratoLP();
 }
 
 function agregarItemInventarioLP(preset = {}, regen = true) {
+  if (regen && isCurrentContractLocked()) return;
   const wrap = document.getElementById('con-inventory-list');
   if (!wrap) return;
   const row = document.createElement('div');
@@ -7648,6 +7736,7 @@ function agregarItemInventarioLP(preset = {}, regen = true) {
 }
 
 function quitarItemInventarioLP(btn) {
+  if (isCurrentContractLocked()) return;
   const row = btn?.closest('.con-inv-item');
   if (row) row.remove();
   generarTextoContratoLP();
@@ -7713,7 +7802,7 @@ function abrirModalContratoLP(propId) {
     setEl('con-ocupantes', 3);
   }
 
-  if (doc && doc.hasManualEdits && typeof doc.renderedText === 'string' && doc.renderedText.trim()) {
+  if (doc && (doc.hasManualEdits || doc.metadata?.isLocked) && typeof doc.renderedText === 'string' && doc.renderedText.trim()) {
     const fiadorBox = document.getElementById('con-fiador-box');
     if (fiadorBox) {
       const hasGar = (doc.clauses || []).some(c => (c.clauseId === 'GUARANTOR_PERSON' || c.clauseId === 'GUARANTY_PROPERTY') && c.enabled);
@@ -7725,7 +7814,7 @@ function abrirModalContratoLP(propId) {
   } else {
     generarTextoContratoLP(true, false);
   }
-  if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects(document.getElementById('modal-contrato-lp'));
+  applyContractLockUI(Boolean(doc?.metadata?.isLocked));
   document.getElementById('modal-contrato-lp').classList.add('open');
 }
 
@@ -7733,6 +7822,10 @@ function exportarContratoJSON() {
   const p = propertyService.getById(AppState.ui.contratoPropIdActual);
   if (!p) return;
   const ta = document.getElementById('contrato-lp-texto');
+  if (p.contractDocument?.metadata?.isLocked) {
+    pdfExporter.downloadJson(p.contractDocument, p.nombre);
+    return;
+  }
   if (p.contractDocument?.hasManualEdits && ta) {
     const doc = buildContractDocument(p, leerFormContratoUI(p));
     doc.renderedText = ta.value;
@@ -8889,7 +8982,7 @@ function registerLegacyGlobals() {
     renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, mostrarInfoAjusteManual,
     switchInquilinosSubtab, renderContratosTab, abrirModalRescindirContrato, confirmarRescisionContrato,
     // Contracts & Inventory
-    abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, agregarClausulaAdicionalLP,
+    abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, toggleBloqueoContratoLP, agregarClausulaAdicionalLP,
     quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
     exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
     // Rentals, Calendar & Tickets
