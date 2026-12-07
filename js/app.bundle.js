@@ -4596,7 +4596,7 @@ function saveGiftcardColor() {
   renderGiftcards();
 }
 
-const MOV_ALERT_DISMISSED_KEY = 'rentarent_mov_alert_dismissed_v1';
+const MOV_ALERT_DISMISSED_KEY = 'rentarent_mov_alert_dismissed_v2';
 
 function escHtml(str) {
   return String(str || '')
