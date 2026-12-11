@@ -71,7 +71,8 @@ import {
   renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline
 } from './views/settingsView.js';
 import {
-  renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
+  renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,
+  precargarDocumentoDesdeLargoPlazo, onCambioCuotaLargoPlazo, nuevoDocumentoManual,
   cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
   copiarTextoBilling, copiarImagenBilling, enviarWhatsappBilling, switchBillingMobilePane,
   syncBillingQuickPills, seleccionarModoRapidoBilling, seleccionarFormatoBilling,
@@ -100,7 +101,7 @@ export function registerLegacyGlobals() {
     toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
     abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
     cambiarEstadoOperativoPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
-    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, mostrarInfoAjusteManual,
+    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, generarTicketPagoLP, mostrarInfoAjusteManual,
     switchInquilinosSubtab, renderContratosTab, abrirModalRescindirContrato, confirmarRescisionContrato,
     // Contracts & Inventory
     abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, toggleBloqueoContratoLP, agregarClausulaAdicionalLP,
@@ -132,7 +133,8 @@ export function registerLegacyGlobals() {
     agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
     // Settings & Billing
     renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
-    renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
+    renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,
+    precargarDocumentoDesdeLargoPlazo, onCambioCuotaLargoPlazo, nuevoDocumentoManual,
     cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
     copiarTextoBilling, copiarImagenBilling, enviarWhatsappBilling, switchBillingMobilePane,
     syncBillingQuickPills, seleccionarModoRapidoBilling, seleccionarFormatoBilling,

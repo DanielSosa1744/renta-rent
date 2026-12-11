@@ -339,11 +339,11 @@ export const ticketService = {
         return;
       }
 
-      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('PRESUPUESTO') || clean.startsWith('FACTURA') || clean.startsWith('RECIBO') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Total Presupuestado') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Seña') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar') || clean.startsWith('Resta pagar') || clean === 'PENDIENTE DE PAGO' || clean === 'DOCUMENTO NO FISCAL';
+      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('PRESUPUESTO') || clean.startsWith('FACTURA') || clean.startsWith('RECIBO') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Total Presupuestado') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Seña') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar') || clean.startsWith('Resta pagar') || clean === 'PENDIENTE DE PAGO' || clean === 'DOCUMENTO NO FISCAL' || clean === 'NO IMPLICA RESERVA';
       ctx.font = (isBold ? 'bold ' : '') + '15px monospace';
       ctx.fillStyle = (clean === 'PAGADO' || clean.startsWith('Estado:'))
         ? '#047857'
-        : (clean === 'PENDIENTE DE PAGO' ? '#b45309' : (clean === 'DOCUMENTO NO FISCAL' ? '#475569' : '#0f172a'));
+        : ((clean === 'PENDIENTE DE PAGO' || clean === 'NO IMPLICA RESERVA') ? '#b45309' : (clean === 'DOCUMENTO NO FISCAL' ? '#475569' : '#0f172a'));
 
       const colonIdx = clean.indexOf(':');
       if (colonIdx > 0 && !clean.match(/^\d{2}-\d{2}-\d{4}/)) {

@@ -143,6 +143,7 @@ export function renderDetalleLargoPlazo(p) {
       </div>
       <div style="display:flex;align-items:center;gap:0.5rem;">
         <span style="font-weight:800;color:var(--color-positive);font-size:0.9rem;">${fmtMonto(pg.monto || 0)}</span>
+        <button type="button" class="btn btn-secondary btn-sm" style="padding:0.15rem 0.45rem;" title="Generar ticket" onclick="generarTicketPagoLP('${p.id}','${pg.id}')">🧾</button>
         <button type="button" class="btn btn-danger btn-sm" style="padding:0.15rem 0.45rem;" onclick="eliminarPagoMensualLP('${p.id}','${pg.id}')">&times;</button>
       </div>
     </div>
@@ -553,6 +554,14 @@ export function eliminarPagoMensualLP(propId, pagoId) {
   renderDetalleLargoPlazo(p);
   renderGiftcards();
   renderPropiedades();
+}
+
+export function generarTicketPagoLP(propId, pagoId) {
+  if (typeof window.cerrarModal === 'function') window.cerrarModal('modal-prop-detalle');
+  if (typeof window.switchTab === 'function') window.switchTab('billing');
+  if (typeof window.precargarDocumentoDesdeLargoPlazo === 'function') {
+    window.precargarDocumentoDesdeLargoPlazo(propId, pagoId);
+  }
 }
 
 export function mostrarInfoAjusteManual() {

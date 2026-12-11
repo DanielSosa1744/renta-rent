@@ -84,6 +84,56 @@ export const billingService = {
     };
   },
 
+  buildDraftFromLongTerm(propId, pagoId = null) {
+    const p = AppState.properties.find(x => x.id === propId);
+    if (!p) return null;
+
+    const cuotaTotal = Math.max(1, Number(p.mesesContrato || ((p.aniosContrato || 2) * 12) || 24));
+    const pagos = Array.isArray(p.pagosMensuales) ? [...p.pagosMensuales] : [];
+    const sortedAsc = pagos.sort((a, b) => (a.mes || '').localeCompare(b.mes || ''));
+
+    let cuotaNumero = Math.min(cuotaTotal, sortedAsc.length + 1);
+    let importe = Number(p.valorMensual || 0);
+    let mesLabel = toLocalISO().substring(0, 7);
+    let estado = 'Emitido';
+
+    if (pagoId) {
+      const idx = sortedAsc.findIndex(pg => pg.id === pagoId);
+      if (idx !== -1) {
+        const pg = sortedAsc[idx];
+        cuotaNumero = Math.min(cuotaTotal, idx + 1);
+        importe = Number(pg.monto || p.valorMensual || 0);
+        mesLabel = pg.mes || mesLabel;
+        estado = 'Pagado';
+      }
+    }
+
+    const propDir = p.unidad ? `${p.direccion || ''}, ${p.unidad}`.replace(/^,\s*/, '') : (p.direccion || '');
+    return {
+      tipo: 'Ticket',
+      estado,
+      fechaEmision: toLocalISO(),
+      bookingId: '',
+      propertyId: p.id,
+      modalidad: 'largo_plazo',
+      cuotaNumero,
+      cuotaTotal,
+      clienteDni: p.inquilinoDni || '',
+      propiedadNombre: p.nombre || 'Inmueble',
+      propiedadDireccion: propDir,
+      cliente: p.inquilinoNombre || 'Inquilino',
+      cantHuespedes: 1,
+      canal: 'Contrato Largo Plazo',
+      fechaEntrada: '',
+      fechaSalida: '',
+      concepto: `Alquiler mensual — Mes ${cuotaNumero}/${cuotaTotal} (${mesLabel})`,
+      importe,
+      sena: 0,
+      tipoPago: 'total',
+      pieTicket: ticketService.obtenerPieTicket()
+    };
+  },
+
   buildDocumentText(doc) {
     const isPresupuesto = doc.tipo === 'Presupuesto';
 
@@ -100,12 +150,14 @@ export const billingService = {
             `Total Presupuestado: ${fmtMonto(total)}`,
             `Seña sugerida: ${fmtMonto(anticipo)}`,
             `Saldo restante: ${fmtMonto(resta)}`,
-            `DOCUMENTO NO FISCAL`
+            `DOCUMENTO NO FISCAL`,
+            `NO IMPLICA RESERVA`
           ];
         } else {
           pagoLines = [
             `Total Presupuestado: ${fmtMonto(total)}`,
-            `DOCUMENTO NO FISCAL`
+            `DOCUMENTO NO FISCAL`,
+            `NO IMPLICA RESERVA`
           ];
         }
       } else if (modo === 'anticipo') {
@@ -138,6 +190,8 @@ export const billingService = {
 
       const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
       const titulo = (doc.tipo || 'Comprobante').toUpperCase();
+      const esLP = doc.modalidad === 'largo_plazo';
+      const cuotaLine = (doc.cuotaNumero && doc.cuotaTotal) ? `Mes de pago: ${doc.cuotaNumero}/${doc.cuotaTotal}` : null;
       return [
         `*RentaRent*`,
         ``,
@@ -148,7 +202,9 @@ export const billingService = {
         `${doc.fechaHora || ticketService.obtenerFechaHoraTicket()}`,
         `Estado: ${doc.estado || 'Emitido'}`,
         `----------------------------------------`,
-        `Cliente: ${doc.cliente || 'Consumidor Final'}`,
+        `${esLP ? 'Inquilino' : 'Cliente'}: ${doc.cliente || 'Consumidor Final'}`,
+        doc.clienteDni ? `DNI: ${doc.clienteDni}` : null,
+        cuotaLine,
         doc.concepto ? `Concepto: ${doc.concepto}` : null,
         `----------------------------------------`,
         ...pagoLines,
@@ -172,7 +228,7 @@ export const billingService = {
         const resta = Math.max(0, total - anticipo);
         pagoLines.push(`Seña sugerida: ${fmtMonto(anticipo)}`, `Saldo restante: ${fmtMonto(resta)}`);
       }
-      pagoLines.push(`DOCUMENTO NO FISCAL`);
+      pagoLines.push(`DOCUMENTO NO FISCAL`, `NO IMPLICA RESERVA`);
 
       return [
         `*RentaRent*`,
@@ -252,6 +308,10 @@ export const billingService = {
       fechaEmision: data.fechaEmision || toLocalISO(),
       bookingId: data.bookingId || '',
       propertyId: data.propertyId || '',
+      modalidad: data.modalidad || '',
+      cuotaNumero: Number(data.cuotaNumero || 0),
+      cuotaTotal: Number(data.cuotaTotal || 0),
+      clienteDni: data.clienteDni || '',
       propiedadNombre: data.propiedadNombre || '',
       propiedadDireccion: data.propiedadDireccion || '',
       cliente: data.cliente || 'Consumidor Final',

@@ -43,7 +43,11 @@ function readFormDraft() {
     tipoPago,
     pieTicket,
     bookingId: document.getElementById('bill-booking-id')?.value || '',
-    propertyId: document.getElementById('bill-property-id')?.value || ''
+    propertyId: document.getElementById('bill-property-id')?.value || '',
+    modalidad: document.getElementById('bill-modalidad')?.value || '',
+    cuotaNumero: Number(document.getElementById('bill-cuota-num')?.value || 0),
+    cuotaTotal: Number(document.getElementById('bill-cuota-total')?.value || 0),
+    clienteDni: document.getElementById('bill-cliente-dni')?.value || ''
   };
 }
 
@@ -74,6 +78,10 @@ export function renderBilling() {
   const bookingsActivas = AppState.bookings
     .filter(b => b.estado !== 'cancelado')
     .sort((a, b) => (b.fechaEntrada || '').localeCompare(a.fechaEntrada || ''));
+
+  const propertiesLP = AppState.properties
+    .filter(p => p.modalidad === 'largo_plazo' && p.estadoOperativo !== 'archivado')
+    .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
 
   const propMap = new Map(AppState.properties.map(p => [p.id, p]));
   const docs = billingService.getAll();
@@ -110,13 +118,22 @@ export function renderBilling() {
       <div class="billing-creator-box">
         <div class="form-row" style="align-items:flex-end;">
           <div class="form-group" style="flex:1; margin-bottom:0;">
-            <label for="bill-from-booking-sel">Cargar desde reserva (opcional)</label>
-            <select id="bill-from-booking-sel" class="form-control" onchange="if(this.value) precargarDocumentoDesdeReserva(this.value)">
+            <label for="bill-from-booking-sel">Cargar desde reserva o alquiler (opcional)</label>
+            <select id="bill-from-booking-sel" class="form-control" onchange="if(this.value){ if(this.value.startsWith('lp:')){ precargarDocumentoDesdeLargoPlazo(this.value.slice(3)); } else { precargarDocumentoDesdeReserva(this.value); } }">
               <option value="">-- Documento manual (sin reserva) --</option>
-              ${bookingsActivas.map(b => {
-                const p = propMap.get(b.propertyId);
-                return `<option value="${b.id}">${b.huesped || 'Huésped'} • ${p ? p.nombre : 'Alojamiento'} (${formatFechaAR(b.fechaEntrada)})</option>`;
-              }).join('')}
+              ${propertiesLP.length > 0 ? `<optgroup label="Alquileres Largo Plazo">
+                ${propertiesLP.map(p => {
+                  const totalM = p.mesesContrato || ((p.aniosContrato || 2) * 12) || 24;
+                  const proxM = Math.min(totalM, (Array.isArray(p.pagosMensuales) ? p.pagosMensuales.length : 0) + 1);
+                  return `<option value="lp:${p.id}">${p.inquilinoNombre || 'Inquilino'} • ${p.nombre} (Mes ${proxM}/${totalM})</option>`;
+                }).join('')}
+              </optgroup>` : ''}
+              ${bookingsActivas.length > 0 ? `<optgroup label="Reservas Temporarias">
+                ${bookingsActivas.map(b => {
+                  const p = propMap.get(b.propertyId);
+                  return `<option value="${b.id}">${b.huesped || 'Huésped'} • ${p ? p.nombre : 'Alojamiento'} (${formatFechaAR(b.fechaEntrada)})</option>`;
+                }).join('')}
+              </optgroup>` : ''}
             </select>
           </div>
         </div>
@@ -162,6 +179,15 @@ export function renderBilling() {
             <div class="form-group" id="bill-sena-wrap" style="display:none;">
               <label for="bill-sena">Seña / Pagado</label>
               <input type="number" step="0.01" min="0" id="bill-sena" class="form-control" placeholder="0" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
+            </div>
+          </div>
+          <div class="form-row" id="bill-lp-cuota-wrap" style="display:none; align-items:flex-end;">
+            <div class="form-group">
+              <label for="bill-cuota-num-input">Mes de pago (Largo Plazo)</label>
+              <div style="display:flex; align-items:center; gap:0.45rem;">
+                <input type="number" min="1" id="bill-cuota-num-input" class="form-control" style="max-width:90px;" value="1" oninput="onCambioCuotaLargoPlazo()" />
+                <span style="font-weight:700; color:var(--text-muted);">/ <span id="bill-cuota-total-label">24</span></span>
+              </div>
             </div>
           </div>
           <div class="form-group">
@@ -217,6 +243,10 @@ export function renderBilling() {
           <input type="hidden" id="bill-salida" value="" />
           <input type="hidden" id="bill-booking-id" value="" />
           <input type="hidden" id="bill-property-id" value="" />
+          <input type="hidden" id="bill-modalidad" value="" />
+          <input type="hidden" id="bill-cuota-num" value="0" />
+          <input type="hidden" id="bill-cuota-total" value="0" />
+          <input type="hidden" id="bill-cliente-dni" value="" />
           <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
             <button type="button" class="btn btn-primary" style="width:100%;" onclick="guardarDocumentoBilling()">${editingDocId ? 'Guardar Cambios' : 'Guardar en Historial'}</button>
           </div>
@@ -367,19 +397,9 @@ export function toggleSenaBillingRow() {
   if (wrap) wrap.style.display = (tipoPago === 'anticipo' || tipoPago === 'saldo') ? 'block' : 'none';
 }
 
-export function precargarDocumentoDesdeReserva(bookingIdArg) {
-  const bookingId = bookingIdArg || document.getElementById('bill-from-booking-sel')?.value;
-  if (!bookingId) {
-    mostrarAlerta('Seleccioná una reserva para precargar sus datos.', 'Reserva requerida');
-    return;
-  }
-  const draft = billingService.buildDraftFromBooking(bookingId);
-  if (!draft) return;
-  editingDocId = null;
-  selectedPreviewDocId = null;
-
+function applyDraftToForm(draft, selectorVal = '') {
   const sel = document.getElementById('bill-from-booking-sel');
-  if (sel) sel.value = bookingId;
+  if (sel && selectorVal) sel.value = selectorVal;
   document.getElementById('bill-tipo').value = draft.tipo;
   document.getElementById('bill-estado').value = draft.estado;
   document.getElementById('bill-fecha').value = draft.fechaEmision;
@@ -397,8 +417,70 @@ export function precargarDocumentoDesdeReserva(bookingIdArg) {
   document.getElementById('bill-salida').value = draft.fechaSalida;
   document.getElementById('bill-booking-id').value = draft.bookingId;
   document.getElementById('bill-property-id').value = draft.propertyId;
+  document.getElementById('bill-modalidad').value = draft.modalidad || '';
+  document.getElementById('bill-cuota-num').value = draft.cuotaNumero || 0;
+  document.getElementById('bill-cuota-total').value = draft.cuotaTotal || 0;
+  document.getElementById('bill-cliente-dni').value = draft.clienteDni || '';
+
+  const lpWrap = document.getElementById('bill-lp-cuota-wrap');
+  if (lpWrap) {
+    const isLP = draft.modalidad === 'largo_plazo';
+    lpWrap.style.display = isLP ? 'flex' : 'none';
+    if (isLP) {
+      const numInp = document.getElementById('bill-cuota-num-input');
+      const totLbl = document.getElementById('bill-cuota-total-label');
+      if (numInp) {
+        numInp.max = String(draft.cuotaTotal || 24);
+        numInp.value = String(draft.cuotaNumero || 1);
+      }
+      if (totLbl) totLbl.textContent = String(draft.cuotaTotal || 24);
+    }
+  }
+
   toggleSenaBillingRow();
   syncBillingQuickPills();
+  refreshBillingLivePreview();
+}
+
+export function precargarDocumentoDesdeReserva(bookingIdArg) {
+  const bookingId = bookingIdArg || document.getElementById('bill-from-booking-sel')?.value;
+  if (!bookingId) {
+    mostrarAlerta('Seleccioná una reserva para precargar sus datos.', 'Reserva requerida');
+    return;
+  }
+  const draft = billingService.buildDraftFromBooking(bookingId);
+  if (!draft) return;
+  editingDocId = null;
+  selectedPreviewDocId = null;
+  applyDraftToForm(draft, bookingId);
+}
+
+export function precargarDocumentoDesdeLargoPlazo(propId, pagoId = null) {
+  if (!propId) return;
+  const draft = billingService.buildDraftFromLongTerm(propId, pagoId);
+  if (!draft) return;
+  editingDocId = null;
+  selectedPreviewDocId = null;
+  activeMobilePane = 'crear';
+  switchBillingMobilePane('crear');
+  applyDraftToForm(draft, `lp:${propId}`);
+}
+
+export function onCambioCuotaLargoPlazo() {
+  const numInp = document.getElementById('bill-cuota-num-input');
+  const tot = Math.max(1, Number(document.getElementById('bill-cuota-total')?.value || 24));
+  const num = Math.max(1, Math.min(tot, parseInt(numInp?.value || '1', 10) || 1));
+  document.getElementById('bill-cuota-num').value = String(num);
+  const conceptoEl = document.getElementById('bill-concepto');
+  if (conceptoEl) {
+    const val = conceptoEl.value || '';
+    if (/Mes\s+\d+\s*\/\s*\d+/i.test(val)) {
+      conceptoEl.value = val.replace(/Mes\s+\d+\s*\/\s*\d+/i, `Mes ${num}/${tot}`);
+    } else {
+      conceptoEl.value = `Alquiler mensual — Mes ${num}/${tot}`;
+    }
+  }
+  selectedPreviewDocId = null;
   refreshBillingLivePreview();
 }
 
@@ -466,6 +548,21 @@ export function editarDocumentoBilling(id) {
   document.getElementById('bill-salida').value = doc.fechaSalida || '';
   document.getElementById('bill-booking-id').value = doc.bookingId || '';
   document.getElementById('bill-property-id').value = doc.propertyId || '';
+  document.getElementById('bill-modalidad').value = doc.modalidad || '';
+  document.getElementById('bill-cuota-num').value = doc.cuotaNumero || 0;
+  document.getElementById('bill-cuota-total').value = doc.cuotaTotal || 0;
+  document.getElementById('bill-cliente-dni').value = doc.clienteDni || '';
+  const lpWrap = document.getElementById('bill-lp-cuota-wrap');
+  if (lpWrap) {
+    const isLP = doc.modalidad === 'largo_plazo';
+    lpWrap.style.display = isLP ? 'flex' : 'none';
+    if (isLP) {
+      const numInp = document.getElementById('bill-cuota-num-input');
+      const totLbl = document.getElementById('bill-cuota-total-label');
+      if (numInp) numInp.value = String(doc.cuotaNumero || 1);
+      if (totLbl) totLbl.textContent = String(doc.cuotaTotal || 24);
+    }
+  }
   toggleSenaBillingRow();
   syncBillingQuickPills();
   refreshBillingLivePreview();

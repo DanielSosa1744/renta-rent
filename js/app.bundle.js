@@ -437,10 +437,10 @@ function buildInvoiceHtml(doc, settings = {}) {
       </div>
 
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px 16px; margin-bottom:20px; display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.85rem;">
-        <div><span>Cliente / Huésped:</span> <strong>${esc(doc.cliente || 'Consumidor Final')}</strong></div>
+        <div><span>${doc.modalidad === 'largo_plazo' ? 'Inquilino:' : 'Cliente / Huésped:'}</span> <strong>${esc(doc.cliente || 'Consumidor Final')}</strong>${doc.clienteDni ? ` <span style="color:#475569;">(DNI ${esc(doc.clienteDni)})</span>` : ''}</div>
         <div><span>Estado:</span> <strong>${esc(doc.estado || 'Emitido')}</strong></div>
-        ${doc.propiedadNombre ? `<div><span>Alojamiento:</span> <strong>${esc(doc.propiedadNombre)}</strong></div>` : ''}
-        ${doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : ''}
+        ${doc.propiedadNombre ? `<div><span>${doc.modalidad === 'largo_plazo' ? 'Inmueble:' : 'Alojamiento:'}</span> <strong>${esc(doc.propiedadNombre)}</strong></div>` : ''}
+        ${(doc.cuotaNumero && doc.cuotaTotal) ? `<div><span>Mes de pago:</span> <strong>${esc(doc.cuotaNumero)}/${esc(doc.cuotaTotal)}</strong></div>` : (doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : '')}
         ${stayRow}
       </div>
 
@@ -463,7 +463,7 @@ function buildInvoiceHtml(doc, settings = {}) {
         <div>${doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:'} <strong>${fmtMonto(total)}</strong></div>
         ${sena > 0 && sena < total ? `<div>${doc.tipo === 'Presupuesto' ? 'Seña sugerida:' : 'Pagado / Seña:'} <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
         ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo ${doc.tipo === 'Presupuesto' ? 'restante' : 'Pendiente'}: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
-        ${doc.tipo === 'Presupuesto' ? '<div style="font-size:0.78rem; color:#64748b; margin-top:4px;">Documento no fiscal — Presupuesto sujeto a disponibilidad y confirmación.</div>' : ''}
+        ${doc.tipo === 'Presupuesto' ? '<div style="font-size:0.78rem; color:#b45309; font-weight:600; margin-top:4px;">Documento no fiscal — Este presupuesto no implica reserva y está sujeto a disponibilidad.</div>' : ''}
       </div>
 
       ${(doc.pieTicket || print.defaultFooter) ? `<div style="border-top:1px solid #e2e8f0; padding-top:12px; font-size:0.8rem; color:#64748b; text-align:center;">${esc(doc.pieTicket || print.defaultFooter)}</div>` : ''}
@@ -3081,11 +3081,11 @@ const ticketService = {
         return;
       }
 
-      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('PRESUPUESTO') || clean.startsWith('FACTURA') || clean.startsWith('RECIBO') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Total Presupuestado') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Seña') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar') || clean.startsWith('Resta pagar') || clean === 'PENDIENTE DE PAGO' || clean === 'DOCUMENTO NO FISCAL';
+      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('PRESUPUESTO') || clean.startsWith('FACTURA') || clean.startsWith('RECIBO') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Total Presupuestado') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Seña') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar') || clean.startsWith('Resta pagar') || clean === 'PENDIENTE DE PAGO' || clean === 'DOCUMENTO NO FISCAL' || clean === 'NO IMPLICA RESERVA';
       ctx.font = (isBold ? 'bold ' : '') + '15px monospace';
       ctx.fillStyle = (clean === 'PAGADO' || clean.startsWith('Estado:'))
         ? '#047857'
-        : (clean === 'PENDIENTE DE PAGO' ? '#b45309' : (clean === 'DOCUMENTO NO FISCAL' ? '#475569' : '#0f172a'));
+        : ((clean === 'PENDIENTE DE PAGO' || clean === 'NO IMPLICA RESERVA') ? '#b45309' : (clean === 'DOCUMENTO NO FISCAL' ? '#475569' : '#0f172a'));
 
       const colonIdx = clean.indexOf(':');
       if (colonIdx > 0 && !clean.match(/^\d{2}-\d{2}-\d{4}/)) {
@@ -3185,6 +3185,56 @@ const billingService = {
     };
   },
 
+  buildDraftFromLongTerm(propId, pagoId = null) {
+    const p = AppState.properties.find(x => x.id === propId);
+    if (!p) return null;
+
+    const cuotaTotal = Math.max(1, Number(p.mesesContrato || ((p.aniosContrato || 2) * 12) || 24));
+    const pagos = Array.isArray(p.pagosMensuales) ? [...p.pagosMensuales] : [];
+    const sortedAsc = pagos.sort((a, b) => (a.mes || '').localeCompare(b.mes || ''));
+
+    let cuotaNumero = Math.min(cuotaTotal, sortedAsc.length + 1);
+    let importe = Number(p.valorMensual || 0);
+    let mesLabel = toLocalISO().substring(0, 7);
+    let estado = 'Emitido';
+
+    if (pagoId) {
+      const idx = sortedAsc.findIndex(pg => pg.id === pagoId);
+      if (idx !== -1) {
+        const pg = sortedAsc[idx];
+        cuotaNumero = Math.min(cuotaTotal, idx + 1);
+        importe = Number(pg.monto || p.valorMensual || 0);
+        mesLabel = pg.mes || mesLabel;
+        estado = 'Pagado';
+      }
+    }
+
+    const propDir = p.unidad ? `${p.direccion || ''}, ${p.unidad}`.replace(/^,\s*/, '') : (p.direccion || '');
+    return {
+      tipo: 'Ticket',
+      estado,
+      fechaEmision: toLocalISO(),
+      bookingId: '',
+      propertyId: p.id,
+      modalidad: 'largo_plazo',
+      cuotaNumero,
+      cuotaTotal,
+      clienteDni: p.inquilinoDni || '',
+      propiedadNombre: p.nombre || 'Inmueble',
+      propiedadDireccion: propDir,
+      cliente: p.inquilinoNombre || 'Inquilino',
+      cantHuespedes: 1,
+      canal: 'Contrato Largo Plazo',
+      fechaEntrada: '',
+      fechaSalida: '',
+      concepto: `Alquiler mensual — Mes ${cuotaNumero}/${cuotaTotal} (${mesLabel})`,
+      importe,
+      sena: 0,
+      tipoPago: 'total',
+      pieTicket: ticketService.obtenerPieTicket()
+    };
+  },
+
   buildDocumentText(doc) {
     const isPresupuesto = doc.tipo === 'Presupuesto';
 
@@ -3201,12 +3251,14 @@ const billingService = {
             `Total Presupuestado: ${fmtMonto(total)}`,
             `Seña sugerida: ${fmtMonto(anticipo)}`,
             `Saldo restante: ${fmtMonto(resta)}`,
-            `DOCUMENTO NO FISCAL`
+            `DOCUMENTO NO FISCAL`,
+            `NO IMPLICA RESERVA`
           ];
         } else {
           pagoLines = [
             `Total Presupuestado: ${fmtMonto(total)}`,
-            `DOCUMENTO NO FISCAL`
+            `DOCUMENTO NO FISCAL`,
+            `NO IMPLICA RESERVA`
           ];
         }
       } else if (modo === 'anticipo') {
@@ -3239,6 +3291,8 @@ const billingService = {
 
       const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
       const titulo = (doc.tipo || 'Comprobante').toUpperCase();
+      const esLP = doc.modalidad === 'largo_plazo';
+      const cuotaLine = (doc.cuotaNumero && doc.cuotaTotal) ? `Mes de pago: ${doc.cuotaNumero}/${doc.cuotaTotal}` : null;
       return [
         `*RentaRent*`,
         ``,
@@ -3249,7 +3303,9 @@ const billingService = {
         `${doc.fechaHora || ticketService.obtenerFechaHoraTicket()}`,
         `Estado: ${doc.estado || 'Emitido'}`,
         `----------------------------------------`,
-        `Cliente: ${doc.cliente || 'Consumidor Final'}`,
+        `${esLP ? 'Inquilino' : 'Cliente'}: ${doc.cliente || 'Consumidor Final'}`,
+        doc.clienteDni ? `DNI: ${doc.clienteDni}` : null,
+        cuotaLine,
         doc.concepto ? `Concepto: ${doc.concepto}` : null,
         `----------------------------------------`,
         ...pagoLines,
@@ -3273,7 +3329,7 @@ const billingService = {
         const resta = Math.max(0, total - anticipo);
         pagoLines.push(`Seña sugerida: ${fmtMonto(anticipo)}`, `Saldo restante: ${fmtMonto(resta)}`);
       }
-      pagoLines.push(`DOCUMENTO NO FISCAL`);
+      pagoLines.push(`DOCUMENTO NO FISCAL`, `NO IMPLICA RESERVA`);
 
       return [
         `*RentaRent*`,
@@ -3353,6 +3409,10 @@ const billingService = {
       fechaEmision: data.fechaEmision || toLocalISO(),
       bookingId: data.bookingId || '',
       propertyId: data.propertyId || '',
+      modalidad: data.modalidad || '',
+      cuotaNumero: Number(data.cuotaNumero || 0),
+      cuotaTotal: Number(data.cuotaTotal || 0),
+      clienteDni: data.clienteDni || '',
       propiedadNombre: data.propiedadNombre || '',
       propiedadDireccion: data.propiedadDireccion || '',
       cliente: data.cliente || 'Consumidor Final',
@@ -7054,6 +7114,7 @@ function renderDetalleLargoPlazo(p) {
       </div>
       <div style="display:flex;align-items:center;gap:0.5rem;">
         <span style="font-weight:800;color:var(--color-positive);font-size:0.9rem;">${fmtMonto(pg.monto || 0)}</span>
+        <button type="button" class="btn btn-secondary btn-sm" style="padding:0.15rem 0.45rem;" title="Generar ticket" onclick="generarTicketPagoLP('${p.id}','${pg.id}')">🧾</button>
         <button type="button" class="btn btn-danger btn-sm" style="padding:0.15rem 0.45rem;" onclick="eliminarPagoMensualLP('${p.id}','${pg.id}')">&times;</button>
       </div>
     </div>
@@ -7464,6 +7525,14 @@ function eliminarPagoMensualLP(propId, pagoId) {
   renderDetalleLargoPlazo(p);
   renderGiftcards();
   renderPropiedades();
+}
+
+function generarTicketPagoLP(propId, pagoId) {
+  if (typeof window.cerrarModal === 'function') window.cerrarModal('modal-prop-detalle');
+  if (typeof window.switchTab === 'function') window.switchTab('billing');
+  if (typeof window.precargarDocumentoDesdeLargoPlazo === 'function') {
+    window.precargarDocumentoDesdeLargoPlazo(propId, pagoId);
+  }
 }
 
 function mostrarInfoAjusteManual() {
@@ -8641,7 +8710,11 @@ function readFormDraft() {
     tipoPago,
     pieTicket,
     bookingId: document.getElementById('bill-booking-id')?.value || '',
-    propertyId: document.getElementById('bill-property-id')?.value || ''
+    propertyId: document.getElementById('bill-property-id')?.value || '',
+    modalidad: document.getElementById('bill-modalidad')?.value || '',
+    cuotaNumero: Number(document.getElementById('bill-cuota-num')?.value || 0),
+    cuotaTotal: Number(document.getElementById('bill-cuota-total')?.value || 0),
+    clienteDni: document.getElementById('bill-cliente-dni')?.value || ''
   };
 }
 
@@ -8672,6 +8745,10 @@ function renderBilling() {
   const bookingsActivas = AppState.bookings
     .filter(b => b.estado !== 'cancelado')
     .sort((a, b) => (b.fechaEntrada || '').localeCompare(a.fechaEntrada || ''));
+
+  const propertiesLP = AppState.properties
+    .filter(p => p.modalidad === 'largo_plazo' && p.estadoOperativo !== 'archivado')
+    .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
 
   const propMap = new Map(AppState.properties.map(p => [p.id, p]));
   const docs = billingService.getAll();
@@ -8708,13 +8785,22 @@ function renderBilling() {
       <div class="billing-creator-box">
         <div class="form-row" style="align-items:flex-end;">
           <div class="form-group" style="flex:1; margin-bottom:0;">
-            <label for="bill-from-booking-sel">Cargar desde reserva (opcional)</label>
-            <select id="bill-from-booking-sel" class="form-control" onchange="if(this.value) precargarDocumentoDesdeReserva(this.value)">
+            <label for="bill-from-booking-sel">Cargar desde reserva o alquiler (opcional)</label>
+            <select id="bill-from-booking-sel" class="form-control" onchange="if(this.value){ if(this.value.startsWith('lp:')){ precargarDocumentoDesdeLargoPlazo(this.value.slice(3)); } else { precargarDocumentoDesdeReserva(this.value); } }">
               <option value="">-- Documento manual (sin reserva) --</option>
-              ${bookingsActivas.map(b => {
-                const p = propMap.get(b.propertyId);
-                return `<option value="${b.id}">${b.huesped || 'Huésped'} • ${p ? p.nombre : 'Alojamiento'} (${formatFechaAR(b.fechaEntrada)})</option>`;
-              }).join('')}
+              ${propertiesLP.length > 0 ? `<optgroup label="Alquileres Largo Plazo">
+                ${propertiesLP.map(p => {
+                  const totalM = p.mesesContrato || ((p.aniosContrato || 2) * 12) || 24;
+                  const proxM = Math.min(totalM, (Array.isArray(p.pagosMensuales) ? p.pagosMensuales.length : 0) + 1);
+                  return `<option value="lp:${p.id}">${p.inquilinoNombre || 'Inquilino'} • ${p.nombre} (Mes ${proxM}/${totalM})</option>`;
+                }).join('')}
+              </optgroup>` : ''}
+              ${bookingsActivas.length > 0 ? `<optgroup label="Reservas Temporarias">
+                ${bookingsActivas.map(b => {
+                  const p = propMap.get(b.propertyId);
+                  return `<option value="${b.id}">${b.huesped || 'Huésped'} • ${p ? p.nombre : 'Alojamiento'} (${formatFechaAR(b.fechaEntrada)})</option>`;
+                }).join('')}
+              </optgroup>` : ''}
             </select>
           </div>
         </div>
@@ -8760,6 +8846,15 @@ function renderBilling() {
             <div class="form-group" id="bill-sena-wrap" style="display:none;">
               <label for="bill-sena">Seña / Pagado</label>
               <input type="number" step="0.01" min="0" id="bill-sena" class="form-control" placeholder="0" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
+            </div>
+          </div>
+          <div class="form-row" id="bill-lp-cuota-wrap" style="display:none; align-items:flex-end;">
+            <div class="form-group">
+              <label for="bill-cuota-num-input">Mes de pago (Largo Plazo)</label>
+              <div style="display:flex; align-items:center; gap:0.45rem;">
+                <input type="number" min="1" id="bill-cuota-num-input" class="form-control" style="max-width:90px;" value="1" oninput="onCambioCuotaLargoPlazo()" />
+                <span style="font-weight:700; color:var(--text-muted);">/ <span id="bill-cuota-total-label">24</span></span>
+              </div>
             </div>
           </div>
           <div class="form-group">
@@ -8815,6 +8910,10 @@ function renderBilling() {
           <input type="hidden" id="bill-salida" value="" />
           <input type="hidden" id="bill-booking-id" value="" />
           <input type="hidden" id="bill-property-id" value="" />
+          <input type="hidden" id="bill-modalidad" value="" />
+          <input type="hidden" id="bill-cuota-num" value="0" />
+          <input type="hidden" id="bill-cuota-total" value="0" />
+          <input type="hidden" id="bill-cliente-dni" value="" />
           <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
             <button type="button" class="btn btn-primary" style="width:100%;" onclick="guardarDocumentoBilling()">${editingDocId ? 'Guardar Cambios' : 'Guardar en Historial'}</button>
           </div>
@@ -8965,19 +9064,9 @@ function toggleSenaBillingRow() {
   if (wrap) wrap.style.display = (tipoPago === 'anticipo' || tipoPago === 'saldo') ? 'block' : 'none';
 }
 
-function precargarDocumentoDesdeReserva(bookingIdArg) {
-  const bookingId = bookingIdArg || document.getElementById('bill-from-booking-sel')?.value;
-  if (!bookingId) {
-    mostrarAlerta('Seleccioná una reserva para precargar sus datos.', 'Reserva requerida');
-    return;
-  }
-  const draft = billingService.buildDraftFromBooking(bookingId);
-  if (!draft) return;
-  editingDocId = null;
-  selectedPreviewDocId = null;
-
+function applyDraftToForm(draft, selectorVal = '') {
   const sel = document.getElementById('bill-from-booking-sel');
-  if (sel) sel.value = bookingId;
+  if (sel && selectorVal) sel.value = selectorVal;
   document.getElementById('bill-tipo').value = draft.tipo;
   document.getElementById('bill-estado').value = draft.estado;
   document.getElementById('bill-fecha').value = draft.fechaEmision;
@@ -8995,8 +9084,70 @@ function precargarDocumentoDesdeReserva(bookingIdArg) {
   document.getElementById('bill-salida').value = draft.fechaSalida;
   document.getElementById('bill-booking-id').value = draft.bookingId;
   document.getElementById('bill-property-id').value = draft.propertyId;
+  document.getElementById('bill-modalidad').value = draft.modalidad || '';
+  document.getElementById('bill-cuota-num').value = draft.cuotaNumero || 0;
+  document.getElementById('bill-cuota-total').value = draft.cuotaTotal || 0;
+  document.getElementById('bill-cliente-dni').value = draft.clienteDni || '';
+
+  const lpWrap = document.getElementById('bill-lp-cuota-wrap');
+  if (lpWrap) {
+    const isLP = draft.modalidad === 'largo_plazo';
+    lpWrap.style.display = isLP ? 'flex' : 'none';
+    if (isLP) {
+      const numInp = document.getElementById('bill-cuota-num-input');
+      const totLbl = document.getElementById('bill-cuota-total-label');
+      if (numInp) {
+        numInp.max = String(draft.cuotaTotal || 24);
+        numInp.value = String(draft.cuotaNumero || 1);
+      }
+      if (totLbl) totLbl.textContent = String(draft.cuotaTotal || 24);
+    }
+  }
+
   toggleSenaBillingRow();
   syncBillingQuickPills();
+  refreshBillingLivePreview();
+}
+
+function precargarDocumentoDesdeReserva(bookingIdArg) {
+  const bookingId = bookingIdArg || document.getElementById('bill-from-booking-sel')?.value;
+  if (!bookingId) {
+    mostrarAlerta('Seleccioná una reserva para precargar sus datos.', 'Reserva requerida');
+    return;
+  }
+  const draft = billingService.buildDraftFromBooking(bookingId);
+  if (!draft) return;
+  editingDocId = null;
+  selectedPreviewDocId = null;
+  applyDraftToForm(draft, bookingId);
+}
+
+function precargarDocumentoDesdeLargoPlazo(propId, pagoId = null) {
+  if (!propId) return;
+  const draft = billingService.buildDraftFromLongTerm(propId, pagoId);
+  if (!draft) return;
+  editingDocId = null;
+  selectedPreviewDocId = null;
+  activeMobilePane = 'crear';
+  switchBillingMobilePane('crear');
+  applyDraftToForm(draft, `lp:${propId}`);
+}
+
+function onCambioCuotaLargoPlazo() {
+  const numInp = document.getElementById('bill-cuota-num-input');
+  const tot = Math.max(1, Number(document.getElementById('bill-cuota-total')?.value || 24));
+  const num = Math.max(1, Math.min(tot, parseInt(numInp?.value || '1', 10) || 1));
+  document.getElementById('bill-cuota-num').value = String(num);
+  const conceptoEl = document.getElementById('bill-concepto');
+  if (conceptoEl) {
+    const val = conceptoEl.value || '';
+    if (/Mes\s+\d+\s*\/\s*\d+/i.test(val)) {
+      conceptoEl.value = val.replace(/Mes\s+\d+\s*\/\s*\d+/i, `Mes ${num}/${tot}`);
+    } else {
+      conceptoEl.value = `Alquiler mensual — Mes ${num}/${tot}`;
+    }
+  }
+  selectedPreviewDocId = null;
   refreshBillingLivePreview();
 }
 
@@ -9064,6 +9215,21 @@ function editarDocumentoBilling(id) {
   document.getElementById('bill-salida').value = doc.fechaSalida || '';
   document.getElementById('bill-booking-id').value = doc.bookingId || '';
   document.getElementById('bill-property-id').value = doc.propertyId || '';
+  document.getElementById('bill-modalidad').value = doc.modalidad || '';
+  document.getElementById('bill-cuota-num').value = doc.cuotaNumero || 0;
+  document.getElementById('bill-cuota-total').value = doc.cuotaTotal || 0;
+  document.getElementById('bill-cliente-dni').value = doc.clienteDni || '';
+  const lpWrap = document.getElementById('bill-lp-cuota-wrap');
+  if (lpWrap) {
+    const isLP = doc.modalidad === 'largo_plazo';
+    lpWrap.style.display = isLP ? 'flex' : 'none';
+    if (isLP) {
+      const numInp = document.getElementById('bill-cuota-num-input');
+      const totLbl = document.getElementById('bill-cuota-total-label');
+      if (numInp) numInp.value = String(doc.cuotaNumero || 1);
+      if (totLbl) totLbl.textContent = String(doc.cuotaTotal || 24);
+    }
+  }
   toggleSenaBillingRow();
   syncBillingQuickPills();
   refreshBillingLivePreview();
@@ -9203,7 +9369,7 @@ function registerLegacyGlobals() {
     toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
     abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
     cambiarEstadoOperativoPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
-    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, mostrarInfoAjusteManual,
+    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, generarTicketPagoLP, mostrarInfoAjusteManual,
     switchInquilinosSubtab, renderContratosTab, abrirModalRescindirContrato, confirmarRescisionContrato,
     // Contracts & Inventory
     abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, toggleBloqueoContratoLP, agregarClausulaAdicionalLP,
@@ -9235,7 +9401,8 @@ function registerLegacyGlobals() {
     agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
     // Settings & Billing
     renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
-    renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
+    renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,
+    precargarDocumentoDesdeLargoPlazo, onCambioCuotaLargoPlazo, nuevoDocumentoManual,
     cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
     copiarTextoBilling, copiarImagenBilling, enviarWhatsappBilling, switchBillingMobilePane,
     syncBillingQuickPills, seleccionarModoRapidoBilling, seleccionarFormatoBilling,

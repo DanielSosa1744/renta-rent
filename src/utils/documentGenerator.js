@@ -46,10 +46,10 @@ export function buildInvoiceHtml(doc, settings = {}) {
       </div>
 
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px 16px; margin-bottom:20px; display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.85rem;">
-        <div><span>Cliente / Huésped:</span> <strong>${esc(doc.cliente || 'Consumidor Final')}</strong></div>
+        <div><span>${doc.modalidad === 'largo_plazo' ? 'Inquilino:' : 'Cliente / Huésped:'}</span> <strong>${esc(doc.cliente || 'Consumidor Final')}</strong>${doc.clienteDni ? ` <span style="color:#475569;">(DNI ${esc(doc.clienteDni)})</span>` : ''}</div>
         <div><span>Estado:</span> <strong>${esc(doc.estado || 'Emitido')}</strong></div>
-        ${doc.propiedadNombre ? `<div><span>Alojamiento:</span> <strong>${esc(doc.propiedadNombre)}</strong></div>` : ''}
-        ${doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : ''}
+        ${doc.propiedadNombre ? `<div><span>${doc.modalidad === 'largo_plazo' ? 'Inmueble:' : 'Alojamiento:'}</span> <strong>${esc(doc.propiedadNombre)}</strong></div>` : ''}
+        ${(doc.cuotaNumero && doc.cuotaTotal) ? `<div><span>Mes de pago:</span> <strong>${esc(doc.cuotaNumero)}/${esc(doc.cuotaTotal)}</strong></div>` : (doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : '')}
         ${stayRow}
       </div>
 
@@ -72,7 +72,7 @@ export function buildInvoiceHtml(doc, settings = {}) {
         <div>${doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:'} <strong>${fmtMonto(total)}</strong></div>
         ${sena > 0 && sena < total ? `<div>${doc.tipo === 'Presupuesto' ? 'Seña sugerida:' : 'Pagado / Seña:'} <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
         ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo ${doc.tipo === 'Presupuesto' ? 'restante' : 'Pendiente'}: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
-        ${doc.tipo === 'Presupuesto' ? '<div style="font-size:0.78rem; color:#64748b; margin-top:4px;">Documento no fiscal — Presupuesto sujeto a disponibilidad y confirmación.</div>' : ''}
+        ${doc.tipo === 'Presupuesto' ? '<div style="font-size:0.78rem; color:#b45309; font-weight:600; margin-top:4px;">Documento no fiscal — Este presupuesto no implica reserva y está sujeto a disponibilidad.</div>' : ''}
       </div>
 
       ${(doc.pieTicket || print.defaultFooter) ? `<div style="border-top:1px solid #e2e8f0; padding-top:12px; font-size:0.8rem; color:#64748b; text-align:center;">${esc(doc.pieTicket || print.defaultFooter)}</div>` : ''}
