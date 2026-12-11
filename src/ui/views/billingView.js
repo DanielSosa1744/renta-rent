@@ -597,9 +597,9 @@ export function rehacerDocumentoBilling() {
 export function editarDocumentoBilling(id) {
   const doc = billingService.getById(id);
   if (!doc) return;
+  if (typeof window.switchTab === 'function') window.switchTab('billing');
   editingDocId = id;
   selectedPreviewDocId = null;
-  if (typeof window.switchTab === 'function') window.switchTab('billing');
   renderBilling();
   applyDraftToForm(doc);
   document.getElementById('bill-form-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });

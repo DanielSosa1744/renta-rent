@@ -4200,7 +4200,7 @@ function switchTab(tabId, btnEl) {
     });
   }
 
-  if (AppState.ui.tabRenderedVersion[tabId] === AppState.ui.dataVersion) return;
+  if (tabId !== 'billing' && AppState.ui.tabRenderedVersion[tabId] === AppState.ui.dataVersion) return;
 
   const fn = _tabRenderers[tabId];
   if (typeof fn === 'function') fn();
@@ -9360,9 +9360,9 @@ function rehacerDocumentoBilling() {
 function editarDocumentoBilling(id) {
   const doc = billingService.getById(id);
   if (!doc) return;
+  if (typeof window.switchTab === 'function') window.switchTab('billing');
   editingDocId = id;
   selectedPreviewDocId = null;
-  if (typeof window.switchTab === 'function') window.switchTab('billing');
   renderBilling();
   applyDraftToForm(doc);
   document.getElementById('bill-form-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -9578,7 +9578,7 @@ registerTabRenderers({
   reportes: renderReporte,
   graficos: renderGraficoDashboard,
   finanzas: renderFinanzasModulo,
-  billing: renderBilling,
+  billing: nuevoDocumentoManual,
   settings: renderSettings
 });
 

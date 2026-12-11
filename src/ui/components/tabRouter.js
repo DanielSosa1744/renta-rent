@@ -23,7 +23,7 @@ export function switchTab(tabId, btnEl) {
     });
   }
 
-  if (AppState.ui.tabRenderedVersion[tabId] === AppState.ui.dataVersion) return;
+  if (tabId !== 'billing' && AppState.ui.tabRenderedVersion[tabId] === AppState.ui.dataVersion) return;
 
   const fn = _tabRenderers[tabId];
   if (typeof fn === 'function') fn();
