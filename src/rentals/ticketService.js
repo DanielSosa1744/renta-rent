@@ -102,6 +102,8 @@ export const ticketService = {
     }
 
     const pie = (pieTicket !== undefined && pieTicket !== null ? String(pieTicket) : this.obtenerPieTicket()).trim();
+    const notaSena = modo === 'anticipo' ? 'La seña es no reembolsable en caso de cancelación por parte del huésped.' : '';
+    const footerLines = [notaSena, pie].filter(Boolean);
 
     return [
       `*RentaRent*`,
@@ -122,8 +124,8 @@ export const ticketService = {
       `Canal: ${canal}`,
       `----------------------------------------`,
       ...pagoLines,
-      pie ? `----------------------------------------` : null,
-      pie || null
+      footerLines.length ? `----------------------------------------` : null,
+      ...footerLines
     ].filter(v => v !== null).join('\n');
   },
 

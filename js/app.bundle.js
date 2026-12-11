@@ -463,6 +463,7 @@ function buildInvoiceHtml(doc, settings = {}) {
         <div>${doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:'} <strong>${fmtMonto(total)}</strong></div>
         ${sena > 0 && sena < total ? `<div>${doc.tipo === 'Presupuesto' ? 'Seña sugerida:' : 'Pagado / Seña:'} <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
         ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo ${doc.tipo === 'Presupuesto' ? 'restante' : 'Pendiente'}: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
+        ${doc.tipo !== 'Presupuesto' && doc.tipoPago === 'anticipo' ? '<div style="font-size:0.78rem; color:#475569; margin-top:4px;">La seña es no reembolsable en caso de cancelación por parte del huésped.</div>' : ''}
         ${doc.tipo === 'Presupuesto' ? '<div style="font-size:0.78rem; color:#b45309; font-weight:600; margin-top:4px;">Documento no fiscal — Este presupuesto no implica reserva y está sujeto a disponibilidad.</div>' : ''}
       </div>
 
@@ -2844,6 +2845,8 @@ const ticketService = {
     }
 
     const pie = (pieTicket !== undefined && pieTicket !== null ? String(pieTicket) : this.obtenerPieTicket()).trim();
+    const notaSena = modo === 'anticipo' ? 'La seña es no reembolsable en caso de cancelación por parte del huésped.' : '';
+    const footerLines = [notaSena, pie].filter(Boolean);
 
     return [
       `*RentaRent*`,
@@ -2864,8 +2867,8 @@ const ticketService = {
       `Canal: ${canal}`,
       `----------------------------------------`,
       ...pagoLines,
-      pie ? `----------------------------------------` : null,
-      pie || null
+      footerLines.length ? `----------------------------------------` : null,
+      ...footerLines
     ].filter(v => v !== null).join('\n');
   },
 
@@ -3290,6 +3293,10 @@ const billingService = {
       }
 
       const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
+      const notaSena = (!isPresupuesto && modo === 'anticipo')
+        ? 'La seña es no reembolsable en caso de cancelación por parte del huésped.'
+        : '';
+      const footerLines = [notaSena, pie].filter(Boolean);
       const titulo = (doc.tipo || 'Comprobante').toUpperCase();
       const esLP = doc.modalidad === 'largo_plazo';
       const cuotaLine = (doc.cuotaNumero && doc.cuotaTotal) ? `Mes de pago: ${doc.cuotaNumero}/${doc.cuotaTotal}` : null;
@@ -3309,8 +3316,8 @@ const billingService = {
         doc.concepto ? `Concepto: ${doc.concepto}` : null,
         `----------------------------------------`,
         ...pagoLines,
-        pie ? `----------------------------------------` : null,
-        pie || null
+        footerLines.length ? `----------------------------------------` : null,
+        ...footerLines
       ].filter(v => v !== null).join('\n');
     }
 

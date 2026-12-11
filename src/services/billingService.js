@@ -189,6 +189,10 @@ export const billingService = {
       }
 
       const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
+      const notaSena = (!isPresupuesto && modo === 'anticipo')
+        ? 'La seña es no reembolsable en caso de cancelación por parte del huésped.'
+        : '';
+      const footerLines = [notaSena, pie].filter(Boolean);
       const titulo = (doc.tipo || 'Comprobante').toUpperCase();
       const esLP = doc.modalidad === 'largo_plazo';
       const cuotaLine = (doc.cuotaNumero && doc.cuotaTotal) ? `Mes de pago: ${doc.cuotaNumero}/${doc.cuotaTotal}` : null;
@@ -208,8 +212,8 @@ export const billingService = {
         doc.concepto ? `Concepto: ${doc.concepto}` : null,
         `----------------------------------------`,
         ...pagoLines,
-        pie ? `----------------------------------------` : null,
-        pie || null
+        footerLines.length ? `----------------------------------------` : null,
+        ...footerLines
       ].filter(v => v !== null).join('\n');
     }
 
