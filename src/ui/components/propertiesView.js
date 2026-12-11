@@ -534,16 +534,42 @@ export function guardarTarifaPropiedad() {
   mostrarAlerta('Tarifa sugerida guardada: ' + fmtMonto(p.tarifaBase) + ' / noche', 'Tarifa Actualizada');
 }
 
+export function onCambioTipoPagoLP() {
+  const p = propertyService.getById(AppState.ui.propDetalleActualId);
+  if (!p) return;
+  const tipo = document.getElementById('lp-pago-tipo')?.value || 'Alquiler mensual';
+  const montoInp = document.getElementById('lp-pago-monto');
+  const notaInp = document.getElementById('lp-pago-nota');
+  if (montoInp) {
+    if (tipo === 'Depósito de garantía') {
+      montoInp.value = p.depositoGarantia || '';
+    } else if (tipo === 'Alquiler mensual') {
+      montoInp.value = p.valorMensual || '';
+    } else {
+      montoInp.value = '';
+    }
+  }
+  if (notaInp && tipo === 'Adicional') {
+    notaInp.focus();
+  }
+}
+
 export function registrarPagoMensualLP() {
+  const tipo = document.getElementById('lp-pago-tipo')?.value || 'Alquiler mensual';
   const mes = document.getElementById('lp-pago-mes')?.value;
   const monto = parseFloat(document.getElementById('lp-pago-monto')?.value) || 0;
-  const nota = (document.getElementById('lp-pago-nota')?.value || '').trim();
+  const notaRaw = (document.getElementById('lp-pago-nota')?.value || '').trim();
+  const nota = tipo === 'Alquiler mensual'
+    ? notaRaw
+    : (notaRaw ? `${tipo} — ${notaRaw}` : tipo);
   if (!mes || monto <= 0) {
     mostrarAlerta('Ingresá un mes y un monto válido mayor a 0.', 'Datos incompletos');
     return;
   }
   const p = propertyService.addMonthlyPayment(AppState.ui.propDetalleActualId, mes, monto, nota);
   if (!p) return;
+  const tipoSel = document.getElementById('lp-pago-tipo');
+  if (tipoSel) tipoSel.value = 'Alquiler mensual';
   const notaInp = document.getElementById('lp-pago-nota');
   if (notaInp) notaInp.value = '';
   renderDetalleLargoPlazo(p);

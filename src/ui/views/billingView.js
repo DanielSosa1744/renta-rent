@@ -84,21 +84,11 @@ export function abrirModalTicketBilling(docId) {
   if (modal) modal.classList.add('open');
 }
 
-export function renderBilling() {
-  const root = document.getElementById('billing-view-root');
-  if (!root) return;
+export function renderBillingHistory() {
+  const histRoot = document.getElementById('billing-history-root');
+  if (!histRoot) return;
 
-  const bookingsActivas = AppState.bookings
-    .filter(b => b.estado !== 'cancelado')
-    .sort((a, b) => (b.fechaEntrada || '').localeCompare(a.fechaEntrada || ''));
-
-  const propertiesLP = AppState.properties
-    .filter(p => p.modalidad === 'largo_plazo' && p.estadoOperativo !== 'archivado')
-    .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
-
-  const propMap = new Map(AppState.properties.map(p => [p.id, p]));
   const docs = billingService.getAll();
-
   const fTipo = document.getElementById('bill-filter-tipo')?.value || '';
   const fEstado = document.getElementById('bill-filter-estado')?.value || '';
   const fSearch = (document.getElementById('bill-filter-search')?.value || '').trim().toLowerCase();
@@ -113,13 +103,72 @@ export function renderBilling() {
     return true;
   });
 
-  root.innerHTML = `
-    <div class="billing-mobile-tabs">
-      <button type="button" id="bill-mob-tab-crear" class="billing-mobile-tab ${activeMobilePane === 'crear' ? 'active' : ''}" onclick="switchBillingMobilePane('crear')">Crear</button>
-      <button type="button" id="bill-mob-tab-historial" class="billing-mobile-tab ${activeMobilePane === 'historial' ? 'active' : ''}" onclick="switchBillingMobilePane('historial')">Historial (${filtered.length})</button>
-    </div>
+  histRoot.innerHTML = `
+    <div id="billing-history-pane" class="card">
+      <div class="card-title">
+        <span>🧾 Historial Documental (${filtered.length})</span>
+      </div>
+      <div class="form-row" style="margin-bottom:0.85rem;">
+        <div class="form-group">
+          <input type="text" id="bill-filter-search" class="form-control" placeholder="Buscar por número, cliente o alojamiento..." value="${fSearch.replace(/"/g, '&quot;')}" oninput="renderBillingHistory()" />
+        </div>
+        <div class="form-group">
+          <select id="bill-filter-tipo" class="form-control" onchange="renderBillingHistory()">
+            <option value="">Todos los tipos</option>
+            ${DOCUMENT_TYPES.map(t => `<option value="${t}" ${fTipo === t ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <select id="bill-filter-estado" class="form-control" onchange="renderBillingHistory()">
+            <option value="">Todos los estados</option>
+            ${DOCUMENT_STATES.map(s => `<option value="${s}" ${fEstado === s ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+        </div>
+      </div>
 
-    <div id="billing-create-pane" class="card ${activeMobilePane === 'historial' ? 'billing-pane-hidden-mobile' : ''}">
+      <div class="item-list">
+        ${filtered.length === 0
+          ? '<div class="empty-state">No hay documentos emitidos aún.</div>'
+          : filtered.map(d => `
+            <div class="list-card">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; flex-wrap:wrap;">
+                <div>
+                  <div class="list-card-title">${d.tipo} #${d.numero} • ${d.cliente}</div>
+                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong> ${d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.tipo !== 'Presupuesto' && d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : '')}</div>
+                </div>
+                <span class="status-badge">${d.estado}</span>
+              </div>
+              <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.6rem; justify-content:flex-end;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="verDocumentoBilling('${d.id}')">Ver</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="imprimirFacturaBilling('${d.id}')">🖨️ Factura</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="editarDocumentoBilling('${d.id}')">Editar</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="duplicarDocumentoBilling('${d.id}')">Duplicar</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="descargarDocumentoBilling('${d.id}')">Descargar</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="eliminarDocumentoBilling('${d.id}')">Eliminar</button>
+              </div>
+            </div>
+          `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+export function renderBilling() {
+  const root = document.getElementById('billing-view-root');
+  if (!root) return;
+
+  const bookingsActivas = AppState.bookings
+    .filter(b => b.estado !== 'cancelado')
+    .sort((a, b) => (b.fechaEntrada || '').localeCompare(a.fechaEntrada || ''));
+
+  const propertiesLP = AppState.properties
+    .filter(p => p.modalidad === 'largo_plazo' && p.estadoOperativo !== 'archivado')
+    .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+
+  const propMap = new Map(AppState.properties.map(p => [p.id, p]));
+
+  root.innerHTML = `
+    <div id="billing-create-pane" class="card">
       <div class="card-title">
         <span>🧾 Tickets y Facturación</span>
         <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
@@ -196,7 +245,15 @@ export function renderBilling() {
           </div>
           <div class="form-row" id="bill-lp-cuota-wrap" style="display:none; align-items:flex-end;">
             <div class="form-group">
-              <label for="bill-cuota-num-input">Mes de pago (Largo Plazo)</label>
+              <label for="bill-lp-tipo-concepto">Tipo de cobro (Largo Plazo)</label>
+              <select id="bill-lp-tipo-concepto" class="form-control" onchange="onCambioTipoConceptoLP()">
+                <option value="mensual">Alquiler mensual</option>
+                <option value="deposito">Depósito de garantía</option>
+                <option value="adicional">Adicional / Libre edición</option>
+              </select>
+            </div>
+            <div class="form-group" id="bill-lp-mes-col">
+              <label for="bill-cuota-num-input">Mes de pago</label>
               <div style="display:flex; align-items:center; gap:0.45rem;">
                 <input type="number" min="1" id="bill-cuota-num-input" class="form-control" style="max-width:90px;" value="1" oninput="onCambioCuotaLargoPlazo()" />
                 <span style="font-weight:700; color:var(--text-muted);">/ <span id="bill-cuota-total-label">24</span></span>
@@ -211,22 +268,6 @@ export function renderBilling() {
           <details style="margin-bottom:0.85rem; border:1px solid var(--border-color); border-radius:8px; padding:0.55rem 0.75rem;">
             <summary style="cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--text-muted);">Más opciones (alojamiento, fecha, estado, pie)</summary>
             <div style="margin-top:0.65rem;">
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="bill-tipo">Tipo de documento</label>
-                  <select id="bill-tipo" class="form-control" onchange="selectedPreviewDocId=null; syncBillingQuickPills(); refreshBillingLivePreview()">
-                    ${DOCUMENT_TYPES.map(t => `<option value="${t}">${t}</option>`).join('')}
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="bill-tipo-pago">Modalidad de pago</label>
-                  <select id="bill-tipo-pago" class="form-control" onchange="selectedPreviewDocId=null; toggleSenaBillingRow(); syncBillingQuickPills(); refreshBillingLivePreview()">
-                    <option value="total">Pago Total</option>
-                    <option value="anticipo">Anticipo / Seña</option>
-                    <option value="saldo">Saldo restante</option>
-                  </select>
-                </div>
-              </div>
               <div class="form-row">
                 <div class="form-group">
                   <label for="bill-propiedad">Alojamiento</label>
@@ -249,6 +290,8 @@ export function renderBilling() {
               </div>
             </div>
           </details>
+          <input type="hidden" id="bill-tipo" value="Ticket" />
+          <input type="hidden" id="bill-tipo-pago" value="total" />
           <input type="hidden" id="bill-prop-dir" value="" />
           <input type="hidden" id="bill-cant-huesp" value="1" />
           <input type="hidden" id="bill-canal" value="Directo" />
@@ -260,57 +303,13 @@ export function renderBilling() {
           <input type="hidden" id="bill-cuota-num" value="0" />
           <input type="hidden" id="bill-cuota-total" value="0" />
           <input type="hidden" id="bill-cliente-dni" value="" />
+          <input type="hidden" id="bill-lp-deposito" value="0" />
+          <input type="hidden" id="bill-lp-mensual" value="0" />
+          <input type="hidden" id="bill-lp-mes-label" value="" />
           <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
             <button type="button" class="btn btn-primary" style="width:100%;" onclick="guardarDocumentoBilling()">${editingDocId ? 'Guardar Cambios' : 'Generar Comprobante'}</button>
           </div>
         </div>
-      </div>
-    </div>
-
-    <div id="billing-history-pane" class="card ${activeMobilePane === 'crear' ? 'billing-pane-hidden-mobile' : ''}">
-      <div class="card-title">
-        <span>C) Historial Documental (${filtered.length})</span>
-      </div>
-      <div class="form-row" style="margin-bottom:0.85rem;">
-        <div class="form-group">
-          <input type="text" id="bill-filter-search" class="form-control" placeholder="Buscar por número, cliente o alojamiento..." value="${fSearch.replace(/"/g, '&quot;')}" oninput="renderBilling()" />
-        </div>
-        <div class="form-group">
-          <select id="bill-filter-tipo" class="form-control" onchange="renderBilling()">
-            <option value="">Todos los tipos</option>
-            ${DOCUMENT_TYPES.map(t => `<option value="${t}" ${fTipo === t ? 'selected' : ''}>${t}</option>`).join('')}
-          </select>
-        </div>
-        <div class="form-group">
-          <select id="bill-filter-estado" class="form-control" onchange="renderBilling()">
-            <option value="">Todos los estados</option>
-            ${DOCUMENT_STATES.map(s => `<option value="${s}" ${fEstado === s ? 'selected' : ''}>${s}</option>`).join('')}
-          </select>
-        </div>
-      </div>
-
-      <div class="item-list">
-        ${filtered.length === 0
-          ? '<div class="empty-state">No hay documentos emitidos aún.</div>'
-          : filtered.map(d => `
-            <div class="list-card">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; flex-wrap:wrap;">
-                <div>
-                  <div class="list-card-title">${d.tipo} #${d.numero} • ${d.cliente}</div>
-                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong> ${d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.tipo !== 'Presupuesto' && d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : '')}</div>
-                </div>
-                <span class="status-badge">${d.estado}</span>
-              </div>
-              <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.6rem; justify-content:flex-end;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="verDocumentoBilling('${d.id}')">Ver</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="imprimirFacturaBilling('${d.id}')">🖨️ Factura</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="editarDocumentoBilling('${d.id}')">Editar</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="duplicarDocumentoBilling('${d.id}')">Duplicar</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="descargarDocumentoBilling('${d.id}')">Descargar</button>
-                <button type="button" class="btn btn-danger btn-sm" onclick="eliminarDocumentoBilling('${d.id}')">Eliminar</button>
-              </div>
-            </div>
-          `).join('')}
       </div>
     </div>
   `;
@@ -412,14 +411,28 @@ function applyDraftToForm(draft, selectorVal = '') {
   document.getElementById('bill-cuota-num').value = draft.cuotaNumero || 0;
   document.getElementById('bill-cuota-total').value = draft.cuotaTotal || 0;
   document.getElementById('bill-cliente-dni').value = draft.clienteDni || '';
+  const depEl = document.getElementById('bill-lp-deposito');
+  const menEl = document.getElementById('bill-lp-mensual');
+  const mesLblEl = document.getElementById('bill-lp-mes-label');
+  if (depEl) depEl.value = String(draft.depositoGarantia || 0);
+  if (menEl) menEl.value = String(draft.valorMensual || draft.importe || 0);
+  if (mesLblEl) mesLblEl.value = String(draft.mesLabel || toLocalISO().substring(0, 7));
 
   const lpWrap = document.getElementById('bill-lp-cuota-wrap');
   if (lpWrap) {
     const isLP = draft.modalidad === 'largo_plazo';
     lpWrap.style.display = isLP ? 'flex' : 'none';
     if (isLP) {
+      const tipoSel = document.getElementById('bill-lp-tipo-concepto');
+      const mesCol = document.getElementById('bill-lp-mes-col');
       const numInp = document.getElementById('bill-cuota-num-input');
       const totLbl = document.getElementById('bill-cuota-total-label');
+      let tipoConcepto = 'mensual';
+      if (!draft.cuotaNumero) {
+        tipoConcepto = /Depósito/i.test(draft.concepto || '') ? 'deposito' : 'adicional';
+      }
+      if (tipoSel) tipoSel.value = tipoConcepto;
+      if (mesCol) mesCol.style.display = tipoConcepto === 'mensual' ? 'block' : 'none';
       if (numInp) {
         numInp.max = String(draft.cuotaTotal || 24);
         numInp.value = String(draft.cuotaNumero || 1);
@@ -455,6 +468,38 @@ export function precargarDocumentoDesdeLargoPlazo(propId, pagoId = null) {
   activeMobilePane = 'crear';
   switchBillingMobilePane('crear');
   applyDraftToForm(draft, `lp:${propId}`);
+}
+
+export function onCambioTipoConceptoLP() {
+  const tipo = document.getElementById('bill-lp-tipo-concepto')?.value || 'mensual';
+  const mesCol = document.getElementById('bill-lp-mes-col');
+  const cuotaNumEl = document.getElementById('bill-cuota-num');
+  const numInp = document.getElementById('bill-cuota-num-input');
+  const importeEl = document.getElementById('bill-importe');
+  const conceptoEl = document.getElementById('bill-concepto');
+  const dep = parseFloat(document.getElementById('bill-lp-deposito')?.value || '0') || 0;
+  const men = parseFloat(document.getElementById('bill-lp-mensual')?.value || '0') || 0;
+  const mesLbl = document.getElementById('bill-lp-mes-label')?.value || toLocalISO().substring(0, 7);
+
+  if (mesCol) mesCol.style.display = tipo === 'mensual' ? 'block' : 'none';
+  if (tipo === 'mensual') {
+    const num = Math.max(1, parseInt(numInp?.value || '1', 10) || 1);
+    if (cuotaNumEl) cuotaNumEl.value = String(num);
+    if (importeEl && men > 0) importeEl.value = men;
+    if (conceptoEl) conceptoEl.value = `Alquiler ${mesLbl}`;
+  } else if (tipo === 'deposito') {
+    if (cuotaNumEl) cuotaNumEl.value = '0';
+    if (importeEl && dep > 0) importeEl.value = dep;
+    if (conceptoEl) conceptoEl.value = 'Depósito de garantía';
+  } else {
+    if (cuotaNumEl) cuotaNumEl.value = '0';
+    if (conceptoEl) {
+      conceptoEl.value = '';
+      conceptoEl.focus();
+    }
+  }
+  selectedPreviewDocId = null;
+  refreshBillingLivePreview();
 }
 
 export function onCambioCuotaLargoPlazo() {
@@ -502,6 +547,7 @@ export function guardarDocumentoBilling() {
   if (typeof window.renderFinanzasModulo === 'function') window.renderFinanzasModulo();
   if (typeof window.renderGraficoDashboard === 'function') window.renderGraficoDashboard();
   renderBilling();
+  renderBillingHistory();
   abrirModalTicketBilling(saved.id);
 }
 
@@ -514,8 +560,9 @@ export function rehacerDocumentoBilling() {
   selectedPreviewDocId = null;
   editingDocId = null;
   if (typeof window.cerrarModal === 'function') window.cerrarModal('modal-billing-ticket');
-  activeMobilePane = 'crear';
+  if (typeof window.switchTab === 'function') window.switchTab('billing');
   renderBilling();
+  renderBillingHistory();
   if (doc) {
     applyDraftToForm(doc);
   }
@@ -527,43 +574,9 @@ export function editarDocumentoBilling(id) {
   if (!doc) return;
   editingDocId = id;
   selectedPreviewDocId = null;
-  activeMobilePane = 'crear';
+  if (typeof window.switchTab === 'function') window.switchTab('billing');
   renderBilling();
-  document.getElementById('bill-tipo').value = doc.tipo;
-  document.getElementById('bill-estado').value = doc.estado;
-  document.getElementById('bill-fecha').value = doc.fechaEmision;
-  document.getElementById('bill-cliente').value = doc.cliente;
-  document.getElementById('bill-propiedad').value = doc.propiedadNombre || '';
-  document.getElementById('bill-prop-dir').value = doc.propiedadDireccion || '';
-  document.getElementById('bill-tipo-pago').value = doc.tipoPago || 'total';
-  document.getElementById('bill-importe').value = doc.importe;
-  document.getElementById('bill-sena').value = doc.sena || 0;
-  document.getElementById('bill-concepto').value = doc.concepto || '';
-  document.getElementById('bill-pie').value = doc.pieTicket || '';
-  document.getElementById('bill-cant-huesp').value = doc.cantHuespedes || 1;
-  document.getElementById('bill-canal').value = doc.canal || 'Directo';
-  document.getElementById('bill-entrada').value = doc.fechaEntrada || '';
-  document.getElementById('bill-salida').value = doc.fechaSalida || '';
-  document.getElementById('bill-booking-id').value = doc.bookingId || '';
-  document.getElementById('bill-property-id').value = doc.propertyId || '';
-  document.getElementById('bill-modalidad').value = doc.modalidad || '';
-  document.getElementById('bill-cuota-num').value = doc.cuotaNumero || 0;
-  document.getElementById('bill-cuota-total').value = doc.cuotaTotal || 0;
-  document.getElementById('bill-cliente-dni').value = doc.clienteDni || '';
-  const lpWrap = document.getElementById('bill-lp-cuota-wrap');
-  if (lpWrap) {
-    const isLP = doc.modalidad === 'largo_plazo';
-    lpWrap.style.display = isLP ? 'flex' : 'none';
-    if (isLP) {
-      const numInp = document.getElementById('bill-cuota-num-input');
-      const totLbl = document.getElementById('bill-cuota-total-label');
-      if (numInp) numInp.value = String(doc.cuotaNumero || 1);
-      if (totLbl) totLbl.textContent = String(doc.cuotaTotal || 24);
-    }
-  }
-  toggleSenaBillingRow();
-  syncBillingQuickPills();
-  refreshBillingLivePreview();
+  applyDraftToForm(doc);
   document.getElementById('bill-form-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -663,6 +676,7 @@ export function duplicarDocumentoBilling(id) {
   if (!dup) return;
   selectedPreviewDocId = dup.id;
   renderBilling();
+  renderBillingHistory();
   mostrarAlerta(`Se duplicó como ${dup.tipo} #${dup.numero}.`, 'Documento duplicado');
 }
 
@@ -672,5 +686,6 @@ export function eliminarDocumentoBilling(id) {
     if (editingDocId === id) editingDocId = null;
     billingService.remove(id);
     renderBilling();
+    renderBillingHistory();
   }, 'Eliminar documento');
 }

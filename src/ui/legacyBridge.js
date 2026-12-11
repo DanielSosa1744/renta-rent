@@ -71,8 +71,8 @@ import {
   renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline
 } from './views/settingsView.js';
 import {
-  renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,
-  precargarDocumentoDesdeLargoPlazo, onCambioCuotaLargoPlazo, nuevoDocumentoManual,
+  renderBilling, renderBillingHistory, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,
+  precargarDocumentoDesdeLargoPlazo, onCambioCuotaLargoPlazo, onCambioTipoConceptoLP, nuevoDocumentoManual,
   cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
   abrirModalTicketBilling, rehacerDocumentoBilling,
   copiarTextoBilling, copiarImagenBilling, enviarWhatsappBilling, switchBillingMobilePane,
@@ -102,7 +102,7 @@ export function registerLegacyGlobals() {
     toggleCamposLargoPlazo, calcularMesesContratoPropiedad, recalcularIngresoPotencialLargoPlazo,
     abrirModalPropiedad, guardarPropiedad, editarPropiedad, eliminarPropiedad,
     cambiarEstadoOperativoPropiedad, toggleEstadoPropiedad, guardarTarifaPropiedad,
-    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, generarTicketPagoLP, mostrarInfoAjusteManual,
+    renderDetalleLargoPlazo, registrarPagoMensualLP, eliminarPagoMensualLP, generarTicketPagoLP, onCambioTipoPagoLP, mostrarInfoAjusteManual,
     switchInquilinosSubtab, renderContratosTab, abrirModalRescindirContrato, confirmarRescisionContrato,
     // Contracts & Inventory
     abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, toggleBloqueoContratoLP, agregarClausulaAdicionalLP,
@@ -134,8 +134,8 @@ export function registerLegacyGlobals() {
     agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
     // Settings & Billing
     renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
-    renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,
-    precargarDocumentoDesdeLargoPlazo, onCambioCuotaLargoPlazo, nuevoDocumentoManual,
+    renderBilling, renderBillingHistory, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,
+    precargarDocumentoDesdeLargoPlazo, onCambioCuotaLargoPlazo, onCambioTipoConceptoLP, nuevoDocumentoManual,
     cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
     abrirModalTicketBilling, rehacerDocumentoBilling,
     copiarTextoBilling, copiarImagenBilling, enviarWhatsappBilling, switchBillingMobilePane,

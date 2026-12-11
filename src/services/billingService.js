@@ -96,6 +96,7 @@ export const billingService = {
     let importe = Number(p.valorMensual || 0);
     let mesLabel = toLocalISO().substring(0, 7);
     let estado = 'Emitido';
+    let concepto = `Alquiler ${mesLabel}`;
 
     if (pagoId) {
       const idx = sortedAsc.findIndex(pg => pg.id === pagoId);
@@ -105,6 +106,12 @@ export const billingService = {
         importe = Number(pg.monto || p.valorMensual || 0);
         mesLabel = pg.mes || mesLabel;
         estado = 'Pagado';
+        if (pg.nota && /^(Depósito|Adicional)/i.test(pg.nota)) {
+          cuotaNumero = 0;
+          concepto = pg.nota;
+        } else {
+          concepto = `Alquiler ${mesLabel}`;
+        }
       }
     }
 
@@ -118,6 +125,9 @@ export const billingService = {
       modalidad: 'largo_plazo',
       cuotaNumero,
       cuotaTotal,
+      depositoGarantia: Number(p.depositoGarantia || 0),
+      valorMensual: Number(p.valorMensual || 0),
+      mesLabel,
       clienteDni: p.inquilinoDni || '',
       propiedadNombre: p.nombre || 'Inmueble',
       propiedadDireccion: propDir,
@@ -126,7 +136,7 @@ export const billingService = {
       canal: 'Contrato Largo Plazo',
       fechaEntrada: '',
       fechaSalida: '',
-      concepto: `Alquiler ${mesLabel}`,
+      concepto,
       importe,
       sena: 0,
       tipoPago: 'total',
@@ -182,7 +192,6 @@ export const billingService = {
         ].filter(Boolean);
       } else {
         pagoLines = [
-          `Costo Total: ${fmtMonto(total)}`,
           `Pago Total: ${fmtMonto(total)}`,
           `PAGADO`
         ];

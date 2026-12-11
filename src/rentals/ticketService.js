@@ -95,7 +95,6 @@ export const ticketService = {
       ];
     } else {
       pagoLines = [
-        `Costo Total: ${fmtMonto(total)}`,
         `Pago Total: ${fmtMonto(total)}`,
         `PAGADO`
       ];

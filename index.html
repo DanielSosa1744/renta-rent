@@ -413,6 +413,7 @@
         </div>
       </div>
     </div>
+    <div id="billing-history-root" style="margin-top:1rem;"></div>
   </div>
 
   <!-- ========================================== -->
@@ -628,8 +629,16 @@
         </div>
         <div id="lp-det-inquilino-box" class="profit-breakdown" style="margin-bottom:0.75rem;"></div>
         <div class="surface-panel" style="padding:0.75rem; margin-bottom:0.75rem;">
-          <div style="font-size:0.8rem; font-weight:700; color:var(--text-main); margin-bottom:0.5rem;">Registrar Cobro Mensual de Renta</div>
+          <div style="font-size:0.8rem; font-weight:700; color:var(--text-main); margin-bottom:0.5rem;">Registrar Cobro de Renta o Adicional</div>
           <div class="form-row">
+            <div class="form-group">
+              <label>Concepto</label>
+              <select id="lp-pago-tipo" class="form-control" onchange="onCambioTipoPagoLP()">
+                <option value="Alquiler mensual">Alquiler mensual</option>
+                <option value="Depósito de garantía">Depósito de garantía</option>
+                <option value="Adicional">Adicional / Libre</option>
+              </select>
+            </div>
             <div class="form-group">
               <label>Mes</label>
               <input type="month" id="lp-pago-mes" class="form-control" />

@@ -1,4 +1,5 @@
 import { AppState } from '../../state/appState.js';
+import { renderBillingHistory } from '../views/billingView.js';
 import { propertyService } from '../../properties/propertyService.js';
 import { cargarChartJS, exportarReporteCSV, exportarPDF } from '../../dashboard/reportService.js';
 import { getRangoFechas, parseLocalDate, formatFechaAR } from '../../utils/dateUtils.js';
@@ -320,6 +321,7 @@ export function renderGraficoDashboard() {
       }
     });
   }
+  renderBillingHistory();
 }
 
 export function renderReporte() {
