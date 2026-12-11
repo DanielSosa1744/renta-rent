@@ -4,8 +4,9 @@ import { storageService } from '../storage/storageService.js';
 import { rentalService } from '../rentals/rentalService.js';
 import { ticketService } from '../rentals/ticketService.js';
 import { toLocalISO, calcularNoches, formatFechaAR } from '../utils/dateUtils.js';
+import { fmtMonto } from '../utils/currencyUtils.js';
 
-export const DOCUMENT_TYPES = ['Ticket', 'Factura', 'Recibo', 'Comprobante interno'];
+export const DOCUMENT_TYPES = ['Ticket', 'Presupuesto', 'Factura', 'Recibo', 'Comprobante interno'];
 export const DOCUMENT_STATES = ['Emitido', 'Pagado', 'Pendiente', 'Anulado'];
 
 export const billingService = {
@@ -84,35 +85,53 @@ export const billingService = {
   },
 
   buildDocumentText(doc) {
+    const isPresupuesto = doc.tipo === 'Presupuesto';
+
     if (!doc.bookingId) {
       const total = Number(doc.importe || 0);
       const senaFinal = Number(doc.sena || 0);
       const modo = doc.tipoPago || 'total';
       let pagoLines = [];
-      if (modo === 'anticipo') {
+      if (isPresupuesto) {
+        if (modo === 'anticipo' && senaFinal > 0) {
+          const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
+          const resta = Math.max(0, total - anticipo);
+          pagoLines = [
+            `Total Presupuestado: ${fmtMonto(total)}`,
+            `Seña sugerida: ${fmtMonto(anticipo)}`,
+            `Saldo restante: ${fmtMonto(resta)}`,
+            `DOCUMENTO NO FISCAL`
+          ];
+        } else {
+          pagoLines = [
+            `Total Presupuestado: ${fmtMonto(total)}`,
+            `DOCUMENTO NO FISCAL`
+          ];
+        }
+      } else if (modo === 'anticipo') {
         const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
         const resta = Math.max(0, total - anticipo);
         pagoLines = [
-          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
-          `Seña / Anticipo: $${new Intl.NumberFormat('es-AR').format(Math.round(anticipo))}`,
+          `Costo Total: ${fmtMonto(total)}`,
+          `Seña / Anticipo: ${fmtMonto(anticipo)}`,
           `PAGADO`,
           ``,
-          `Resta pagar: $${new Intl.NumberFormat('es-AR').format(Math.round(resta))}`,
+          `Resta pagar: ${fmtMonto(resta)}`,
           `PENDIENTE DE PAGO`
         ];
       } else if (modo === 'saldo') {
         const anticipoPrevio = (total > 0 && senaFinal > 0 && senaFinal < total) ? senaFinal : 0;
         const saldo = Math.max(0, total - anticipoPrevio);
         pagoLines = [
-          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
-          anticipoPrevio > 0 ? `Anticipo previo: $${new Intl.NumberFormat('es-AR').format(Math.round(anticipoPrevio))}` : null,
-          `Saldo restante: $${new Intl.NumberFormat('es-AR').format(Math.round(saldo))}`,
+          `Costo Total: ${fmtMonto(total)}`,
+          anticipoPrevio > 0 ? `Anticipo previo: ${fmtMonto(anticipoPrevio)}` : null,
+          `Saldo restante: ${fmtMonto(saldo)}`,
           `PAGADO`
         ].filter(Boolean);
       } else {
         pagoLines = [
-          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
-          `Pago Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          `Costo Total: ${fmtMonto(total)}`,
+          `Pago Total: ${fmtMonto(total)}`,
           `PAGADO`
         ];
       }
@@ -141,6 +160,44 @@ export const billingService = {
     const noches = (doc.fechaEntrada && doc.fechaSalida)
       ? Math.max(1, calcularNoches(doc.fechaEntrada, doc.fechaSalida))
       : 1;
+
+    if (isPresupuesto) {
+      const total = Number(doc.importe || 0);
+      const senaFinal = Number(doc.sena || 0);
+      const modo = doc.tipoPago || 'total';
+      const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
+      let pagoLines = [`Total Presupuestado: ${fmtMonto(total)}`];
+      if (modo === 'anticipo' && senaFinal > 0) {
+        const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
+        const resta = Math.max(0, total - anticipo);
+        pagoLines.push(`Seña sugerida: ${fmtMonto(anticipo)}`, `Saldo restante: ${fmtMonto(resta)}`);
+      }
+      pagoLines.push(`DOCUMENTO NO FISCAL`);
+
+      return [
+        `*RentaRent*`,
+        ``,
+        `Alojamiento: ${doc.propiedadNombre || (AppState.settings?.owner?.nombre || 'RentaRent')}`,
+        doc.propiedadDireccion ? `Dirección: ${doc.propiedadDireccion}` : null,
+        `----------------------------------------`,
+        `PRESUPUESTO #${doc.numero || '000001'}`,
+        `${doc.fechaHora || ticketService.obtenerFechaHoraTicket()}`,
+        `Estado: ${doc.estado || 'Emitido'}`,
+        `----------------------------------------`,
+        `Huésped: ${doc.cliente || 'Sin especificar'}`,
+        `Ocupación: ${doc.cantHuespedes || 1} pers.`,
+        `Noches: ${noches} ${noches === 1 ? 'noche' : 'noches'}`,
+        ``,
+        `Check-in: ${formatFechaAR(doc.fechaEntrada || doc.fechaEmision || toLocalISO())}`,
+        `Check-out: ${formatFechaAR(doc.fechaSalida || doc.fechaEmision || toLocalISO())}`,
+        `Canal: ${doc.canal || 'Directo'}`,
+        `----------------------------------------`,
+        ...pagoLines,
+        pie ? `----------------------------------------` : null,
+        pie || null
+      ].filter(v => v !== null).join('\n');
+    }
+
     const baseText = ticketService.buildTicketText({
       compNum: doc.numero || '000001',
       fechaHora: doc.fechaHora || ticketService.obtenerFechaHoraTicket(),
@@ -173,6 +230,7 @@ export const billingService = {
       const merged = {
         ...prev,
         ...data,
+        contabilizarIngreso: (data.tipo || prev.tipo) !== 'Presupuesto' && !(data.bookingId ?? prev.bookingId),
         fechaCreacion: prev.fechaCreacion || nowISO,
         fechaActualizacion: nowISO
       };
@@ -206,7 +264,7 @@ export const billingService = {
       sena: Number(data.sena || 0),
       tipoPago: data.tipoPago || 'total',
       pieTicket: data.pieTicket !== undefined ? data.pieTicket : ticketService.obtenerPieTicket(),
-      contabilizarIngreso: !data.bookingId,
+      contabilizarIngreso: tipo !== 'Presupuesto' && !data.bookingId,
       fechaCreacion: nowISO,
       fechaActualizacion: nowISO
     };
@@ -218,7 +276,7 @@ export const billingService = {
   },
 
   syncBookingPayment(doc) {
-    if (!doc || !doc.bookingId || doc.estado === 'Anulado') return;
+    if (!doc || !doc.bookingId || doc.estado === 'Anulado' || doc.tipo === 'Presupuesto') return;
     const b = AppState.bookings.find(x => x.id === doc.bookingId);
     if (!b) return;
 

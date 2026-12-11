@@ -73,7 +73,9 @@ import {
 import {
   renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
   cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
-  copiarTextoBilling, descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
+  copiarTextoBilling, copiarImagenBilling, enviarWhatsappBilling, switchBillingMobilePane,
+  syncBillingQuickPills, seleccionarModoRapidoBilling, seleccionarFormatoBilling,
+  descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
   eliminarDocumentoBilling, imprimirFacturaBilling
 } from './views/billingView.js';
 
@@ -132,7 +134,9 @@ export function registerLegacyGlobals() {
     renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
     renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
     cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
-    copiarTextoBilling, descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
+    copiarTextoBilling, copiarImagenBilling, enviarWhatsappBilling, switchBillingMobilePane,
+    syncBillingQuickPills, seleccionarModoRapidoBilling, seleccionarFormatoBilling,
+    descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
     eliminarDocumentoBilling, imprimirFacturaBilling
   };
 

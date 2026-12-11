@@ -460,9 +460,10 @@ function buildInvoiceHtml(doc, settings = {}) {
       </table>
 
       <div style="display:flex; flex-direction:column; align-items:flex-end; gap:5px; font-size:0.9rem; margin-bottom:24px;">
-        <div>Subtotal / Total: <strong>${fmtMonto(total)}</strong></div>
-        ${sena > 0 && sena < total ? `<div>Pagado / Seña: <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
-        ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo Pendiente: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
+        <div>${doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:'} <strong>${fmtMonto(total)}</strong></div>
+        ${sena > 0 && sena < total ? `<div>${doc.tipo === 'Presupuesto' ? 'Seña sugerida:' : 'Pagado / Seña:'} <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
+        ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo ${doc.tipo === 'Presupuesto' ? 'restante' : 'Pendiente'}: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
+        ${doc.tipo === 'Presupuesto' ? '<div style="font-size:0.78rem; color:#64748b; margin-top:4px;">Documento no fiscal — Presupuesto sujeto a disponibilidad y confirmación.</div>' : ''}
       </div>
 
       ${(doc.pieTicket || print.defaultFooter) ? `<div style="border-top:1px solid #e2e8f0; padding-top:12px; font-size:0.8rem; color:#64748b; text-align:center;">${esc(doc.pieTicket || print.defaultFooter)}</div>` : ''}
@@ -3080,11 +3081,11 @@ const ticketService = {
         return;
       }
 
-      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Seña') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar') || clean.startsWith('Resta pagar') || clean === 'PENDIENTE DE PAGO';
+      const isBold = clean.startsWith('COMPROBANTE') || clean.startsWith('PRESUPUESTO') || clean.startsWith('FACTURA') || clean.startsWith('RECIBO') || clean.startsWith('Estado:') || clean.startsWith('Costo Total') || clean.startsWith('Total Presupuestado') || clean.startsWith('Pago Total') || clean.startsWith('Anticipo') || clean.startsWith('Seña') || clean.startsWith('Saldo restante') || clean === 'PAGADO' || clean.startsWith('Resta Pagar') || clean.startsWith('Resta pagar') || clean === 'PENDIENTE DE PAGO' || clean === 'DOCUMENTO NO FISCAL';
       ctx.font = (isBold ? 'bold ' : '') + '15px monospace';
       ctx.fillStyle = (clean === 'PAGADO' || clean.startsWith('Estado:'))
         ? '#047857'
-        : (clean === 'PENDIENTE DE PAGO' ? '#b45309' : '#0f172a');
+        : (clean === 'PENDIENTE DE PAGO' ? '#b45309' : (clean === 'DOCUMENTO NO FISCAL' ? '#475569' : '#0f172a'));
 
       const colonIdx = clean.indexOf(':');
       if (colonIdx > 0 && !clean.match(/^\d{2}-\d{2}-\d{4}/)) {
@@ -3106,7 +3107,7 @@ const ticketService = {
 };
 
 /* === src/services/billingService.js === */
-const DOCUMENT_TYPES = ['Ticket', 'Factura', 'Recibo', 'Comprobante interno'];
+const DOCUMENT_TYPES = ['Ticket', 'Presupuesto', 'Factura', 'Recibo', 'Comprobante interno'];
 const DOCUMENT_STATES = ['Emitido', 'Pagado', 'Pendiente', 'Anulado'];
 
 const billingService = {
@@ -3185,35 +3186,53 @@ const billingService = {
   },
 
   buildDocumentText(doc) {
+    const isPresupuesto = doc.tipo === 'Presupuesto';
+
     if (!doc.bookingId) {
       const total = Number(doc.importe || 0);
       const senaFinal = Number(doc.sena || 0);
       const modo = doc.tipoPago || 'total';
       let pagoLines = [];
-      if (modo === 'anticipo') {
+      if (isPresupuesto) {
+        if (modo === 'anticipo' && senaFinal > 0) {
+          const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
+          const resta = Math.max(0, total - anticipo);
+          pagoLines = [
+            `Total Presupuestado: ${fmtMonto(total)}`,
+            `Seña sugerida: ${fmtMonto(anticipo)}`,
+            `Saldo restante: ${fmtMonto(resta)}`,
+            `DOCUMENTO NO FISCAL`
+          ];
+        } else {
+          pagoLines = [
+            `Total Presupuestado: ${fmtMonto(total)}`,
+            `DOCUMENTO NO FISCAL`
+          ];
+        }
+      } else if (modo === 'anticipo') {
         const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
         const resta = Math.max(0, total - anticipo);
         pagoLines = [
-          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
-          `Seña / Anticipo: $${new Intl.NumberFormat('es-AR').format(Math.round(anticipo))}`,
+          `Costo Total: ${fmtMonto(total)}`,
+          `Seña / Anticipo: ${fmtMonto(anticipo)}`,
           `PAGADO`,
           ``,
-          `Resta pagar: $${new Intl.NumberFormat('es-AR').format(Math.round(resta))}`,
+          `Resta pagar: ${fmtMonto(resta)}`,
           `PENDIENTE DE PAGO`
         ];
       } else if (modo === 'saldo') {
         const anticipoPrevio = (total > 0 && senaFinal > 0 && senaFinal < total) ? senaFinal : 0;
         const saldo = Math.max(0, total - anticipoPrevio);
         pagoLines = [
-          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
-          anticipoPrevio > 0 ? `Anticipo previo: $${new Intl.NumberFormat('es-AR').format(Math.round(anticipoPrevio))}` : null,
-          `Saldo restante: $${new Intl.NumberFormat('es-AR').format(Math.round(saldo))}`,
+          `Costo Total: ${fmtMonto(total)}`,
+          anticipoPrevio > 0 ? `Anticipo previo: ${fmtMonto(anticipoPrevio)}` : null,
+          `Saldo restante: ${fmtMonto(saldo)}`,
           `PAGADO`
         ].filter(Boolean);
       } else {
         pagoLines = [
-          `Costo Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
-          `Pago Total: $${new Intl.NumberFormat('es-AR').format(Math.round(total))}`,
+          `Costo Total: ${fmtMonto(total)}`,
+          `Pago Total: ${fmtMonto(total)}`,
           `PAGADO`
         ];
       }
@@ -3242,6 +3261,44 @@ const billingService = {
     const noches = (doc.fechaEntrada && doc.fechaSalida)
       ? Math.max(1, calcularNoches(doc.fechaEntrada, doc.fechaSalida))
       : 1;
+
+    if (isPresupuesto) {
+      const total = Number(doc.importe || 0);
+      const senaFinal = Number(doc.sena || 0);
+      const modo = doc.tipoPago || 'total';
+      const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
+      let pagoLines = [`Total Presupuestado: ${fmtMonto(total)}`];
+      if (modo === 'anticipo' && senaFinal > 0) {
+        const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
+        const resta = Math.max(0, total - anticipo);
+        pagoLines.push(`Seña sugerida: ${fmtMonto(anticipo)}`, `Saldo restante: ${fmtMonto(resta)}`);
+      }
+      pagoLines.push(`DOCUMENTO NO FISCAL`);
+
+      return [
+        `*RentaRent*`,
+        ``,
+        `Alojamiento: ${doc.propiedadNombre || (AppState.settings?.owner?.nombre || 'RentaRent')}`,
+        doc.propiedadDireccion ? `Dirección: ${doc.propiedadDireccion}` : null,
+        `----------------------------------------`,
+        `PRESUPUESTO #${doc.numero || '000001'}`,
+        `${doc.fechaHora || ticketService.obtenerFechaHoraTicket()}`,
+        `Estado: ${doc.estado || 'Emitido'}`,
+        `----------------------------------------`,
+        `Huésped: ${doc.cliente || 'Sin especificar'}`,
+        `Ocupación: ${doc.cantHuespedes || 1} pers.`,
+        `Noches: ${noches} ${noches === 1 ? 'noche' : 'noches'}`,
+        ``,
+        `Check-in: ${formatFechaAR(doc.fechaEntrada || doc.fechaEmision || toLocalISO())}`,
+        `Check-out: ${formatFechaAR(doc.fechaSalida || doc.fechaEmision || toLocalISO())}`,
+        `Canal: ${doc.canal || 'Directo'}`,
+        `----------------------------------------`,
+        ...pagoLines,
+        pie ? `----------------------------------------` : null,
+        pie || null
+      ].filter(v => v !== null).join('\n');
+    }
+
     const baseText = ticketService.buildTicketText({
       compNum: doc.numero || '000001',
       fechaHora: doc.fechaHora || ticketService.obtenerFechaHoraTicket(),
@@ -3274,6 +3331,7 @@ const billingService = {
       const merged = {
         ...prev,
         ...data,
+        contabilizarIngreso: (data.tipo || prev.tipo) !== 'Presupuesto' && !(data.bookingId ?? prev.bookingId),
         fechaCreacion: prev.fechaCreacion || nowISO,
         fechaActualizacion: nowISO
       };
@@ -3307,7 +3365,7 @@ const billingService = {
       sena: Number(data.sena || 0),
       tipoPago: data.tipoPago || 'total',
       pieTicket: data.pieTicket !== undefined ? data.pieTicket : ticketService.obtenerPieTicket(),
-      contabilizarIngreso: !data.bookingId,
+      contabilizarIngreso: tipo !== 'Presupuesto' && !data.bookingId,
       fechaCreacion: nowISO,
       fechaActualizacion: nowISO
     };
@@ -3319,7 +3377,7 @@ const billingService = {
   },
 
   syncBookingPayment(doc) {
-    if (!doc || !doc.bookingId || doc.estado === 'Anulado') return;
+    if (!doc || !doc.bookingId || doc.estado === 'Anulado' || doc.tipo === 'Presupuesto') return;
     const b = AppState.bookings.find(x => x.id === doc.bookingId);
     if (!b) return;
 
@@ -4646,6 +4704,19 @@ function dismissMovimientosAlert() {
   cerrarModal('modal-movimientos-alert');
 }
 
+function isFakeAirbnbBlock(b) {
+  if (!b || b.origen !== 'ical' || b.canal !== 'Airbnb') return false;
+  if (!b.requiereRevision || (Number(b.importeCobrado) || 0) > 0) return false;
+  const sum = String(b.externalSummary || '').toLowerCase();
+  return (
+    sum.includes('not available') ||
+    sum.includes('no disponible') ||
+    sum.includes('closed') ||
+    sum.includes('blocked') ||
+    sum.includes('unavailable')
+  );
+}
+
 function renderMovimientosAlert(nowOverride) {
   const modalEl = document.getElementById('modal-movimientos-alert');
   const headlineEl = document.getElementById('mov-alert-headline');
@@ -4658,7 +4729,7 @@ function renderMovimientosAlert(nowOverride) {
   const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
   const mananaStr = toLocalISO(manana);
 
-  const activas = AppState.bookings.filter(b => b.estado !== 'cancelado');
+  const activas = AppState.bookings.filter(b => b.estado !== 'cancelado' && !isFakeAirbnbBlock(b));
 
   const getDismissed = (key) => {
     try { return localStorage.getItem(key); } catch (e) { return null; }
@@ -8536,6 +8607,8 @@ function importarBackupOffline(inputEl) {
 let editingDocId = null;
 let selectedPreviewDocId = null;
 let lastPreviewCanvas = null;
+let activeMobilePane = 'crear';
+let lastNonBudgetFormat = 'Ticket';
 
 function readFormDraft() {
   const tipo = document.getElementById('bill-tipo')?.value || 'Ticket';
@@ -8618,11 +8691,16 @@ function renderBilling() {
   });
 
   root.innerHTML = `
-    <div class="card">
+    <div class="billing-mobile-tabs">
+      <button type="button" id="bill-mob-tab-crear" class="billing-mobile-tab ${activeMobilePane === 'crear' ? 'active' : ''}" onclick="switchBillingMobilePane('crear')">Crear</button>
+      <button type="button" id="bill-mob-tab-historial" class="billing-mobile-tab ${activeMobilePane === 'historial' ? 'active' : ''}" onclick="switchBillingMobilePane('historial')">Historial (${filtered.length})</button>
+    </div>
+
+    <div id="billing-create-pane" class="card ${activeMobilePane === 'historial' ? 'billing-pane-hidden-mobile' : ''}">
       <div class="card-title">
         <span>🧾 Tickets y Facturación</span>
         <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="nuevoDocumentoManual()">+ Nuevo</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="nuevoDocumentoManual()">Limpiar</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('reservas')">&larr; Volver</button>
         </div>
       </div>
@@ -8645,30 +8723,36 @@ function renderBilling() {
       <div class="billing-split-grid" style="margin-top:0.95rem;">
         <div id="bill-form-wrap">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
-            <strong id="bill-form-title">${editingDocId ? 'Editar Documento' : 'Datos del Comprobante'}</strong>
+            <strong id="bill-form-title">${editingDocId ? 'Editar Documento' : '1. Elegí qué emitir'}</strong>
             ${editingDocId ? '<button type="button" class="btn btn-secondary btn-sm" onclick="cancelarEdicionDocumento()">Cancelar edición</button>' : ''}
           </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="bill-tipo">Tipo</label>
-              <select id="bill-tipo" class="form-control" onchange="selectedPreviewDocId=null; refreshBillingLivePreview()">
-                ${DOCUMENT_TYPES.map(t => `<option value="${t}">${t}</option>`).join('')}
-              </select>
+
+          <div class="billing-quick-bar">
+            <div>
+              <span class="billing-pill-label">Motivo</span>
+              <div class="billing-pill-group">
+                <button type="button" class="billing-pill" data-bill-mode="presupuesto" onclick="seleccionarModoRapidoBilling('presupuesto')">Presupuesto</button>
+                <button type="button" class="billing-pill" data-bill-mode="anticipo" onclick="seleccionarModoRapidoBilling('anticipo')">Seña</button>
+                <button type="button" class="billing-pill" data-bill-mode="saldo" onclick="seleccionarModoRapidoBilling('saldo')">Saldo</button>
+                <button type="button" class="billing-pill active" data-bill-mode="total" onclick="seleccionarModoRapidoBilling('total')">Pago Total</button>
+              </div>
             </div>
+            <div id="bill-format-wrap">
+              <span class="billing-pill-label">Formato</span>
+              <div class="billing-pill-group two-cols">
+                <button type="button" class="billing-pill active" data-bill-format="Ticket" onclick="seleccionarFormatoBilling('Ticket')">🧾 Ticket</button>
+                <button type="button" class="billing-pill" data-bill-format="Factura" onclick="seleccionarFormatoBilling('Factura')">📄 Factura</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row">
             <div class="form-group" style="flex:2;">
               <label for="bill-cliente">Huésped / Cliente *</label>
               <input type="text" id="bill-cliente" class="form-control" placeholder="Nombre o Razón Social" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
             </div>
           </div>
           <div class="form-row">
-            <div class="form-group">
-              <label for="bill-tipo-pago">Pago</label>
-              <select id="bill-tipo-pago" class="form-control" onchange="selectedPreviewDocId=null; toggleSenaBillingRow(); refreshBillingLivePreview()">
-                <option value="total">Pago Total</option>
-                <option value="anticipo">Anticipo / Seña</option>
-                <option value="saldo">Saldo restante</option>
-              </select>
-            </div>
             <div class="form-group">
               <label for="bill-importe">Importe Total *</label>
               <input type="number" step="0.01" min="0" id="bill-importe" class="form-control" placeholder="0" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
@@ -8680,12 +8764,28 @@ function renderBilling() {
           </div>
           <div class="form-group">
             <label for="bill-concepto">Concepto / Detalle</label>
-            <input type="text" id="bill-concepto" class="form-control" placeholder="Descripción del servicio o adicional" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
+            <input type="text" id="bill-concepto" class="form-control" placeholder="Ej: Estadía 3 noches, Depto Centro" oninput="selectedPreviewDocId=null; refreshBillingLivePreview()" />
           </div>
 
           <details style="margin-bottom:0.85rem; border:1px solid var(--border-color); border-radius:8px; padding:0.55rem 0.75rem;">
-            <summary style="cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--text-muted);">Más opciones (alojamiento, fecha, estado, pie, estadísticas)</summary>
+            <summary style="cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--text-muted);">Más opciones (alojamiento, fecha, estado, pie)</summary>
             <div style="margin-top:0.65rem;">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="bill-tipo">Tipo de documento</label>
+                  <select id="bill-tipo" class="form-control" onchange="selectedPreviewDocId=null; syncBillingQuickPills(); refreshBillingLivePreview()">
+                    ${DOCUMENT_TYPES.map(t => `<option value="${t}">${t}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="bill-tipo-pago">Modalidad de pago</label>
+                  <select id="bill-tipo-pago" class="form-control" onchange="selectedPreviewDocId=null; toggleSenaBillingRow(); syncBillingQuickPills(); refreshBillingLivePreview()">
+                    <option value="total">Pago Total</option>
+                    <option value="anticipo">Anticipo / Seña</option>
+                    <option value="saldo">Saldo restante</option>
+                  </select>
+                </div>
+              </div>
               <div class="form-row">
                 <div class="form-group">
                   <label for="bill-propiedad">Alojamiento</label>
@@ -8716,28 +8816,35 @@ function renderBilling() {
           <input type="hidden" id="bill-booking-id" value="" />
           <input type="hidden" id="bill-property-id" value="" />
           <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
-            <button type="button" class="btn btn-primary" onclick="guardarDocumentoBilling()">${editingDocId ? 'Guardar Cambios' : 'Guardar y Emitir'}</button>
+            <button type="button" class="btn btn-primary" style="width:100%;" onclick="guardarDocumentoBilling()">${editingDocId ? 'Guardar Cambios' : 'Guardar en Historial'}</button>
           </div>
         </div>
 
         <div class="billing-preview-panel">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; gap:0.4rem; flex-wrap:wrap;">
-            <strong>Vista Previa</strong>
+            <strong>2. Listo para enviar</strong>
             <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary btn-sm" onclick="copiarTextoBilling()">Copiar</button>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="descargarImagenBilling()">PNG</button>
-              <button type="button" class="btn btn-primary btn-sm" onclick="imprimirFacturaBilling()">🖨️ Modo Factura</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="descargarImagenBilling()">⬇️ PNG</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="imprimirFacturaBilling()">🖨️ Factura</button>
             </div>
           </div>
           <div style="background:#e2e8f0; border-radius:10px; padding:10px; text-align:center;">
             <img id="bill-live-img" alt="Vista previa de ticket" style="width:100%; max-width:340px; height:auto; display:block; margin:0 auto;" />
           </div>
-          <textarea id="bill-live-texto" class="form-control" rows="8" readonly style="margin-top:0.65rem; font-family:monospace; font-size:0.78rem; line-height:1.4;"></textarea>
+          <div class="billing-actions-grid">
+            <button type="button" class="btn btn-secondary" onclick="copiarTextoBilling(this)">📋 Copiar Texto</button>
+            <button type="button" class="btn btn-secondary" onclick="copiarImagenBilling(this)">🖼️ Copiar Imagen</button>
+            <button type="button" class="btn btn-whatsapp-full" onclick="enviarWhatsappBilling()">💬 Enviar por WhatsApp</button>
+          </div>
+          <details style="margin-top:0.65rem;">
+            <summary style="cursor:pointer; font-size:0.78rem; color:var(--text-muted);">Ver texto sin formato</summary>
+            <textarea id="bill-live-texto" class="form-control" rows="7" readonly style="margin-top:0.45rem; font-family:monospace; font-size:0.78rem; line-height:1.4;"></textarea>
+          </details>
         </div>
       </div>
     </div>
 
-    <div class="card">
+    <div id="billing-history-pane" class="card ${activeMobilePane === 'crear' ? 'billing-pane-hidden-mobile' : ''}">
       <div class="card-title">
         <span>C) Historial Documental (${filtered.length})</span>
       </div>
@@ -8767,7 +8874,7 @@ function renderBilling() {
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; flex-wrap:wrap;">
                 <div>
                   <div class="list-card-title">${d.tipo} #${d.numero} • ${d.cliente}</div>
-                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong> ${d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : '')}</div>
+                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong> ${d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.tipo !== 'Presupuesto' && d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : '')}</div>
                 </div>
                 <span class="status-badge">${d.estado}</span>
               </div>
@@ -8785,6 +8892,70 @@ function renderBilling() {
     </div>
   `;
 
+  syncBillingQuickPills();
+  refreshBillingLivePreview();
+}
+
+function switchBillingMobilePane(pane) {
+  activeMobilePane = pane === 'historial' ? 'historial' : 'crear';
+  const createPane = document.getElementById('billing-create-pane');
+  const historyPane = document.getElementById('billing-history-pane');
+  const tabCrear = document.getElementById('bill-mob-tab-crear');
+  const tabHist = document.getElementById('bill-mob-tab-historial');
+  if (createPane) createPane.classList.toggle('billing-pane-hidden-mobile', activeMobilePane !== 'crear');
+  if (historyPane) historyPane.classList.toggle('billing-pane-hidden-mobile', activeMobilePane !== 'historial');
+  if (tabCrear) tabCrear.classList.toggle('active', activeMobilePane === 'crear');
+  if (tabHist) tabHist.classList.toggle('active', activeMobilePane === 'historial');
+}
+
+function syncBillingQuickPills() {
+  const tipo = document.getElementById('bill-tipo')?.value || 'Ticket';
+  const tipoPago = document.getElementById('bill-tipo-pago')?.value || 'total';
+  if (tipo === 'Ticket' || tipo === 'Factura') {
+    lastNonBudgetFormat = tipo;
+  }
+  const activeMode = tipo === 'Presupuesto' ? 'presupuesto' : tipoPago;
+
+  document.querySelectorAll('[data-bill-mode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.billMode === activeMode);
+  });
+
+  const formatWrap = document.getElementById('bill-format-wrap');
+  if (formatWrap) {
+    formatWrap.style.display = tipo === 'Presupuesto' ? 'none' : 'block';
+  }
+  document.querySelectorAll('[data-bill-format]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.billFormat === tipo);
+  });
+}
+
+function seleccionarModoRapidoBilling(modo) {
+  const tipoEl = document.getElementById('bill-tipo');
+  const pagoEl = document.getElementById('bill-tipo-pago');
+  if (!tipoEl || !pagoEl) return;
+
+  if (modo === 'presupuesto') {
+    tipoEl.value = 'Presupuesto';
+    pagoEl.value = 'total';
+  } else {
+    if (tipoEl.value === 'Presupuesto') {
+      tipoEl.value = lastNonBudgetFormat || 'Ticket';
+    }
+    pagoEl.value = (modo === 'anticipo' || modo === 'saldo') ? modo : 'total';
+  }
+  selectedPreviewDocId = null;
+  toggleSenaBillingRow();
+  syncBillingQuickPills();
+  refreshBillingLivePreview();
+}
+
+function seleccionarFormatoBilling(formato) {
+  const tipoEl = document.getElementById('bill-tipo');
+  if (!tipoEl) return;
+  lastNonBudgetFormat = formato === 'Factura' ? 'Factura' : 'Ticket';
+  tipoEl.value = lastNonBudgetFormat;
+  selectedPreviewDocId = null;
+  syncBillingQuickPills();
   refreshBillingLivePreview();
 }
 
@@ -8825,6 +8996,7 @@ function precargarDocumentoDesdeReserva(bookingIdArg) {
   document.getElementById('bill-booking-id').value = draft.bookingId;
   document.getElementById('bill-property-id').value = draft.propertyId;
   toggleSenaBillingRow();
+  syncBillingQuickPills();
   refreshBillingLivePreview();
 }
 
@@ -8873,6 +9045,7 @@ function editarDocumentoBilling(id) {
   if (!doc) return;
   editingDocId = id;
   selectedPreviewDocId = null;
+  activeMobilePane = 'crear';
   renderBilling();
   document.getElementById('bill-tipo').value = doc.tipo;
   document.getElementById('bill-estado').value = doc.estado;
@@ -8892,24 +9065,75 @@ function editarDocumentoBilling(id) {
   document.getElementById('bill-booking-id').value = doc.bookingId || '';
   document.getElementById('bill-property-id').value = doc.propertyId || '';
   toggleSenaBillingRow();
+  syncBillingQuickPills();
   refreshBillingLivePreview();
   document.getElementById('bill-form-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function verDocumentoBilling(id) {
   selectedPreviewDocId = id;
+  switchBillingMobilePane('crear');
   refreshBillingLivePreview();
   document.getElementById('bill-live-img')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-function copiarTextoBilling() {
+function copiarTextoBilling(btnEl) {
   const txt = document.getElementById('bill-live-texto')?.value || '';
   if (!txt) return;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(txt).then(() => {
-      mostrarAlerta('Texto del comprobante copiado al portapapeles.', 'Copiado');
+      if (btnEl) {
+        const orig = btnEl.textContent;
+        btnEl.textContent = '✓ Texto copiado';
+        setTimeout(() => { btnEl.textContent = orig; }, 1800);
+      } else {
+        mostrarAlerta('Texto copiado al portapapeles.', 'Copiado');
+      }
     }).catch(() => {});
   }
+}
+
+function copiarImagenBilling(btnEl) {
+  const canvas = lastPreviewCanvas;
+  if (!canvas) return;
+  const filename = `RentaRent-Comprobante-${toLocalISO()}.png`;
+  const setLabel = (label) => {
+    if (!btnEl) return;
+    const orig = btnEl.textContent;
+    btnEl.textContent = label;
+    setTimeout(() => { btnEl.textContent = orig; }, 2000);
+  };
+
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    if (navigator.clipboard && window.ClipboardItem) {
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+        .then(() => setLabel('✓ Imagen copiada'))
+        .catch(() => {
+          const file = new File([blob], filename, { type: 'image/png' });
+          if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: 'Comprobante RentaRent' }).catch(() => {});
+          } else {
+            descargarImagenBilling();
+            setLabel('✓ PNG descargado');
+          }
+        });
+    } else {
+      const file = new File([blob], filename, { type: 'image/png' });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: 'Comprobante RentaRent' }).catch(() => {});
+      } else {
+        descargarImagenBilling();
+        setLabel('✓ PNG descargado');
+      }
+    }
+  }, 'image/png');
+}
+
+function enviarWhatsappBilling() {
+  const txt = document.getElementById('bill-live-texto')?.value || '';
+  if (!txt) return;
+  window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
 }
 
 function descargarImagenBilling(docId) {
@@ -9013,7 +9237,9 @@ function registerLegacyGlobals() {
     renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
     renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva, nuevoDocumentoManual,
     cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
-    copiarTextoBilling, descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
+    copiarTextoBilling, copiarImagenBilling, enviarWhatsappBilling, switchBillingMobilePane,
+    syncBillingQuickPills, seleccionarModoRapidoBilling, seleccionarFormatoBilling,
+    descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
     eliminarDocumentoBilling, imprimirFacturaBilling
   };
 

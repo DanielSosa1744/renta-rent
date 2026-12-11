@@ -69,9 +69,10 @@ export function buildInvoiceHtml(doc, settings = {}) {
       </table>
 
       <div style="display:flex; flex-direction:column; align-items:flex-end; gap:5px; font-size:0.9rem; margin-bottom:24px;">
-        <div>Subtotal / Total: <strong>${fmtMonto(total)}</strong></div>
-        ${sena > 0 && sena < total ? `<div>Pagado / Seña: <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
-        ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo Pendiente: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
+        <div>${doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:'} <strong>${fmtMonto(total)}</strong></div>
+        ${sena > 0 && sena < total ? `<div>${doc.tipo === 'Presupuesto' ? 'Seña sugerida:' : 'Pagado / Seña:'} <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
+        ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo ${doc.tipo === 'Presupuesto' ? 'restante' : 'Pendiente'}: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
+        ${doc.tipo === 'Presupuesto' ? '<div style="font-size:0.78rem; color:#64748b; margin-top:4px;">Documento no fiscal — Presupuesto sujeto a disponibilidad y confirmación.</div>' : ''}
       </div>
 
       ${(doc.pieTicket || print.defaultFooter) ? `<div style="border-top:1px solid #e2e8f0; padding-top:12px; font-size:0.8rem; color:#64748b; text-align:center;">${esc(doc.pieTicket || print.defaultFooter)}</div>` : ''}

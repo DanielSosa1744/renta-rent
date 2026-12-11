@@ -947,6 +947,92 @@ body.light-mode .dash-prop-item:hover {
   border: 1px solid var(--border-color);
   background: rgba(255, 255, 255, 0.02);
 }
+.billing-mobile-tabs {
+  display: none;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+.billing-mobile-tab {
+  flex: 1;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-align: center;
+}
+.billing-mobile-tab.active {
+  background: var(--primary, #2563eb);
+  color: #ffffff;
+  border-color: transparent;
+}
+.billing-quick-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+.billing-pill-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 0.3rem;
+  display: block;
+}
+.billing-pill-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.billing-pill-group.two-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.billing-pill {
+  padding: 0.5rem 0.45rem;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-main);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+.billing-pill.active {
+  background: var(--primary, #2563eb);
+  color: #ffffff;
+  border-color: transparent;
+}
+.billing-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+.billing-actions-grid .btn-whatsapp-full {
+  grid-column: 1 / -1;
+  background: #16a34a;
+  color: #ffffff;
+  border: none;
+}
+.billing-actions-grid .btn-whatsapp-full:hover {
+  background: #15803d;
+}
+@media (max-width: 820px) {
+  .billing-mobile-tabs {
+    display: flex;
+  }
+  .billing-pane-hidden-mobile {
+    display: none !important;
+  }
+  .billing-pill-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 /* Botones de icono en Header */
 .header-icon-btn {
