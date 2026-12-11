@@ -621,7 +621,10 @@
       <div id="prop-det-largo-plazo-wrap" style="display:none; flex:1; overflow-y:auto; min-height:0;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; gap:0.5rem; flex-wrap:wrap;">
           <span class="lp-section-title" style="font-size:0.85rem; font-weight:700;">🏢 Gestión de Renta Fija &amp; Inquilino</span>
-          <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalContratoLP()">📄 Contrato Editable</button>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="generarTicketPagoLP()">🧾 Generar Ticket</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalContratoLP()">📄 Contrato Editable</button>
+          </div>
         </div>
         <div id="lp-det-inquilino-box" class="profit-breakdown" style="margin-bottom:0.75rem;"></div>
         <div class="surface-panel" style="padding:0.75rem; margin-bottom:0.75rem;">

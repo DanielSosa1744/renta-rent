@@ -7023,7 +7023,10 @@ function renderReservasPropiedad() {
           <div style="font-weight:700;font-size:0.88rem;color:var(--text-main);">${b.huesped || 'Reserva sin nombre'}</div>
           <div style="font-size:0.75rem;color:var(--text-muted);">${formatFechaAR(b.fechaEntrada)} → ${formatFechaAR(b.fechaSalida)} (${noches}n) • ${b.canal}</div>
         </div>
-        <div style="font-weight:800;color:var(--accent-primary);font-size:0.9rem;">${fmtMonto(b.importeCobrado)}</div>
+        <div style="display:flex; align-items:center; gap:0.45rem;">
+          <span style="font-weight:800;color:var(--accent-primary);font-size:0.9rem;">${fmtMonto(b.importeCobrado)}</span>
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:0.15rem 0.45rem;" title="Generar ticket" onclick="event.stopPropagation(); cerrarModal('modal-prop-detalle'); switchTab('billing'); precargarDocumentoDesdeReserva('${b.id}');">🧾</button>
+        </div>
       </div>
     `;
   }).join('');
@@ -7534,11 +7537,13 @@ function eliminarPagoMensualLP(propId, pagoId) {
   renderPropiedades();
 }
 
-function generarTicketPagoLP(propId, pagoId) {
+function generarTicketPagoLP(propId, pagoId = null) {
+  const targetPropId = propId || AppState.ui.propDetalleActualId;
+  if (!targetPropId) return;
   if (typeof window.cerrarModal === 'function') window.cerrarModal('modal-prop-detalle');
   if (typeof window.switchTab === 'function') window.switchTab('billing');
   if (typeof window.precargarDocumentoDesdeLargoPlazo === 'function') {
-    window.precargarDocumentoDesdeLargoPlazo(propId, pagoId);
+    window.precargarDocumentoDesdeLargoPlazo(targetPropId, pagoId);
   }
 }
 
