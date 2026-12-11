@@ -1493,6 +1493,16 @@ body.light-mode .dash-prop-item:hover {
   color: #ffffff;
   border-color: transparent;
 }
+.billing-pill[data-bill-mode] {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+}
+.billing-pill[data-bill-mode].active {
+  background: #16a34a;
+  color: #ffffff;
+  border-color: #15803d;
+}
 .billing-actions-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
