@@ -126,7 +126,7 @@ export const billingService = {
       canal: 'Contrato Largo Plazo',
       fechaEntrada: '',
       fechaSalida: '',
-      concepto: `Alquiler mensual — Mes ${cuotaNumero}/${cuotaTotal} (${mesLabel})`,
+      concepto: `Alquiler ${mesLabel}`,
       importe,
       sena: 0,
       tipoPago: 'total',

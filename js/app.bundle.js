@@ -2941,7 +2941,20 @@ const ticketService = {
         const wrapped = wrapText(mCtx, clean, w - 56);
         calcY += wrapped.length * 18;
       } else {
-        calcY += lineH;
+        mCtx.font = 'bold 15px monospace';
+        const colonIdx = clean.indexOf(':');
+        if (colonIdx > 0 && !clean.match(/^\d{2}-\d{2}-\d{4}/)) {
+          const k = clean.substring(0, colonIdx + 1);
+          const v = clean.substring(colonIdx + 1).trim();
+          if (mCtx.measureText(k).width + 12 + mCtx.measureText(v).width > w - 52) {
+            const wrappedVal = wrapText(mCtx, clean, w - 52);
+            calcY += wrappedVal.length * lineH;
+          } else {
+            calcY += lineH;
+          }
+        } else {
+          calcY += lineH;
+        }
       }
     });
 
@@ -3094,6 +3107,15 @@ const ticketService = {
       if (colonIdx > 0 && !clean.match(/^\d{2}-\d{2}-\d{4}/)) {
         const k = clean.substring(0, colonIdx + 1);
         const v = clean.substring(colonIdx + 1).trim();
+        if (ctx.measureText(k).width + 12 + ctx.measureText(v).width > w - 52) {
+          const wrappedVal = wrapText(ctx, clean, w - 52);
+          ctx.textAlign = 'left';
+          wrappedVal.forEach((wLine) => {
+            ctx.fillText(wLine, 26, yPos);
+            yPos += lineH;
+          });
+          return;
+        }
         ctx.textAlign = 'left';
         ctx.fillText(k, 26, yPos);
         ctx.textAlign = 'right';
@@ -3230,7 +3252,7 @@ const billingService = {
       canal: 'Contrato Largo Plazo',
       fechaEntrada: '',
       fechaSalida: '',
-      concepto: `Alquiler mensual — Mes ${cuotaNumero}/${cuotaTotal} (${mesLabel})`,
+      concepto: `Alquiler ${mesLabel}`,
       importe,
       sena: 0,
       tipoPago: 'total',
@@ -8731,23 +8753,36 @@ function readFormDraft() {
 }
 
 function refreshBillingLivePreview() {
-  const draft = selectedPreviewDocId
+  const doc = selectedPreviewDocId
     ? billingService.getById(selectedPreviewDocId)
     : readFormDraft();
-  if (!draft) return;
+  if (!doc) return;
 
-  const texto = draft.texto && selectedPreviewDocId
-    ? draft.texto
-    : billingService.buildDocumentText(draft);
+  const texto = doc.texto && selectedPreviewDocId
+    ? doc.texto
+    : billingService.buildDocumentText(doc);
 
-  const txtEl = document.getElementById('bill-live-texto');
+  const titleEl = document.getElementById('bill-modal-title');
+  if (titleEl) {
+    titleEl.textContent = `${doc.tipo || 'Comprobante'} #${doc.numero || '000001'}`;
+  }
+
+  const txtEl = document.getElementById('bill-modal-texto');
   if (txtEl) txtEl.value = texto;
 
-  const imgEl = document.getElementById('bill-live-img');
+  const imgEl = document.getElementById('bill-modal-img');
   if (imgEl) {
     lastPreviewCanvas = ticketService.renderTicketCanvas(texto);
     imgEl.src = lastPreviewCanvas.toDataURL('image/png');
   }
+}
+
+function abrirModalTicketBilling(docId) {
+  if (!docId) return;
+  selectedPreviewDocId = docId;
+  refreshBillingLivePreview();
+  const modal = document.getElementById('modal-billing-ticket');
+  if (modal) modal.classList.add('open');
 }
 
 function renderBilling() {
@@ -8818,7 +8853,7 @@ function renderBilling() {
         </div>
       </div>
 
-      <div class="billing-split-grid" style="margin-top:0.95rem;">
+      <div style="margin-top:0.95rem;">
         <div id="bill-form-wrap">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
             <strong id="bill-form-title">${editingDocId ? 'Editar Documento' : '1. Elegí qué emitir'}</strong>
@@ -8927,30 +8962,8 @@ function renderBilling() {
           <input type="hidden" id="bill-cuota-total" value="0" />
           <input type="hidden" id="bill-cliente-dni" value="" />
           <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
-            <button type="button" class="btn btn-primary" style="width:100%;" onclick="guardarDocumentoBilling()">${editingDocId ? 'Guardar Cambios' : 'Guardar en Historial'}</button>
+            <button type="button" class="btn btn-primary" style="width:100%;" onclick="guardarDocumentoBilling()">${editingDocId ? 'Guardar Cambios' : 'Generar Comprobante'}</button>
           </div>
-        </div>
-
-        <div class="billing-preview-panel">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; gap:0.4rem; flex-wrap:wrap;">
-            <strong>2. Listo para enviar</strong>
-            <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary btn-sm" onclick="descargarImagenBilling()">⬇️ PNG</button>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="imprimirFacturaBilling()">🖨️ Factura</button>
-            </div>
-          </div>
-          <div style="background:#e2e8f0; border-radius:10px; padding:10px; text-align:center;">
-            <img id="bill-live-img" alt="Vista previa de ticket" style="width:100%; max-width:340px; height:auto; display:block; margin:0 auto;" />
-          </div>
-          <div class="billing-actions-grid">
-            <button type="button" class="btn btn-secondary" onclick="copiarTextoBilling(this)">📋 Copiar Texto</button>
-            <button type="button" class="btn btn-secondary" onclick="copiarImagenBilling(this)">🖼️ Copiar Imagen</button>
-            <button type="button" class="btn btn-whatsapp-full" onclick="enviarWhatsappBilling()">💬 Enviar por WhatsApp</button>
-          </div>
-          <details style="margin-top:0.65rem;">
-            <summary style="cursor:pointer; font-size:0.78rem; color:var(--text-muted);">Ver texto sin formato</summary>
-            <textarea id="bill-live-texto" class="form-control" rows="7" readonly style="margin-top:0.45rem; font-family:monospace; font-size:0.78rem; line-height:1.4;"></textarea>
-          </details>
         </div>
       </div>
     </div>
@@ -9150,15 +9163,6 @@ function onCambioCuotaLargoPlazo() {
   const tot = Math.max(1, Number(document.getElementById('bill-cuota-total')?.value || 24));
   const num = Math.max(1, Math.min(tot, parseInt(numInp?.value || '1', 10) || 1));
   document.getElementById('bill-cuota-num').value = String(num);
-  const conceptoEl = document.getElementById('bill-concepto');
-  if (conceptoEl) {
-    const val = conceptoEl.value || '';
-    if (/Mes\s+\d+\s*\/\s*\d+/i.test(val)) {
-      conceptoEl.value = val.replace(/Mes\s+\d+\s*\/\s*\d+/i, `Mes ${num}/${tot}`);
-    } else {
-      conceptoEl.value = `Alquiler mensual — Mes ${num}/${tot}`;
-    }
-  }
   selectedPreviewDocId = null;
   refreshBillingLivePreview();
 }
@@ -9193,14 +9197,30 @@ function guardarDocumentoBilling() {
   const draft = readFormDraft();
   const saved = billingService.upsert(draft);
   editingDocId = null;
-  selectedPreviewDocId = saved.id;
   if (typeof window.poblarSelectsPropiedades === 'function') window.poblarSelectsPropiedades();
   if (typeof window.renderDashboard === 'function') window.renderDashboard();
   if (typeof window.renderReservas === 'function') window.renderReservas();
   if (typeof window.renderFinanzasModulo === 'function') window.renderFinanzasModulo();
   if (typeof window.renderGraficoDashboard === 'function') window.renderGraficoDashboard();
   renderBilling();
-  mostrarAlerta(`${saved.tipo} #${saved.numero} guardado en el historial.`, 'Documento emitido');
+  abrirModalTicketBilling(saved.id);
+}
+
+function rehacerDocumentoBilling() {
+  const docId = selectedPreviewDocId;
+  const doc = docId ? billingService.getById(docId) : null;
+  if (docId) {
+    billingService.remove(docId);
+  }
+  selectedPreviewDocId = null;
+  editingDocId = null;
+  if (typeof window.cerrarModal === 'function') window.cerrarModal('modal-billing-ticket');
+  activeMobilePane = 'crear';
+  renderBilling();
+  if (doc) {
+    applyDraftToForm(doc);
+  }
+  document.getElementById('bill-form-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function editarDocumentoBilling(id) {
@@ -9249,14 +9269,11 @@ function editarDocumentoBilling(id) {
 }
 
 function verDocumentoBilling(id) {
-  selectedPreviewDocId = id;
-  switchBillingMobilePane('crear');
-  refreshBillingLivePreview();
-  document.getElementById('bill-live-img')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  abrirModalTicketBilling(id);
 }
 
 function copiarTextoBilling(btnEl) {
-  const txt = document.getElementById('bill-live-texto')?.value || '';
+  const txt = document.getElementById('bill-modal-texto')?.value || '';
   if (!txt) return;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(txt).then(() => {
@@ -9309,7 +9326,7 @@ function copiarImagenBilling(btnEl) {
 }
 
 function enviarWhatsappBilling() {
-  const txt = document.getElementById('bill-live-texto')?.value || '';
+  const txt = document.getElementById('bill-modal-texto')?.value || '';
   if (!txt) return;
   window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
 }
@@ -9416,6 +9433,7 @@ function registerLegacyGlobals() {
     renderBilling, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,
     precargarDocumentoDesdeLargoPlazo, onCambioCuotaLargoPlazo, nuevoDocumentoManual,
     cancelarEdicionDocumento, guardarDocumentoBilling, editarDocumentoBilling, verDocumentoBilling,
+    abrirModalTicketBilling, rehacerDocumentoBilling,
     copiarTextoBilling, copiarImagenBilling, enviarWhatsappBilling, switchBillingMobilePane,
     syncBillingQuickPills, seleccionarModoRapidoBilling, seleccionarFormatoBilling,
     descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,

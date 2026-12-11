@@ -198,7 +198,20 @@ export const ticketService = {
         const wrapped = wrapText(mCtx, clean, w - 56);
         calcY += wrapped.length * 18;
       } else {
-        calcY += lineH;
+        mCtx.font = 'bold 15px monospace';
+        const colonIdx = clean.indexOf(':');
+        if (colonIdx > 0 && !clean.match(/^\d{2}-\d{2}-\d{4}/)) {
+          const k = clean.substring(0, colonIdx + 1);
+          const v = clean.substring(colonIdx + 1).trim();
+          if (mCtx.measureText(k).width + 12 + mCtx.measureText(v).width > w - 52) {
+            const wrappedVal = wrapText(mCtx, clean, w - 52);
+            calcY += wrappedVal.length * lineH;
+          } else {
+            calcY += lineH;
+          }
+        } else {
+          calcY += lineH;
+        }
       }
     });
 
@@ -351,6 +364,15 @@ export const ticketService = {
       if (colonIdx > 0 && !clean.match(/^\d{2}-\d{2}-\d{4}/)) {
         const k = clean.substring(0, colonIdx + 1);
         const v = clean.substring(colonIdx + 1).trim();
+        if (ctx.measureText(k).width + 12 + ctx.measureText(v).width > w - 52) {
+          const wrappedVal = wrapText(ctx, clean, w - 52);
+          ctx.textAlign = 'left';
+          wrappedVal.forEach((wLine) => {
+            ctx.fillText(wLine, 26, yPos);
+            yPos += lineH;
+          });
+          return;
+        }
         ctx.textAlign = 'left';
         ctx.fillText(k, 26, yPos);
         ctx.textAlign = 'right';

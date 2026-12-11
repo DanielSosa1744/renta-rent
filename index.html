@@ -744,6 +744,36 @@
     </div>
   </div>
 
+  <!-- MODAL COMPROBANTE BILLING -->
+  <div class="modal-overlay" id="modal-billing-ticket">
+    <div class="modal-box" style="max-width:460px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="bill-modal-title">Comprobante</h3>
+        <div style="display:flex; gap:0.35rem; align-items:center;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="descargarImagenBilling()">⬇️ PNG</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="imprimirFacturaBilling()">🖨️ Factura</button>
+          <button class="modal-close" onclick="cerrarModal('modal-billing-ticket')">&times;</button>
+        </div>
+      </div>
+      <div style="background:#e2e8f0; border-radius:10px; padding:10px; text-align:center;">
+        <img id="bill-modal-img" alt="Vista previa de comprobante" style="width:100%; max-width:340px; height:auto; display:block; margin:0 auto;" />
+      </div>
+      <div class="billing-actions-grid">
+        <button type="button" class="btn btn-secondary" onclick="copiarTextoBilling(this)">📋 Copiar Texto</button>
+        <button type="button" class="btn btn-secondary" onclick="copiarImagenBilling(this)">🖼️ Copiar Imagen</button>
+        <button type="button" class="btn btn-whatsapp-full" onclick="enviarWhatsappBilling()">💬 Enviar por WhatsApp</button>
+      </div>
+      <details style="margin-top:0.65rem;">
+        <summary style="cursor:pointer; font-size:0.78rem; color:var(--text-muted);">Ver texto sin formato</summary>
+        <textarea id="bill-modal-texto" class="form-control" rows="7" readonly style="margin-top:0.45rem; font-family:monospace; font-size:0.78rem; line-height:1.4;"></textarea>
+      </details>
+      <div class="modal-footer-back" style="justify-content:space-between; margin-top:0.85rem;">
+        <button type="button" class="btn btn-secondary" onclick="rehacerDocumentoBilling()">↩️ Rehacer</button>
+        <button type="button" class="btn btn-primary" onclick="cerrarModal('modal-billing-ticket')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL GASTO -->
   <div class="modal-overlay" id="modal-gasto">
     <div class="modal-box">
