@@ -7591,7 +7591,16 @@ function registrarPagoMensualLP() {
     if (draft) {
       const saved = billingService.upsert(draft);
       if (typeof window.renderBillingHistory === 'function') window.renderBillingHistory();
-      if (typeof window.abrirModalTicketBilling === 'function') window.abrirModalTicketBilling(saved.id);
+      if (typeof window.abrirModalTicketBilling === 'function') {
+        window.abrirModalTicketBilling(saved.id, {
+          propId: p.id,
+          pagoId: newPayment.id,
+          tipo,
+          mes,
+          monto,
+          notaRaw
+        });
+      }
     }
   }
 }
@@ -8766,6 +8775,7 @@ let selectedPreviewDocId = null;
 let lastPreviewCanvas = null;
 let activeMobilePane = 'crear';
 let lastNonBudgetFormat = 'Ticket';
+let pendingRehacerLP = null;
 
 function readFormDraft() {
   const tipo = document.getElementById('bill-tipo')?.value || 'Ticket';
@@ -8831,9 +8841,10 @@ function refreshBillingLivePreview() {
   }
 }
 
-function abrirModalTicketBilling(docId) {
+function abrirModalTicketBilling(docId, lpContext = null) {
   if (!docId) return;
   selectedPreviewDocId = docId;
+  pendingRehacerLP = lpContext || null;
   refreshBillingLivePreview();
   const modal = document.getElementById('modal-billing-ticket');
   if (modal) modal.classList.add('open');
@@ -9309,15 +9320,37 @@ function guardarDocumentoBilling() {
 function rehacerDocumentoBilling() {
   const docId = selectedPreviewDocId;
   const doc = docId ? billingService.getById(docId) : null;
+  const lpCtx = pendingRehacerLP;
+  pendingRehacerLP = null;
+
   if (docId) {
     billingService.remove(docId);
   }
   selectedPreviewDocId = null;
   editingDocId = null;
   if (typeof window.cerrarModal === 'function') window.cerrarModal('modal-billing-ticket');
+  renderBillingHistory();
+
+  if (lpCtx && lpCtx.propId && lpCtx.pagoId) {
+    const p = propertyService.removeMonthlyPayment(lpCtx.propId, lpCtx.pagoId);
+    if (p) {
+      if (typeof window.renderDetalleLargoPlazo === 'function') window.renderDetalleLargoPlazo(p);
+      if (typeof window.renderGiftcards === 'function') window.renderGiftcards();
+      if (typeof window.renderPropiedades === 'function') window.renderPropiedades();
+    }
+    const tipoSel = document.getElementById('lp-pago-tipo');
+    const mesInp = document.getElementById('lp-pago-mes');
+    const montoInp = document.getElementById('lp-pago-monto');
+    const notaInp = document.getElementById('lp-pago-nota');
+    if (tipoSel && lpCtx.tipo) tipoSel.value = lpCtx.tipo;
+    if (mesInp && lpCtx.mes) mesInp.value = lpCtx.mes;
+    if (montoInp && lpCtx.monto !== undefined) montoInp.value = lpCtx.monto;
+    if (notaInp && lpCtx.notaRaw !== undefined) notaInp.value = lpCtx.notaRaw;
+    return;
+  }
+
   if (typeof window.switchTab === 'function') window.switchTab('billing');
   renderBilling();
-  renderBillingHistory();
   if (doc) {
     applyDraftToForm(doc);
   }

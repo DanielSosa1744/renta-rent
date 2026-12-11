@@ -583,7 +583,16 @@ export function registrarPagoMensualLP() {
     if (draft) {
       const saved = billingService.upsert(draft);
       if (typeof window.renderBillingHistory === 'function') window.renderBillingHistory();
-      if (typeof window.abrirModalTicketBilling === 'function') window.abrirModalTicketBilling(saved.id);
+      if (typeof window.abrirModalTicketBilling === 'function') {
+        window.abrirModalTicketBilling(saved.id, {
+          propId: p.id,
+          pagoId: newPayment.id,
+          tipo,
+          mes,
+          monto,
+          notaRaw
+        });
+      }
     }
   }
 }
