@@ -7577,6 +7577,7 @@ function registrarPagoMensualLP() {
   }
   const p = propertyService.addMonthlyPayment(AppState.ui.propDetalleActualId, mes, monto, nota);
   if (!p) return;
+  const newPayment = Array.isArray(p.pagosMensuales) ? p.pagosMensuales[p.pagosMensuales.length - 1] : null;
   const tipoSel = document.getElementById('lp-pago-tipo');
   if (tipoSel) tipoSel.value = 'Alquiler mensual';
   const notaInp = document.getElementById('lp-pago-nota');
@@ -7584,6 +7585,15 @@ function registrarPagoMensualLP() {
   renderDetalleLargoPlazo(p);
   renderGiftcards();
   renderPropiedades();
+
+  if (newPayment) {
+    const draft = billingService.buildDraftFromLongTerm(p.id, newPayment.id);
+    if (draft) {
+      const saved = billingService.upsert(draft);
+      if (typeof window.renderBillingHistory === 'function') window.renderBillingHistory();
+      if (typeof window.abrirModalTicketBilling === 'function') window.abrirModalTicketBilling(saved.id);
+    }
+  }
 }
 
 function eliminarPagoMensualLP(propId, pagoId) {
@@ -7597,10 +7607,19 @@ function eliminarPagoMensualLP(propId, pagoId) {
 function generarTicketPagoLP(propId, pagoId = null) {
   const targetPropId = propId || AppState.ui.propDetalleActualId;
   if (!targetPropId) return;
+  if (pagoId) {
+    const draft = billingService.buildDraftFromLongTerm(targetPropId, pagoId);
+    if (draft) {
+      const saved = billingService.upsert(draft);
+      if (typeof window.renderBillingHistory === 'function') window.renderBillingHistory();
+      if (typeof window.abrirModalTicketBilling === 'function') window.abrirModalTicketBilling(saved.id);
+      return;
+    }
+  }
   if (typeof window.cerrarModal === 'function') window.cerrarModal('modal-prop-detalle');
   if (typeof window.switchTab === 'function') window.switchTab('billing');
   if (typeof window.precargarDocumentoDesdeLargoPlazo === 'function') {
-    window.precargarDocumentoDesdeLargoPlazo(targetPropId, pagoId);
+    window.precargarDocumentoDesdeLargoPlazo(targetPropId, null);
   }
 }
 

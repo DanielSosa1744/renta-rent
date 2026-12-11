@@ -1,5 +1,6 @@
 import { AppState } from '../../state/appState.js';
 import { propertyService } from '../../properties/propertyService.js';
+import { billingService } from '../../services/billingService.js';
 import { validarFechasContratoLP, conflictoReservasEnContrato } from '../../properties/propertyValidations.js';
 import { calcularResumenPropiedad } from '../../dashboard/financeEngine.js';
 import { calcularNoches, formatFechaAR, getRangoFechas, toLocalISO } from '../../utils/dateUtils.js';
@@ -568,6 +569,7 @@ export function registrarPagoMensualLP() {
   }
   const p = propertyService.addMonthlyPayment(AppState.ui.propDetalleActualId, mes, monto, nota);
   if (!p) return;
+  const newPayment = Array.isArray(p.pagosMensuales) ? p.pagosMensuales[p.pagosMensuales.length - 1] : null;
   const tipoSel = document.getElementById('lp-pago-tipo');
   if (tipoSel) tipoSel.value = 'Alquiler mensual';
   const notaInp = document.getElementById('lp-pago-nota');
@@ -575,6 +577,15 @@ export function registrarPagoMensualLP() {
   renderDetalleLargoPlazo(p);
   renderGiftcards();
   renderPropiedades();
+
+  if (newPayment) {
+    const draft = billingService.buildDraftFromLongTerm(p.id, newPayment.id);
+    if (draft) {
+      const saved = billingService.upsert(draft);
+      if (typeof window.renderBillingHistory === 'function') window.renderBillingHistory();
+      if (typeof window.abrirModalTicketBilling === 'function') window.abrirModalTicketBilling(saved.id);
+    }
+  }
 }
 
 export function eliminarPagoMensualLP(propId, pagoId) {
@@ -588,10 +599,19 @@ export function eliminarPagoMensualLP(propId, pagoId) {
 export function generarTicketPagoLP(propId, pagoId = null) {
   const targetPropId = propId || AppState.ui.propDetalleActualId;
   if (!targetPropId) return;
+  if (pagoId) {
+    const draft = billingService.buildDraftFromLongTerm(targetPropId, pagoId);
+    if (draft) {
+      const saved = billingService.upsert(draft);
+      if (typeof window.renderBillingHistory === 'function') window.renderBillingHistory();
+      if (typeof window.abrirModalTicketBilling === 'function') window.abrirModalTicketBilling(saved.id);
+      return;
+    }
+  }
   if (typeof window.cerrarModal === 'function') window.cerrarModal('modal-prop-detalle');
   if (typeof window.switchTab === 'function') window.switchTab('billing');
   if (typeof window.precargarDocumentoDesdeLargoPlazo === 'function') {
-    window.precargarDocumentoDesdeLargoPlazo(targetPropId, pagoId);
+    window.precargarDocumentoDesdeLargoPlazo(targetPropId, null);
   }
 }
 
