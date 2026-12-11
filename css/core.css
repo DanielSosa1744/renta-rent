@@ -250,13 +250,22 @@
       border-left: 3px solid var(--accent-primary);
     }
 
-    body.light-mode .form-control {
-      background: #FFFFFF;
+    body.light-mode .form-control,
+    body.light-mode .rr-select-trigger {
+      background: #F2F2F2;
       color: #0F172A;
       border-color: #CBD5E1;
     }
 
-    body.light-mode .form-control:focus {
+    body.light-mode .form-control[readonly],
+    body.light-mode .form-control:disabled,
+    body.light-mode .rr-select-trigger:disabled {
+      background: #FFFFFF;
+      color: #64748B;
+    }
+
+    body.light-mode .form-control:focus,
+    body.light-mode .rr-select-trigger:focus-visible {
       border-color: var(--accent-primary);
     }
 

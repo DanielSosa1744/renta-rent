@@ -446,13 +446,18 @@
     .form-control {
       width: 100%;
       padding: 0.7rem 0.9rem;
-      background: var(--bg-input);
+      background: rgba(255, 255, 255, 0.05);
       border: 1px solid var(--border-color);
       border-radius: var(--radius-sm);
       color: var(--text-main);
       font-size: 0.92rem;
       outline: none;
       transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .form-control[readonly],
+    .form-control:disabled {
+      background: var(--bg-input);
     }
 
     .form-control:focus {
@@ -522,7 +527,7 @@
     .rr-select-trigger {
       width: 100%;
       padding: 0.7rem 0.9rem;
-      background: var(--bg-input);
+      background: rgba(255, 255, 255, 0.05);
       border: 1px solid var(--border-color);
       border-radius: var(--radius-sm);
       color: var(--text-main);
