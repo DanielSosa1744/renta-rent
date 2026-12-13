@@ -345,10 +345,25 @@ Deno.serve(async (req: Request) => {
           activeRanges.push({ fecha_entrada: b.fecha_entrada, fecha_salida: b.fecha_salida });
         }
       }
+      // Re-claim orphaned iCal bookings on the same property & channel (e.g. feed_id became NULL after feed re-link)
+      for (const b of propBookings || []) {
+        if (
+          b.feed_id === null &&
+          b.origen === 'ical' &&
+          b.canal === feed.canal &&
+          b.external_uid &&
+          !byFeedUid.has(b.external_uid)
+        ) {
+          byFeedUid.set(b.external_uid, b);
+        }
+      }
 
       const seenUids = new Set<string>();
 
+      const isAirbnbFeed = feed.canal === 'Airbnb' || feed.ical_url.toLowerCase().includes('airbnb.');
+
       for (const ev of events) {
+        const isAirbnbBlock = isAirbnbFeed && ev.isGenericBlock;
         const isUnopenedHorizonBlock =
           ev.isGenericBlock &&
           (ev.start > futureCutoffISO || daysBetweenISO(ev.start, ev.end) >= 60);
@@ -357,7 +372,11 @@ Deno.serve(async (req: Request) => {
 
         if (existing) {
           seenUids.add(ev.uid);
-          if (ev.status === 'CANCELLED' || (isUnopenedHorizonBlock && existing.requiere_revision && (existing.importe_cobrado ?? 0) === 0)) {
+          const shouldCancelGenericBlock =
+            (isUnopenedHorizonBlock || isAirbnbBlock) &&
+            existing.requiere_revision &&
+            (existing.importe_cobrado ?? 0) === 0;
+          if (ev.status === 'CANCELLED' || shouldCancelGenericBlock) {
             if (existing.estado !== 'cancelado') {
               await supabaseAdmin
                 .from('bookings')
@@ -370,7 +389,8 @@ Deno.serve(async (req: Request) => {
             existing.fecha_entrada !== ev.start ||
             existing.fecha_salida !== ev.end ||
             existing.estado !== 'confirmada' ||
-            existing.external_summary !== ev.summary
+            existing.external_summary !== ev.summary ||
+            existing.feed_id !== feed.id
           ) {
             await supabaseAdmin
               .from('bookings')
@@ -379,6 +399,7 @@ Deno.serve(async (req: Request) => {
                 fecha_salida: ev.end,
                 estado: 'confirmada',
                 external_summary: ev.summary,
+                feed_id: feed.id,
                 missed_sync_count: 0,
                 updated_at: nowISO
               })
@@ -395,7 +416,7 @@ Deno.serve(async (req: Request) => {
           continue;
         }
 
-        if (ev.status === 'CANCELLED' || ev.end < pastCutoffISO || isUnopenedHorizonBlock) {
+        if (ev.status === 'CANCELLED' || ev.end < pastCutoffISO || isUnopenedHorizonBlock || isAirbnbBlock) {
           continue;
         }
         seenUids.add(ev.uid);
@@ -447,7 +468,7 @@ Deno.serve(async (req: Request) => {
       const isBookingFeed = feed.ical_url.toLowerCase().includes('booking.com');
       let skipCancellationGuard = false;
       let emptyGuardReason: string | null = null;
-      if (events.length === 0 && futureActiveInFeed.length > 0 && !isBookingFeed) {
+      if (events.length === 0 && futureActiveInFeed.length > 0) {
         const { data: recentLogs } = await supabaseAdmin
           .from('ical_sync_logs')
           .select('status, message')
@@ -466,11 +487,12 @@ Deno.serve(async (req: Request) => {
       }
 
       if (!skipCancellationGuard) {
+        const bookingMissThreshold = isCron ? 2 : 1;
         for (const [uid, existing] of byFeedUid.entries()) {
           if (!seenUids.has(uid) && existing.estado === 'confirmada' && existing.fecha_entrada > cancelCutoffISO) {
             if (isBookingFeed) {
               const nextMisses = (existing.missed_sync_count ?? 0) + 1;
-              if (nextMisses >= 3) {
+              if (nextMisses >= bookingMissThreshold) {
                 await supabaseAdmin
                   .from('bookings')
                   .update({ estado: 'cancelado', missed_sync_count: nextMisses, updated_at: nowISO })

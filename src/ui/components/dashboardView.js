@@ -452,6 +452,19 @@ export function dismissMovimientosAlert() {
   cerrarModal('modal-movimientos-alert');
 }
 
+function isFakeAirbnbBlock(b) {
+  if (!b || b.origen !== 'ical' || b.canal !== 'Airbnb') return false;
+  if (!b.requiereRevision || (Number(b.importeCobrado) || 0) > 0) return false;
+  const sum = String(b.externalSummary || '').toLowerCase();
+  return (
+    sum.includes('not available') ||
+    sum.includes('no disponible') ||
+    sum.includes('closed') ||
+    sum.includes('blocked') ||
+    sum.includes('unavailable')
+  );
+}
+
 export function renderMovimientosAlert(nowOverride) {
   const modalEl = document.getElementById('modal-movimientos-alert');
   const headlineEl = document.getElementById('mov-alert-headline');
@@ -464,7 +477,7 @@ export function renderMovimientosAlert(nowOverride) {
   const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
   const mananaStr = toLocalISO(manana);
 
-  const activas = AppState.bookings.filter(b => b.estado !== 'cancelado');
+  const activas = AppState.bookings.filter(b => b.estado !== 'cancelado' && !isFakeAirbnbBlock(b));
 
   const getDismissed = (key) => {
     try { return localStorage.getItem(key); } catch (e) { return null; }
