@@ -482,14 +482,19 @@
       .header-nav-mobile-docked {
         display: none !important;
       }
+      .header-nav-bar {
+        gap: 0.2rem;
+        justify-content: space-between;
+      }
       .header-nav-item {
-        min-width: 98px;
-        padding: 0.65rem 1rem;
-        font-size: 0.9rem;
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 0.55rem 0.3rem;
+        font-size: 0.78rem;
       }
       .header-nav-item svg {
-        width: 26px;
-        height: 26px;
+        width: 22px;
+        height: 22px;
       }
       .mobile-bottom-dock {
         display: flex !important;
