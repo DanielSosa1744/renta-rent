@@ -2140,6 +2140,9 @@ function buildContractDocument(p, formInput) {
       photos: []
     },
     clauses: [...checkboxClauses, ...customClauses],
+    attachments: Array.isArray(formInput.attachments)
+      ? formInput.attachments
+      : (Array.isArray(p.contractDocument?.attachments) ? p.contractDocument.attachments : []),
     annexes: hasInvClause ? [{ annexId: 'anx_1', type: 'INVENTORY', title: 'Anexo I — Inventario y Bienes en Comodato', included: true }] : [],
     signatures: {
       mode: hasElecSig ? 'ELECTRONIC' : 'HANDWRITTEN',
@@ -7706,6 +7709,156 @@ const DOC_TYPE_LABELS = {
   RETURN_ACT: 'Acta de Devolución'
 };
 
+const MAX_ATTACHMENT_BYTES = Math.round(1.5 * 1024 * 1024);
+let currentContractAttachments = [];
+
+function formatBytes(bytes = 0) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function openAttachmentDataUrl(att) {
+  if (!att?.dataUrl) return;
+  try {
+    const parts = att.dataUrl.split(',');
+    const mimeMatch = parts[0].match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : (att.type || 'application/octet-stream');
+    const bstr = atob(parts[1] || '');
+    const u8arr = new Uint8Array(bstr.length);
+    for (let i = 0; i < bstr.length; i++) u8arr[i] = bstr.charCodeAt(i);
+    const blob = new Blob([u8arr], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const win = window.open(url, '_blank');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = att.name || 'documento';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    mostrarAlerta('No se pudo abrir el documento adjunto.', 'Error al abrir adjunto');
+  }
+}
+
+function renderAdjuntosContratoLP() {
+  const wrap = document.getElementById('con-adjuntos-list');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  if (currentContractAttachments.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'font-size:0.75rem; color:var(--text-muted);';
+    empty.textContent = 'No hay documentos respaldatorios adjuntos.';
+    wrap.appendChild(empty);
+    return;
+  }
+
+  const locked = isCurrentContractLocked();
+  currentContractAttachments.forEach(att => {
+    const row = document.createElement('div');
+    row.className = 'con-subcard';
+    row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;';
+
+    const info = document.createElement('div');
+    info.style.cssText = 'display:flex; align-items:center; gap:0.4rem; min-width:0; flex:1;';
+    const icon = document.createElement('span');
+    icon.textContent = att.type === 'application/pdf' ? '📄' : '🖼️';
+    const nameEl = document.createElement('span');
+    nameEl.style.cssText = 'font-size:0.78rem; font-weight:600; color:var(--text-main); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+    nameEl.textContent = `${att.name || 'Documento'} (${formatBytes(att.size || 0)})`;
+    info.appendChild(icon);
+    info.appendChild(nameEl);
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex; gap:0.35rem;';
+
+    const btnView = document.createElement('button');
+    btnView.type = 'button';
+    btnView.className = 'btn btn-secondary btn-sm';
+    btnView.dataset.allowLocked = 'true';
+    btnView.textContent = '👁️ Ver';
+    btnView.onclick = () => verAdjuntoContratoLP(att.id);
+    actions.appendChild(btnView);
+
+    if (!locked) {
+      const btnDel = document.createElement('button');
+      btnDel.type = 'button';
+      btnDel.className = 'btn btn-danger btn-sm';
+      btnDel.textContent = '✕';
+      btnDel.title = 'Quitar adjunto';
+      btnDel.onclick = () => quitarAdjuntoContratoLP(att.id);
+      actions.appendChild(btnDel);
+    }
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    wrap.appendChild(row);
+  });
+}
+
+function agregarAdjuntosContratoLP(fileList) {
+  if (isCurrentContractLocked() || !fileList || fileList.length === 0) return;
+  const files = Array.from(fileList);
+  const rejected = [];
+
+  files.forEach(file => {
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+    const isImg = file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/i.test(file.name || '');
+    if (!isPdf && !isImg) {
+      rejected.push(`${file.name}: formato no permitido (solo PDF o imagen).`);
+      return;
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      rejected.push(`${file.name}: supera el máximo de 1,5 MB.`);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      currentContractAttachments.push({
+        id: 'att_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        name: file.name,
+        type: file.type || (isPdf ? 'application/pdf' : 'image/png'),
+        size: file.size,
+        dataUrl: String(reader.result || ''),
+        addedAt: new Date().toISOString()
+      });
+      renderAdjuntosContratoLP();
+      const p = propertyService.getById(AppState.ui.contratoPropIdActual);
+      if (p?.contractDocument && !AppState.ui.editingArchivedContractId) {
+        p.contractDocument.attachments = currentContractAttachments.map(a => ({ ...a }));
+        AppState.saveCoreDebounced();
+      }
+      setContractStatus('● Cambios sin guardar', true);
+    };
+    reader.readAsDataURL(file);
+  });
+
+  if (rejected.length > 0) {
+    mostrarAlerta(rejected.join('\n'), 'Adjuntos no válidos');
+  }
+}
+
+function quitarAdjuntoContratoLP(id) {
+  if (isCurrentContractLocked()) return;
+  currentContractAttachments = currentContractAttachments.filter(a => a.id !== id);
+  renderAdjuntosContratoLP();
+  const p = propertyService.getById(AppState.ui.contratoPropIdActual);
+  if (p?.contractDocument && !AppState.ui.editingArchivedContractId) {
+    p.contractDocument.attachments = currentContractAttachments.map(a => ({ ...a }));
+    AppState.saveCoreDebounced();
+  }
+  setContractStatus('● Cambios sin guardar', true);
+}
+
+function verAdjuntoContratoLP(id) {
+  const att = currentContractAttachments.find(a => a.id === id);
+  if (att) openAttachmentDataUrl(att);
+}
+
 function getDefaultContractName(p, docType = 'LEASE_RESIDENTIAL') {
   const label = DOC_TYPE_LABELS[docType] || 'Contrato';
   return `${label} - ${p?.nombre || 'Alquiler'}`;
@@ -7787,7 +7940,8 @@ function leerFormContratoUI(p) {
     fiador: { nombre: getV('con-fiador-nombre'), dni: getV('con-fiador-dni'), domicilio: getV('con-fiador-domicilio') },
     checkboxClauses,
     customClauses: leerClausulasAdicionalesUI(),
-    inventoryItems: leerInventoryItemsUI()
+    inventoryItems: leerInventoryItemsUI(),
+    attachments: currentContractAttachments.map(a => ({ ...a }))
   };
 }
 
@@ -7820,8 +7974,10 @@ function applyContractLockUI(isLocked) {
   const btnSave = document.getElementById('btn-guardar-contrato-lp');
   const btnRegen = document.getElementById('btn-regenerar-contrato-lp');
   const btnLock = document.getElementById('btn-bloquear-contrato-lp');
+  const btnAdj = document.getElementById('btn-con-adjuntar');
   if (btnSave) btnSave.disabled = isLocked;
   if (btnRegen) btnRegen.disabled = isLocked;
+  if (btnAdj) btnAdj.disabled = isLocked;
   if (btnLock) {
     btnLock.textContent = isLocked ? '🔓 Desbloquear' : '🔒 Finalizar / Bloquear';
   }
@@ -8272,6 +8428,10 @@ function abrirModalContratoLP(propId, archiveId = null) {
     if (fiadorBox) fiadorBox.style.display = 'none';
   }
 
+  currentContractAttachments = Array.isArray(doc?.attachments)
+    ? doc.attachments.map(a => ({ ...a }))
+    : [];
+
   if (doc && (doc.hasManualEdits || doc.metadata?.isLocked || archiveId) && typeof doc.renderedText === 'string' && doc.renderedText.trim()) {
     const fiadorBox = document.getElementById('con-fiador-box');
     if (fiadorBox) {
@@ -8285,6 +8445,7 @@ function abrirModalContratoLP(propId, archiveId = null) {
     generarTextoContratoLP(true, false);
   }
   applyContractLockUI(Boolean(!archiveId && doc?.metadata?.isLocked));
+  renderAdjuntosContratoLP();
   if (modalEl) modalEl.classList.add('open');
 }
 
@@ -8315,6 +8476,29 @@ function abrirModalPdfContrato(propId, archiveId = null) {
   const docName = doc?.metadata?.documentName || entry?.name || p.nombre || 'Contrato';
   if (titleEl) titleEl.textContent = `📄 ${docName} (Solo lectura)`;
   contentEl.textContent = text;
+
+  const adjWrap = document.getElementById('pdf-viewer-adjuntos');
+  const attachments = Array.isArray(doc?.attachments) ? doc.attachments : [];
+  if (adjWrap) {
+    adjWrap.innerHTML = '';
+    if (attachments.length > 0) {
+      adjWrap.style.display = 'flex';
+      const label = document.createElement('span');
+      label.style.cssText = 'font-size:0.76rem; font-weight:700; color:var(--text-muted); margin-right:0.25rem;';
+      label.textContent = '📎 Respaldos:';
+      adjWrap.appendChild(label);
+      attachments.forEach(att => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-secondary btn-sm';
+        btn.textContent = `${att.type === 'application/pdf' ? '📄' : '🖼️'} ${att.name || 'Adjunto'}`;
+        btn.onclick = () => openAttachmentDataUrl(att);
+        adjWrap.appendChild(btn);
+      });
+    } else {
+      adjWrap.style.display = 'none';
+    }
+  }
 
   if (btnMod) {
     btnMod.onclick = () => {
@@ -9814,6 +9998,7 @@ function registerLegacyGlobals() {
     quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
     exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
     abrirContratoArchivadoPDF, modificarContratoArchivado, abrirModalPdfContrato, abrirContratoDesdeGiftcard,
+    agregarAdjuntosContratoLP, quitarAdjuntoContratoLP, verAdjuntoContratoLP, renderAdjuntosContratoLP,
     // Rentals, Calendar & Tickets
     renderReservas, irAReservaDesdeDashboard, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
     abrirModalReserva, guardarReserva, editarReserva, cancelarReserva, eliminarReserva,

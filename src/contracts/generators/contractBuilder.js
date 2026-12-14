@@ -125,6 +125,9 @@ export function buildContractDocument(p, formInput) {
       photos: []
     },
     clauses: [...checkboxClauses, ...customClauses],
+    attachments: Array.isArray(formInput.attachments)
+      ? formInput.attachments
+      : (Array.isArray(p.contractDocument?.attachments) ? p.contractDocument.attachments : []),
     annexes: hasInvClause ? [{ annexId: 'anx_1', type: 'INVENTORY', title: 'Anexo I — Inventario y Bienes en Comodato', included: true }] : [],
     signatures: {
       mode: hasElecSig ? 'ELECTRONIC' : 'HANDWRITTEN',
