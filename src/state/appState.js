@@ -18,6 +18,7 @@ export const AppState = {
   expenses: [],
   tickets: [],
   billingDocuments: [],
+  freeContracts: [],
   settings: null,
 
   filters: {
@@ -94,6 +95,8 @@ export const AppState = {
     this.bookings = migrateBookings(Array.isArray(books) ? books : []);
     this.expenses = migrateExpenses(Array.isArray(exps) ? exps : []);
     this.tickets = storageService.load(STORAGE_KEYS.TICKETS, []) || [];
+    const rawFreeContracts = storageService.load(STORAGE_KEYS.FREE_CONTRACTS, []);
+    this.freeContracts = Array.isArray(rawFreeContracts) ? rawFreeContracts : [];
     const rawSettings = storageService.load(STORAGE_KEYS.SETTINGS, null);
     const legacyLocador = storageService.load(STORAGE_KEYS.LOCADOR, null);
     const legacyTheme = storageService.loadRaw(STORAGE_KEYS.THEME, null);
@@ -159,6 +162,11 @@ export const AppState = {
   saveBilling() {
     storageService.save(STORAGE_KEYS.BILLING_DOCS, this.billingDocuments);
     this.commit('billing');
+  },
+
+  saveFreeContracts() {
+    storageService.save(STORAGE_KEYS.FREE_CONTRACTS, this.freeContracts);
+    this.commit('freeContracts');
   },
 
   saveCore() {

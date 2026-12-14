@@ -86,6 +86,14 @@ export function renderContratosTab() {
         });
       });
     });
+    (Array.isArray(AppState.freeContracts) ? AppState.freeContracts : []).forEach(c => {
+      archivados.push({
+        ...c,
+        propId: '__free__',
+        propNombre: c.propertyName || 'Contrato Libre',
+        inquilinoNombre: c.inquilinoNombre || ''
+      });
+    });
 
     archivados.sort((a, b) => (b.lockedAt || b.updatedAt || '').localeCompare(a.lockedAt || a.updatedAt || ''));
 

@@ -12,7 +12,8 @@ export const STORAGE_KEYS = {
   DEVICE: 'rentarent_device_id_v1',
   SYNC_META: 'rentarent_sync_meta_v1',
   SETTINGS: 'renta_settings_v1',
-  BILLING_DOCS: 'renta_billing_v1'
+  BILLING_DOCS: 'renta_billing_v1',
+  FREE_CONTRACTS: 'renta_free_contracts_v1'
 };
 
 export const SUPABASE_CONFIG = {
