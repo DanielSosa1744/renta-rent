@@ -264,7 +264,7 @@ export function renderGiftcards() {
         <div>
           <div class="giftcard-top">
             <span class="giftcard-badge giftcard-lp-badge">🏢 LARGO PLAZO • ${meses}m</span>
-            <button type="button" class="giftcard-lp-btn" onclick="event.stopPropagation(); abrirModalContratoLP('${p.id}')">📄 Contrato</button>
+            <button type="button" class="giftcard-lp-btn" onclick="event.stopPropagation(); abrirContratoDesdeGiftcard('${p.id}')">📄 Contrato</button>
           </div>
           <div class="giftcard-title">${p.nombre}</div>
           <div class="giftcard-sub">${dirLabel}</div>

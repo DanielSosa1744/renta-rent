@@ -40,7 +40,7 @@ import {
   abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP,
   toggleBloqueoContratoLP, agregarClausulaAdicionalLP, quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
   exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
-  abrirContratoArchivadoPDF, modificarContratoArchivado
+  abrirContratoArchivadoPDF, modificarContratoArchivado, abrirModalPdfContrato, abrirContratoDesdeGiftcard
 } from './components/contractBuilderView.js';
 import {
   renderReservas, irAReservaDesdeDashboard, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
@@ -109,7 +109,7 @@ export function registerLegacyGlobals() {
     abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, toggleBloqueoContratoLP, agregarClausulaAdicionalLP,
     quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
     exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
-    abrirContratoArchivadoPDF, modificarContratoArchivado,
+    abrirContratoArchivadoPDF, modificarContratoArchivado, abrirModalPdfContrato, abrirContratoDesdeGiftcard,
     // Rentals, Calendar & Tickets
     renderReservas, irAReservaDesdeDashboard, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
     abrirModalReserva, guardarReserva, editarReserva, cancelarReserva, eliminarReserva,

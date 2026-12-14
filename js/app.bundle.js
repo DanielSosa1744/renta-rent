@@ -4617,7 +4617,7 @@ function renderGiftcards() {
         <div>
           <div class="giftcard-top">
             <span class="giftcard-badge giftcard-lp-badge">🏢 LARGO PLAZO • ${meses}m</span>
-            <button type="button" class="giftcard-lp-btn" onclick="event.stopPropagation(); abrirModalContratoLP('${p.id}')">📄 Contrato</button>
+            <button type="button" class="giftcard-lp-btn" onclick="event.stopPropagation(); abrirContratoDesdeGiftcard('${p.id}')">📄 Contrato</button>
           </div>
           <div class="giftcard-title">${p.nombre}</div>
           <div class="giftcard-sub">${dirLabel}</div>
@@ -8288,15 +8288,74 @@ function abrirModalContratoLP(propId, archiveId = null) {
   if (modalEl) modalEl.classList.add('open');
 }
 
-function abrirContratoArchivadoPDF(propId, archiveId) {
-  const p = propertyService.getById(propId);
-  const entry = (p?.contratosArchivados || []).find(item => item.archiveId === archiveId);
-  const text = entry?.document?.renderedText;
+function abrirModalPdfContrato(propId, archiveId = null) {
+  const p = propertyService.getById(propId || AppState.ui.propDetalleActualId);
+  if (!p) return;
+
+  const archivedList = Array.isArray(p.contratosArchivados) ? p.contratosArchivados : [];
+  const targetArchiveId = archiveId || p.contractDocument?.metadata?.archiveId || null;
+  const entry = targetArchiveId
+    ? archivedList.find(item => item.archiveId === targetArchiveId)
+    : (p.contractDocument?.metadata?.isLocked && archivedList.length > 0 ? archivedList[0] : null);
+
+  const doc = entry?.document || p.contractDocument;
+  const text = doc?.renderedText || '';
   if (!text) {
-    mostrarAlerta('No se encontró el texto del contrato archivado.', 'Contrato no disponible');
+    mostrarAlerta('No se encontró el texto del contrato para visualizar.', 'Contrato no disponible');
     return;
   }
-  pdfExporter.printPdf(text);
+
+  const titleEl = document.getElementById('pdf-viewer-title');
+  const contentEl = document.getElementById('pdf-viewer-content');
+  const btnMod = document.getElementById('btn-pdf-viewer-modificar');
+  const btnImp = document.getElementById('btn-pdf-viewer-imprimir');
+  const modal = document.getElementById('modal-contrato-pdf-viewer');
+  if (!modal || !contentEl) return;
+
+  const docName = doc?.metadata?.documentName || entry?.name || p.nombre || 'Contrato';
+  if (titleEl) titleEl.textContent = `📄 ${docName} (Solo lectura)`;
+  contentEl.textContent = text;
+
+  if (btnMod) {
+    btnMod.onclick = () => {
+      cerrarModal('modal-contrato-pdf-viewer');
+      if (entry?.archiveId) {
+        modificarContratoArchivado(p.id, entry.archiveId);
+      } else {
+        if (p.contractDocument?.metadata?.isLocked) {
+          p.contractDocument.metadata.isLocked = false;
+          p.contractDocument.metadata.status = 'DRAFT';
+          AppState.saveCore();
+        }
+        abrirModalContratoLP(p.id);
+      }
+    };
+  }
+
+  if (btnImp) {
+    btnImp.onclick = () => pdfExporter.printPdf(text);
+  }
+
+  modal.classList.add('open');
+}
+
+function abrirContratoDesdeGiftcard(propId) {
+  const p = propertyService.getById(propId);
+  if (!p) return;
+  const isLocked = Boolean(p.contractDocument?.metadata?.isLocked);
+  if (isLocked) {
+    abrirModalPdfContrato(p.id, p.contractDocument?.metadata?.archiveId || null);
+    return;
+  }
+  if (!p.contractDocument && Array.isArray(p.contratosArchivados) && p.contratosArchivados.length > 0) {
+    abrirModalPdfContrato(p.id, p.contratosArchivados[0].archiveId);
+    return;
+  }
+  abrirModalContratoLP(p.id);
+}
+
+function abrirContratoArchivadoPDF(propId, archiveId) {
+  abrirModalPdfContrato(propId, archiveId);
 }
 
 function modificarContratoArchivado(propId, archiveId) {
@@ -9754,7 +9813,7 @@ function registerLegacyGlobals() {
     abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, toggleBloqueoContratoLP, agregarClausulaAdicionalLP,
     quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
     exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
-    abrirContratoArchivadoPDF, modificarContratoArchivado,
+    abrirContratoArchivadoPDF, modificarContratoArchivado, abrirModalPdfContrato, abrirContratoDesdeGiftcard,
     // Rentals, Calendar & Tickets
     renderReservas, irAReservaDesdeDashboard, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
     abrirModalReserva, guardarReserva, editarReserva, cancelarReserva, eliminarReserva,
