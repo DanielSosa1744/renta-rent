@@ -28,6 +28,7 @@ export function switchInquilinosSubtab(sub = 'reservas') {
 
 export function renderContratosTab() {
   const vigEl = document.getElementById('contratos-vigentes-list');
+  const arcEl = document.getElementById('contratos-archivados-list');
   const histEl = document.getElementById('contratos-historial-list');
   const mesActual = toLocalISO().substring(0, 7);
 
@@ -65,6 +66,47 @@ export function renderContratosTab() {
               <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalContratoLP('${p.id}')">Ver / Editar Contrato</button>
               <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalPropDetalle('${p.id}')">Cobros</button>
               <button type="button" class="btn btn-danger btn-sm" onclick="abrirModalRescindirContrato('${p.id}')">Rescindir Contrato</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  if (arcEl) {
+    const archivados = [];
+    AppState.properties.forEach(p => {
+      const arr = Array.isArray(p.contratosArchivados) ? p.contratosArchivados : [];
+      arr.forEach(c => {
+        archivados.push({
+          ...c,
+          propId: p.id,
+          propNombre: p.nombre || c.propertyName || 'Alojamiento',
+          inquilinoNombre: c.inquilinoNombre || p.inquilinoNombre || ''
+        });
+      });
+    });
+
+    archivados.sort((a, b) => (b.lockedAt || b.updatedAt || '').localeCompare(a.lockedAt || a.updatedAt || ''));
+
+    if (archivados.length === 0) {
+      arcEl.innerHTML = '<div class="empty-state" style="padding:1.25rem 1rem;">No hay contratos bloqueados y archivados todavía.</div>';
+    } else {
+      arcEl.innerHTML = archivados.map(c => {
+        const fechaArch = (c.lockedAt || c.updatedAt || '').substring(0, 10);
+        return `
+          <div class="list-card">
+            <div class="list-card-header">
+              <div>
+                <div class="list-card-title">🔒 ${c.name || c.propNombre}</div>
+                <div class="list-card-sub">${c.propNombre}${c.inquilinoNombre ? ' • Inquilino: ' + c.inquilinoNombre : ''}</div>
+                <div class="list-card-sub">Archivado: ${fechaArch ? formatFechaAR(fechaArch) : '-'} • v${c.version || 1}</div>
+              </div>
+              <span class="status-badge status-finalizado">Bloqueado</span>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.45rem;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="abrirContratoArchivadoPDF('${c.propId}', '${c.archiveId}')">📄 Abrir PDF</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="modificarContratoArchivado('${c.propId}', '${c.archiveId}')">✏️ Modificar</button>
             </div>
           </div>
         `;

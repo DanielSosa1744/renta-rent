@@ -43,6 +43,7 @@ export const AppState = {
     calFechaActual: new Date(),
     highlightedBookingId: null,
     contratoPropIdActual: null,
+    editingArchivedContractId: null,
     resCalFecha: new Date(),
     resSelectStep: 0,
     tipoPagoReserva: 'total',

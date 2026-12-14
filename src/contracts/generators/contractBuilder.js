@@ -25,6 +25,7 @@ export function buildContractDocument(p, formInput) {
     metadata: {
       documentId: p.contractDocument?.metadata?.documentId || ('doc_' + p.id),
       documentType: docType,
+      documentName: formInput.documentName || p.contractDocument?.metadata?.documentName || '',
       documentNumber: 'RR-' + new Date().getFullYear() + '-' + String(p.id).replace(/[^0-9]/g, '').slice(-4).padStart(4, '0'),
       version: prevVer + 1,
       status: 'DRAFT',

@@ -801,6 +801,7 @@ const AppState = {
     calFechaActual: new Date(),
     highlightedBookingId: null,
     contratoPropIdActual: null,
+    editingArchivedContractId: null,
     resCalFecha: new Date(),
     resSelectStep: 0,
     tipoPagoReserva: 'total',
@@ -1029,6 +1030,7 @@ function propertyToRow(p, userId) {
     ingresoPotencial: p.ingresoPotencial || 0,
     pagosMensuales: Array.isArray(p.pagosMensuales) ? p.pagosMensuales : [],
     contratosHistorial: Array.isArray(p.contratosHistorial) ? p.contratosHistorial : [],
+    contratosArchivados: Array.isArray(p.contratosArchivados) ? p.contratosArchivados : [],
     contractDocument: p.contractDocument || null,
     fechaEliminacion: p.fechaEliminacion || null,
     giftcardColor: typeof p.giftcardColor === 'string' ? p.giftcardColor : '',
@@ -1089,6 +1091,7 @@ function rowToProperty(row, feeds = []) {
     ingresoPotencial: cd.ingresoPotencial || 0,
     pagosMensuales: Array.isArray(cd.pagosMensuales) ? cd.pagosMensuales : [],
     contratosHistorial: Array.isArray(cd.contratosHistorial) ? cd.contratosHistorial : [],
+    contratosArchivados: Array.isArray(cd.contratosArchivados) ? cd.contratosArchivados : [],
     contractDocument: cd.contractDocument || null,
     fechaEliminacion: cd.fechaEliminacion || null,
     giftcardColor: typeof cd.giftcardColor === 'string' ? cd.giftcardColor : '',
@@ -2037,6 +2040,7 @@ function buildContractDocument(p, formInput) {
     metadata: {
       documentId: p.contractDocument?.metadata?.documentId || ('doc_' + p.id),
       documentType: docType,
+      documentName: formInput.documentName || p.contractDocument?.metadata?.documentName || '',
       documentNumber: 'RR-' + new Date().getFullYear() + '-' + String(p.id).replace(/[^0-9]/g, '').slice(-4).padStart(4, '0'),
       version: prevVer + 1,
       status: 'DRAFT',
@@ -6885,6 +6889,7 @@ function switchInquilinosSubtab(sub = 'reservas') {
 
 function renderContratosTab() {
   const vigEl = document.getElementById('contratos-vigentes-list');
+  const arcEl = document.getElementById('contratos-archivados-list');
   const histEl = document.getElementById('contratos-historial-list');
   const mesActual = toLocalISO().substring(0, 7);
 
@@ -6922,6 +6927,47 @@ function renderContratosTab() {
               <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalContratoLP('${p.id}')">Ver / Editar Contrato</button>
               <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalPropDetalle('${p.id}')">Cobros</button>
               <button type="button" class="btn btn-danger btn-sm" onclick="abrirModalRescindirContrato('${p.id}')">Rescindir Contrato</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  if (arcEl) {
+    const archivados = [];
+    AppState.properties.forEach(p => {
+      const arr = Array.isArray(p.contratosArchivados) ? p.contratosArchivados : [];
+      arr.forEach(c => {
+        archivados.push({
+          ...c,
+          propId: p.id,
+          propNombre: p.nombre || c.propertyName || 'Alojamiento',
+          inquilinoNombre: c.inquilinoNombre || p.inquilinoNombre || ''
+        });
+      });
+    });
+
+    archivados.sort((a, b) => (b.lockedAt || b.updatedAt || '').localeCompare(a.lockedAt || a.updatedAt || ''));
+
+    if (archivados.length === 0) {
+      arcEl.innerHTML = '<div class="empty-state" style="padding:1.25rem 1rem;">No hay contratos bloqueados y archivados todavía.</div>';
+    } else {
+      arcEl.innerHTML = archivados.map(c => {
+        const fechaArch = (c.lockedAt || c.updatedAt || '').substring(0, 10);
+        return `
+          <div class="list-card">
+            <div class="list-card-header">
+              <div>
+                <div class="list-card-title">🔒 ${c.name || c.propNombre}</div>
+                <div class="list-card-sub">${c.propNombre}${c.inquilinoNombre ? ' • Inquilino: ' + c.inquilinoNombre : ''}</div>
+                <div class="list-card-sub">Archivado: ${fechaArch ? formatFechaAR(fechaArch) : '-'} • v${c.version || 1}</div>
+              </div>
+              <span class="status-badge status-finalizado">Bloqueado</span>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.45rem;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="abrirContratoArchivadoPDF('${c.propId}', '${c.archiveId}')">📄 Abrir PDF</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="modificarContratoArchivado('${c.propId}', '${c.archiveId}')">✏️ Modificar</button>
             </div>
           </div>
         `;
@@ -7645,6 +7691,26 @@ function mostrarInfoAjusteManual() {
 }
 
 /* === src/ui/components/contractBuilderView.js === */
+const DEFAULT_CHECKED_CLAUSES = new Set([
+  'SECURITY_DEPOSIT',
+  'MAX_OCCUPANTS',
+  'AUTO_RENEWAL',
+  'CONDOMINIUM_RULES'
+]);
+
+const DOC_TYPE_LABELS = {
+  LEASE_RESIDENTIAL: 'Contrato Vivienda',
+  LEASE_COMMERCIAL: 'Contrato Comercial',
+  LEASE_TEMPORARY: 'Contrato Temporario',
+  HANDOVER_ACT: 'Acta de Entrega',
+  RETURN_ACT: 'Acta de Devolución'
+};
+
+function getDefaultContractName(p, docType = 'LEASE_RESIDENTIAL') {
+  const label = DOC_TYPE_LABELS[docType] || 'Contrato';
+  return `${label} - ${p?.nombre || 'Alquiler'}`;
+}
+
 function leerClausulasAdicionalesUI() {
   const wrap = document.getElementById('con-clausulas-extra-list');
   if (!wrap) return [];
@@ -7711,6 +7777,7 @@ function leerFormContratoUI(p) {
 
   return {
     docType: getV('con-tipo') || 'LEASE_RESIDENTIAL',
+    documentName: getV('con-nombre'),
     tipoIntereses: getV('con-intereses') || 'BNA_ACTIVE_RATE',
     pagoDesde,
     pagoHasta,
@@ -7732,6 +7799,7 @@ function setContractStatus(text, isUnsaved = false) {
 }
 
 function isCurrentContractLocked() {
+  if (AppState.ui.editingArchivedContractId) return false;
   const p = propertyService.getById(AppState.ui.contratoPropIdActual);
   return Boolean(p?.contractDocument?.metadata?.isLocked);
 }
@@ -7772,28 +7840,25 @@ function marcarContratoEditadoManualLP() {
 
 function generarTextoContratoLP(immediateSave = false, forceResetManual = false) {
   const p = propertyService.getById(AppState.ui.contratoPropIdActual);
-  if (!p || p.contractDocument?.metadata?.isLocked) return;
+  if (!p || isCurrentContractLocked()) return;
   const formInput = leerFormContratoUI(p);
   const doc = buildContractDocument(p, formInput);
   doc.hasManualEdits = false;
   doc.renderedText = DOCUMENT_RENDERER.render(doc);
-  p.contractDocument = doc;
-  if (immediateSave) AppState.saveCore();
-  else AppState.saveCoreDebounced();
+  if (!AppState.ui.editingArchivedContractId) {
+    p.contractDocument = doc;
+    if (immediateSave) AppState.saveCore();
+    else AppState.saveCoreDebounced();
+  }
 
   const ta = document.getElementById('contrato-lp-texto');
   if (ta) ta.value = doc.renderedText;
   setContractStatus(forceResetManual ? '✓ Regenerado desde plantilla' : '', false);
 }
 
-function guardarCambiosContratoLP({ silent = false } = {}) {
-  const p = propertyService.getById(AppState.ui.contratoPropIdActual);
+function buildValidatedContractDoc(p) {
   const ta = document.getElementById('contrato-lp-texto');
-  if (!p || !ta) return false;
-  if (p.contractDocument?.metadata?.isLocked) {
-    if (!silent) mostrarAlerta('El contrato está bloqueado. Desbloquealo primero si necesitás editarlo.', 'Contrato bloqueado');
-    return false;
-  }
+  if (!p || !ta) return { ok: false };
 
   const modalEl = document.getElementById('modal-contrato-lp');
   clearFormErrors(modalEl);
@@ -7836,16 +7901,145 @@ function guardarCambiosContratoLP({ silent = false } = {}) {
 
   if (errors.length > 0) {
     mostrarAlerta('Revisá los campos marcados en rojo antes de guardar:\n• ' + errors.join('\n• '), 'Validación de contrato');
-    return false;
+    return { ok: false };
   }
 
   const doc = buildContractDocument(p, leerFormContratoUI(p));
   doc.renderedText = ta.value;
   doc.hasManualEdits = true;
   doc.metadata.updatedAt = new Date().toISOString();
-  p.contractDocument = doc;
-  p.fechaActualizacion = doc.metadata.updatedAt;
+  return { ok: true, doc };
+}
+
+function archiveContractDocument(p, doc, { overwriteArchiveId = null, customName = '' } = {}) {
+  if (!Array.isArray(p.contratosArchivados)) p.contratosArchivados = [];
+  const nowISO = new Date().toISOString();
+  const archivedDoc = JSON.parse(JSON.stringify(doc));
+  const resolvedName = (
+    customName ||
+    archivedDoc.metadata?.documentName ||
+    getDefaultContractName(p, archivedDoc.metadata?.documentType)
+  ).trim();
+
+  archivedDoc.metadata.isLocked = true;
+  archivedDoc.metadata.status = 'FINALIZED';
+  archivedDoc.metadata.lockedAt = nowISO;
+  archivedDoc.metadata.updatedAt = nowISO;
+  archivedDoc.metadata.documentName = resolvedName;
+
+  const existingIdx = overwriteArchiveId
+    ? p.contratosArchivados.findIndex(item => item.archiveId === overwriteArchiveId)
+    : -1;
+
+  if (existingIdx >= 0) {
+    const prev = p.contratosArchivados[existingIdx];
+    const nextVersion = (prev.version || 1) + 1;
+    archivedDoc.metadata.archiveId = overwriteArchiveId;
+    archivedDoc.metadata.version = nextVersion;
+    p.contratosArchivados[existingIdx] = {
+      ...prev,
+      name: resolvedName,
+      propertyId: p.id,
+      propertyName: p.nombre || prev.propertyName || 'Alojamiento',
+      inquilinoNombre: p.inquilinoNombre || prev.inquilinoNombre || '',
+      documentType: archivedDoc.metadata.documentType,
+      documentNumber: archivedDoc.metadata.documentNumber,
+      version: nextVersion,
+      lockedAt: nowISO,
+      updatedAt: nowISO,
+      document: archivedDoc
+    };
+  } else {
+    const archiveId = 'arc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    archivedDoc.metadata.archiveId = archiveId;
+    if (!overwriteArchiveId) {
+      archivedDoc.metadata.documentId = 'doc_' + p.id + '_' + Date.now();
+      archivedDoc.metadata.version = 1;
+    }
+    p.contratosArchivados.unshift({
+      archiveId,
+      name: resolvedName,
+      propertyId: p.id,
+      propertyName: p.nombre || 'Alojamiento',
+      inquilinoNombre: p.inquilinoNombre || '',
+      documentType: archivedDoc.metadata.documentType,
+      documentNumber: archivedDoc.metadata.documentNumber,
+      version: archivedDoc.metadata.version || 1,
+      lockedAt: nowISO,
+      updatedAt: nowISO,
+      document: archivedDoc
+    });
+  }
+
+  p.contractDocument = JSON.parse(JSON.stringify(archivedDoc));
+  p.fechaActualizacion = nowISO;
   AppState.saveCore();
+}
+
+function finalizeAndCloseEditor(p) {
+  AppState.ui.editingArchivedContractId = null;
+  cerrarModal('modal-contrato-lp');
+  renderContratosTab();
+  if (typeof window.renderDetalleLargoPlazo === 'function' && AppState.ui.propDetalleActualId === p.id) {
+    window.renderDetalleLargoPlazo(p);
+  }
+}
+
+function promptOverwriteOrSaveAs(p, doc, archiveId) {
+  const modal = document.getElementById('modal-contrato-guardar-como');
+  const nameInp = document.getElementById('con-guardar-como-nombre');
+  const btnOverwrite = document.getElementById('btn-con-sobreescribir');
+  const btnSaveAs = document.getElementById('btn-con-guardar-otro');
+  if (!modal || !nameInp || !btnOverwrite || !btnSaveAs) return;
+
+  const existing = (p.contratosArchivados || []).find(item => item.archiveId === archiveId);
+  const baseName = doc.metadata?.documentName || existing?.name || getDefaultContractName(p, doc.metadata?.documentType);
+  nameInp.value = `${baseName} (copia)`;
+
+  btnOverwrite.onclick = () => {
+    cerrarModal('modal-contrato-guardar-como');
+    archiveContractDocument(p, doc, { overwriteArchiveId: archiveId, customName: baseName });
+    finalizeAndCloseEditor(p);
+    mostrarAlerta(`El contrato "${baseName}" fue sobreescrito y archivado. Podés abrirlo en PDF desde Contratos Archivados.`, 'Contrato actualizado');
+  };
+
+  btnSaveAs.onclick = () => {
+    const newName = (nameInp.value || '').trim();
+    if (!newName) {
+      mostrarAlerta('Ingresá un nombre para guardar el nuevo contrato.', 'Nombre requerido');
+      nameInp.focus();
+      return;
+    }
+    cerrarModal('modal-contrato-guardar-como');
+    archiveContractDocument(p, doc, { overwriteArchiveId: null, customName: newName });
+    finalizeAndCloseEditor(p);
+    mostrarAlerta(`El contrato se archivó como "${newName}". Podés abrirlo en PDF desde Contratos Archivados.`, 'Contrato guardado');
+  };
+
+  modal.classList.add('open');
+}
+
+function guardarCambiosContratoLP({ silent = false } = {}) {
+  const p = propertyService.getById(AppState.ui.contratoPropIdActual);
+  if (!p) return false;
+  if (isCurrentContractLocked()) {
+    if (!silent) mostrarAlerta('El contrato está bloqueado. Desbloquealo primero si necesitás editarlo.', 'Contrato bloqueado');
+    return false;
+  }
+
+  const res = buildValidatedContractDoc(p);
+  if (!res.ok) return false;
+
+  if (AppState.ui.editingArchivedContractId && !silent) {
+    promptOverwriteOrSaveAs(p, res.doc, AppState.ui.editingArchivedContractId);
+    return true;
+  }
+
+  if (!AppState.ui.editingArchivedContractId) {
+    p.contractDocument = res.doc;
+    p.fechaActualizacion = res.doc.metadata.updatedAt;
+    AppState.saveCore();
+  }
 
   setContractStatus('✓ Cambios guardados', false);
   if (!silent) {
@@ -7857,6 +8051,14 @@ function guardarCambiosContratoLP({ silent = false } = {}) {
 function toggleBloqueoContratoLP() {
   const p = propertyService.getById(AppState.ui.contratoPropIdActual);
   if (!p) return;
+
+  if (AppState.ui.editingArchivedContractId) {
+    const res = buildValidatedContractDoc(p);
+    if (!res.ok) return;
+    promptOverwriteOrSaveAs(p, res.doc, AppState.ui.editingArchivedContractId);
+    return;
+  }
+
   const currentlyLocked = Boolean(p.contractDocument?.metadata?.isLocked);
 
   if (currentlyLocked) {
@@ -7879,21 +8081,24 @@ function toggleBloqueoContratoLP() {
     return;
   }
 
-  if (!guardarCambiosContratoLP({ silent: true })) return;
+  const res = buildValidatedContractDoc(p);
+  if (!res.ok) return;
+  p.contractDocument = res.doc;
+  p.fechaActualizacion = res.doc.metadata.updatedAt;
+  AppState.saveCore();
+
   mostrarConfirmacion(
-    '¿Finalizar y bloquear este contrato? Quedará en modo solo lectura para evitar modificaciones accidentales (podrás desbloquearlo luego si necesitás editarlo).',
+    '¿Finalizar y bloquear este contrato? Se archivará sin vista previa y podrás abrirlo como PDF o modificarlo desde Contratos Archivados.',
     () => {
       if (!p.contractDocument) return;
-      const nowISO = new Date().toISOString();
-      p.contractDocument.metadata.isLocked = true;
-      p.contractDocument.metadata.status = 'FINALIZED';
-      p.contractDocument.metadata.lockedAt = nowISO;
-      p.contractDocument.metadata.updatedAt = nowISO;
-      p.fechaActualizacion = nowISO;
-      AppState.saveCore();
-      applyContractLockUI(true);
+      archiveContractDocument(p, p.contractDocument, {
+        overwriteArchiveId: p.contractDocument.metadata?.archiveId || null,
+        customName: p.contractDocument.metadata?.documentName || ''
+      });
+      finalizeAndCloseEditor(p);
+      mostrarAlerta('El contrato fue completado, bloqueado y archivado. Podés abrirlo en PDF desde Contratos Archivados.', 'Contrato archivado');
     },
-    'Finalizar y bloquear contrato'
+    'Finalizar y archivar contrato'
   );
 }
 
@@ -7979,10 +8184,14 @@ function quitarItemInventarioLP(btn) {
   generarTextoContratoLP();
 }
 
-function abrirModalContratoLP(propId) {
+function abrirModalContratoLP(propId, archiveId = null) {
   AppState.ui.contratoPropIdActual = propId || AppState.ui.propDetalleActualId;
+  AppState.ui.editingArchivedContractId = archiveId || null;
   const p = propertyService.getById(AppState.ui.contratoPropIdActual);
   if (!p) return;
+
+  const modalEl = document.getElementById('modal-contrato-lp');
+  if (modalEl) clearFormErrors(modalEl);
 
   const savedLoc = storageService.load(STORAGE_KEYS.LOCADOR, {}) || {};
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
@@ -7995,7 +8204,20 @@ function abrirModalContratoLP(propId) {
   setVal('con-banco', savedLoc.banco);
   setVal('con-cbu', savedLoc.cbu);
 
-  const doc = p.contractDocument || null;
+  let doc = null;
+  if (archiveId) {
+    const archivedEntry = (p.contratosArchivados || []).find(item => item.archiveId === archiveId);
+    if (archivedEntry?.document) {
+      doc = JSON.parse(JSON.stringify(archivedEntry.document));
+      doc.metadata = { ...doc.metadata, isLocked: false };
+      if (!doc.metadata.documentName && archivedEntry.name) {
+        doc.metadata.documentName = archivedEntry.name;
+      }
+    }
+  } else {
+    doc = p.contractDocument || null;
+  }
+
   const setEl = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
 
   const invWrap = document.getElementById('con-inventory-list');
@@ -8004,7 +8226,9 @@ function abrirModalContratoLP(propId) {
   if (extWrap) extWrap.innerHTML = '';
 
   if (doc) {
-    setEl('con-tipo', doc.metadata?.documentType || 'LEASE_RESIDENTIAL');
+    const docType = doc.metadata?.documentType || 'LEASE_RESIDENTIAL';
+    setEl('con-tipo', docType);
+    setEl('con-nombre', doc.metadata?.documentName || getDefaultContractName(p, docType));
     setEl('con-intereses', doc.financials?.lateInterest?.type || 'BNA_ACTIVE_RATE');
     const ten = doc.parties?.tenants?.[0];
     const tenCuit = ten?.taxIds?.find(t => t.type === 'CUIT' || t.type === 'CUIL')?.value || '';
@@ -8023,7 +8247,7 @@ function abrirModalContratoLP(propId) {
     const enabledMap = new Map((doc.clauses || []).filter(c => c.clauseId !== 'CUSTOM_CLAUSE').map(c => [c.clauseId, Boolean(c.enabled)]));
     document.querySelectorAll('.con-clause-chk').forEach(chk => {
       const cid = chk.dataset.clause;
-      if (enabledMap.has(cid)) chk.checked = enabledMap.get(cid);
+      chk.checked = enabledMap.has(cid) ? enabledMap.get(cid) : DEFAULT_CHECKED_CLAUSES.has(cid);
     });
     (doc.inventory?.items || []).forEach(it => agregarItemInventarioLP(it, false));
     (doc.clauses || []).filter(c => c.clauseId === 'CUSTOM_CLAUSE').forEach(c =>
@@ -8031,15 +8255,24 @@ function abrirModalContratoLP(propId) {
     );
   } else {
     setEl('con-tipo', 'LEASE_RESIDENTIAL');
+    setEl('con-nombre', getDefaultContractName(p, 'LEASE_RESIDENTIAL'));
     setEl('con-intereses', 'BNA_ACTIVE_RATE');
     setEl('con-inq-cuit', '');
     setEl('con-inq-email', p.inquilinoEmail || '');
     setEl('con-pago-desde', 1);
     setEl('con-pago-hasta', 10);
     setEl('con-ocupantes', 3);
+    setEl('con-fiador-nombre', '');
+    setEl('con-fiador-dni', '');
+    setEl('con-fiador-domicilio', '');
+    document.querySelectorAll('.con-clause-chk').forEach(chk => {
+      chk.checked = DEFAULT_CHECKED_CLAUSES.has(chk.dataset.clause);
+    });
+    const fiadorBox = document.getElementById('con-fiador-box');
+    if (fiadorBox) fiadorBox.style.display = 'none';
   }
 
-  if (doc && (doc.hasManualEdits || doc.metadata?.isLocked) && typeof doc.renderedText === 'string' && doc.renderedText.trim()) {
+  if (doc && (doc.hasManualEdits || doc.metadata?.isLocked || archiveId) && typeof doc.renderedText === 'string' && doc.renderedText.trim()) {
     const fiadorBox = document.getElementById('con-fiador-box');
     if (fiadorBox) {
       const hasGar = (doc.clauses || []).some(c => (c.clauseId === 'GUARANTOR_PERSON' || c.clauseId === 'GUARANTY_PROPERTY') && c.enabled);
@@ -8047,12 +8280,27 @@ function abrirModalContratoLP(propId) {
     }
     const ta = document.getElementById('contrato-lp-texto');
     if (ta) ta.value = doc.renderedText;
-    setContractStatus('✓ Texto personalizado guardado', false);
+    setContractStatus(archiveId ? '✏️ Editando contrato archivado' : '✓ Texto personalizado guardado', false);
   } else {
     generarTextoContratoLP(true, false);
   }
-  applyContractLockUI(Boolean(doc?.metadata?.isLocked));
-  document.getElementById('modal-contrato-lp').classList.add('open');
+  applyContractLockUI(Boolean(!archiveId && doc?.metadata?.isLocked));
+  if (modalEl) modalEl.classList.add('open');
+}
+
+function abrirContratoArchivadoPDF(propId, archiveId) {
+  const p = propertyService.getById(propId);
+  const entry = (p?.contratosArchivados || []).find(item => item.archiveId === archiveId);
+  const text = entry?.document?.renderedText;
+  if (!text) {
+    mostrarAlerta('No se encontró el texto del contrato archivado.', 'Contrato no disponible');
+    return;
+  }
+  pdfExporter.printPdf(text);
+}
+
+function modificarContratoArchivado(propId, archiveId) {
+  abrirModalContratoLP(propId, archiveId);
 }
 
 function exportarContratoJSON() {
@@ -9506,6 +9754,7 @@ function registerLegacyGlobals() {
     abrirModalContratoLP, generarTextoContratoLP, guardarCambiosContratoLP, marcarContratoEditadoManualLP, toggleBloqueoContratoLP, agregarClausulaAdicionalLP,
     quitarClausulaAdicionalLP, agregarItemInventarioLP, quitarItemInventarioLP,
     exportarContratoJSON, copiarContratoLP, descargarContratoLP, imprimirContratoLP,
+    abrirContratoArchivadoPDF, modificarContratoArchivado,
     // Rentals, Calendar & Tickets
     renderReservas, irAReservaDesdeDashboard, actualizarTarifaSugeridaReserva, recalcularCostoReservaPorNoches,
     abrirModalReserva, guardarReserva, editarReserva, cancelarReserva, eliminarReserva,

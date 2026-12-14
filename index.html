@@ -254,6 +254,12 @@
         </div>
         <div class="card">
           <div class="card-title">
+            <span>Contratos Archivados (PDF / Modificar)</span>
+          </div>
+          <div id="contratos-archivados-list" class="item-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">
             <span>Historial de Contratos Rescindidos / Finalizados</span>
           </div>
           <div id="contratos-historial-list" class="item-list"></div>
@@ -1014,7 +1020,11 @@
 
         <details open class="con-accordion">
           <summary style="cursor:pointer; font-weight:700; font-size:0.84rem; color:var(--text-main);">📝 Documento, Inquilino e Intereses</summary>
-          <div class="form-row" style="margin-top:0.6rem;">
+          <div class="form-group" style="margin-top:0.6rem;">
+            <label>Nombre del Contrato / Archivo</label>
+            <input type="text" class="form-control" id="con-nombre" placeholder="Ej: Contrato Vivienda - Depto 1" />
+          </div>
+          <div class="form-row">
             <div class="form-group">
               <label>Tipo de Documento</label>
               <select class="form-control" id="con-tipo" onchange="generarTextoContratoLP()">
@@ -1121,6 +1131,27 @@
           <button type="button" class="btn btn-secondary btn-sm" onclick="exportarContratoJSON()">🧬 .JSON</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="imprimirContratoLP()">🖨️ Imprimir / PDF</button>
         </div>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL GUARDAR CONTRATO MODIFICADO (SOBREESCRIBIR / GUARDAR COMO) -->
+  <div class="modal-overlay" id="modal-contrato-guardar-como" style="z-index: 9998;">
+    <div class="modal-box" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 class="modal-title">💾 Guardar modificación de contrato</h3>
+        <button type="button" class="modal-close" onclick="cerrarModal('modal-contrato-guardar-como')">&times;</button>
+      </div>
+      <p style="font-size:0.86rem; color:var(--text-muted); line-height:1.45; margin-bottom:0.85rem;">
+        Este contrato ya estaba archivado. ¿Querés sobreescribir el contrato original o guardarlo como un nuevo archivo con otro nombre?
+      </p>
+      <div class="form-group" style="margin-bottom:1rem;">
+        <label>Nombre para guardar como nuevo (si elegís otro nombre)</label>
+        <input type="text" id="con-guardar-como-nombre" class="form-control" placeholder="Ej: Contrato Renovado 2026" />
+      </div>
+      <div style="display:flex; flex-direction:column; gap:0.5rem;">
+        <button type="button" id="btn-con-sobreescribir" class="btn btn-danger">Sobreescribir contrato existente</button>
+        <button type="button" id="btn-con-guardar-otro" class="btn btn-primary">Guardar con otro nombre</button>
+        <button type="button" class="btn btn-secondary" onclick="cerrarModal('modal-contrato-guardar-como')">Cancelar</button>
       </div>
     </div>
   </div>
