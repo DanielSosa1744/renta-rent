@@ -55,17 +55,23 @@
 
     .con-accordion {
       margin-bottom: 0.55rem;
+      border: none;
+      padding: 0;
+      background: transparent;
+    }
+
+    .con-accordion > summary {
       border: 1px solid var(--border-color);
       border-radius: 10px;
-      padding: 0.55rem 0.7rem;
+      padding: 0.55rem 0.75rem;
       background: var(--bg-surface-alt);
     }
 
     .con-accordion-body {
       margin-left: 1.75rem;
-      margin-top: 0.55rem;
+      margin-top: 0.45rem;
       padding: 0.75rem 0.85rem;
-      border-radius: 8px;
+      border-radius: 10px;
       background: var(--bg-card-solid);
       border: 1px solid var(--border-color);
       border-left: 4px solid var(--accent-primary);
