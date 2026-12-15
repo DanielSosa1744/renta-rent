@@ -3847,14 +3847,25 @@ function mostrarPromptInstalacionPWA(force = false) {
     } catch (_) {}
   }
   if (document.getElementById('cr-license-overlay')) return;
-  if (document.getElementById('pwa-install-prompt-overlay')) return;
 
   const promptEvt = deferredInstallPrompt || window.__deferredInstallPrompt;
-  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-  if (!promptEvt && !isIOS && !force) return;
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isMobile = /Android|iPhone|iPad|iPod|MiuiBrowser|XiaoMi/i.test(ua);
+  if (!promptEvt && !isMobile && !force) return;
+
+  const existing = document.getElementById('pwa-install-prompt-overlay');
+  if (existing) {
+    if (promptEvt && !existing.dataset.hasNativePrompt) {
+      existing.remove();
+    } else {
+      return;
+    }
+  }
 
   const overlay = document.createElement('div');
   overlay.id = 'pwa-install-prompt-overlay';
+  if (promptEvt) overlay.dataset.hasNativePrompt = '1';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(10,25,49,0.78);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;';
 
   const bodyHtml = promptEvt
@@ -3866,11 +3877,11 @@ function mostrarPromptInstalacionPWA(force = false) {
       <button type="button" id="pwa-prompt-later-btn" style="width:100%;padding:10px 16px;border-radius:12px;border:1px solid rgba(179,207,229,0.25);background:transparent;color:#B3CFE5;font-size:0.85rem;cursor:pointer;">Ahora no</button>
     `
     : `
-      <p style="color:#B3CFE5;font-size:0.88rem;line-height:1.5;margin-bottom:16px;text-align:left;">
+      <p style="color:#B3CFE5;font-size:0.86rem;line-height:1.5;margin-bottom:16px;text-align:left;">
         Para instalar <strong>RentaRent</strong> en tu dispositivo:<br><br>
         ${isIOS
           ? '• En <strong>Safari (iPhone/iPad)</strong>: tocá el botón <strong>Compartir</strong> y elegí <strong>"Agregar a pantalla de inicio"</strong>.'
-          : '• En <strong>Android (Chrome)</strong>: tocá el menú <strong>⋮</strong> → <strong>"Instalar aplicación"</strong>.<br>• En <strong>iPhone (Safari)</strong>: tocá <strong>Compartir</strong> → <strong>"Agregar a pantalla de inicio"</strong>.'}
+          : '• En <strong>Chrome (Android / Xiaomi)</strong>: tocá el menú <strong>⋮</strong> → <strong>"Instalar aplicación"</strong> (o <em>"Agregar a la pantalla principal"</em>).<br>• En <strong>Navegador Mi (MIUI)</strong>: tocá <strong>☰</strong> → <strong>"Agregar a pantalla de inicio"</strong>.<br><span style="display:block;margin-top:8px;font-size:0.78rem;opacity:0.9;">Tip MIUI: si no crea el ícono, habilitá <strong>"Accesos directos de pantalla de inicio"</strong> en los permisos de tu navegador.</span>'}
       </p>
       <button type="button" id="pwa-prompt-later-btn" style="width:100%;padding:11px 16px;border-radius:12px;border:none;background:#4A7FA7;color:#fff;font-size:0.9rem;font-weight:700;cursor:pointer;">Entendido</button>
     `;
@@ -3914,8 +3925,10 @@ function mostrarPromptInstalacionPWA(force = false) {
   }
 }
 
-function scheduleDefaultPwaPrompt() {
-  const delay = document.getElementById('app-intro-overlay') ? 850 : 200;
+function scheduleDefaultPwaPrompt(customDelay) {
+  const delay = typeof customDelay === 'number'
+    ? customDelay
+    : (document.getElementById('app-intro-overlay') ? 850 : 200);
   setTimeout(() => {
     if (document.readyState === 'loading') {
       window.addEventListener('DOMContentLoaded', () => mostrarPromptInstalacionPWA(false), { once: true });
@@ -3989,8 +4002,9 @@ function initLicenciaAndPWA() {
   }
 
   const isStandalone = isPwaInstalled();
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  const ua = navigator.userAgent || '';
+  const isMobile = /Android|iPhone|iPad|iPod|MiuiBrowser|XiaoMi/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
   const showInstallBtn = () => {
     const btn = document.getElementById('install-pwa-btn');
     const themeBtn = document.getElementById('theme-toggle-btn');
@@ -4006,7 +4020,7 @@ function initLicenciaAndPWA() {
     } else {
       showInstallBtn();
     }
-    if (isIOS) scheduleDefaultPwaPrompt();
+    scheduleDefaultPwaPrompt(isIOS ? 850 : 1400);
   }
 
   if (window.__deferredInstallPrompt) {
