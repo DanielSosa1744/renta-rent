@@ -3888,15 +3888,35 @@ function initLicenciaAndPWA() {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
+  const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  const showInstallBtn = () => {
     const btn = document.getElementById('install-pwa-btn');
     const themeBtn = document.getElementById('theme-toggle-btn');
     if (btn) {
       btn.style.display = 'inline-flex';
       if (themeBtn) themeBtn.style.marginLeft = '0';
     }
+  };
+
+  if (!isStandalone && isMobile) {
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', showInstallBtn, { once: true });
+    } else {
+      showInstallBtn();
+    }
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!isStandalone) showInstallBtn();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    const btn = document.getElementById('install-pwa-btn');
+    if (btn) btn.style.display = 'none';
   });
 
   if (storageService.loadRaw(STORAGE_KEYS.LICENSE)) return;
