@@ -16,8 +16,14 @@ export function buildInvoiceHtml(doc, settings = {}) {
   const total = Number(doc.importe || 0);
   const sena = Number(doc.sena || 0);
   const saldo = Math.max(0, total - sena);
-  const tipoLabel = (doc.tipo || 'Comprobante').toUpperCase();
-  const letra = tipoLabel === 'FACTURA' ? 'C' : tipoLabel.charAt(0);
+  const esReembolso = Boolean(doc.tipoPago === 'reembolso' && doc.modalidad !== 'largo_plazo');
+  const tipoBase = (doc.tipo || 'Comprobante').toUpperCase();
+  const tipoLabel = esReembolso
+    ? (tipoBase === 'TICKET' ? 'REEMBOLSO' : `${tipoBase} - REEMBOLSO`)
+    : tipoBase;
+  const letra = esReembolso ? 'R' : (tipoBase === 'FACTURA' ? 'C' : tipoBase.charAt(0));
+  const estadoLabel = esReembolso && doc.estado !== 'Anulado' ? 'Reembolsado' : (doc.estado || 'Emitido');
+  const montoLinea = esReembolso ? `-${fmtMonto(total)}` : fmtMonto(total);
 
   const stayRow = (doc.bookingId && doc.fechaEntrada && doc.fechaSalida)
     ? `<div><span>Estadía:</span> <strong>${formatFechaAR(doc.fechaEntrada)} al ${formatFechaAR(doc.fechaSalida)}</strong></div>`
@@ -47,7 +53,7 @@ export function buildInvoiceHtml(doc, settings = {}) {
 
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px 16px; margin-bottom:20px; display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.85rem;">
         <div><span>${doc.modalidad === 'largo_plazo' ? 'Inquilino:' : 'Cliente / Huésped:'}</span> <strong>${esc(doc.cliente || 'Consumidor Final')}</strong>${doc.clienteDni ? ` <span style="color:#475569;">(DNI ${esc(doc.clienteDni)})</span>` : ''}</div>
-        <div><span>Estado:</span> <strong>${esc(doc.estado || 'Emitido')}</strong></div>
+        <div><span>Estado:</span> <strong>${esc(estadoLabel)}</strong></div>
         ${doc.propiedadNombre ? `<div><span>${doc.modalidad === 'largo_plazo' ? 'Inmueble:' : 'Alojamiento:'}</span> <strong>${esc(doc.propiedadNombre)}</strong></div>` : ''}
         ${(doc.cuotaNumero && doc.cuotaTotal) ? `<div><span>Mes de pago:</span> <strong>${esc(doc.cuotaNumero)}/${esc(doc.cuotaTotal)}</strong></div>` : (doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : '')}
         ${stayRow}
@@ -63,13 +69,13 @@ export function buildInvoiceHtml(doc, settings = {}) {
         <tbody>
           <tr style="border-bottom:1px solid #e2e8f0;">
             <td style="padding:12px;">${esc(doc.concepto || (doc.propiedadNombre ? `Servicio de alojamiento — ${doc.propiedadNombre}` : 'Servicio de alojamiento'))}</td>
-            <td style="padding:12px; text-align:right; font-weight:700;">${fmtMonto(total)}</td>
+            <td style="padding:12px; text-align:right; font-weight:700;${esReembolso ? ' color:#dc2626;' : ''}">${montoLinea}</td>
           </tr>
         </tbody>
       </table>
 
       <div style="display:flex; flex-direction:column; align-items:flex-end; gap:5px; font-size:0.9rem; margin-bottom:24px;">
-        <div>${doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:'} <strong>${fmtMonto(total)}</strong></div>
+        <div>${esReembolso ? 'Total Reembolsado:' : (doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:')} <strong${esReembolso ? ' style="color:#dc2626;"' : ''}>${montoLinea}</strong></div>
         ${sena > 0 && sena < total ? `<div>${doc.tipo === 'Presupuesto' ? 'Seña sugerida:' : 'Pagado / Seña:'} <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
         ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo ${doc.tipo === 'Presupuesto' ? 'restante' : 'Pendiente'}: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
         ${doc.tipo !== 'Presupuesto' && doc.tipoPago === 'anticipo' ? '<div style="font-size:0.78rem; color:#475569; margin-top:4px;">La seña es no reembolsable en caso de cancelación por parte del huésped.</div>' : ''}

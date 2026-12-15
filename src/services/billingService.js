@@ -18,6 +18,15 @@ export const billingService = {
     return this.getAll().find(d => d.id === id) || null;
   },
 
+  isRefund(doc) {
+    return Boolean(doc && doc.tipoPago === 'reembolso' && doc.modalidad !== 'largo_plazo');
+  },
+
+  getRefundAmount(doc) {
+    if (!this.isRefund(doc) || doc.estado === 'Anulado') return 0;
+    return Math.max(0, Number(doc.importe || 0));
+  },
+
   peekNextNumber(tipo = 'Ticket') {
     if (tipo === 'Ticket') {
       const seqRaw = parseInt(storageService.loadRaw(STORAGE_KEYS.TICKET_SEQ, '0'), 10) || 0;
@@ -170,6 +179,12 @@ export const billingService = {
             `NO IMPLICA RESERVA`
           ];
         }
+      } else if (modo === 'reembolso' && doc.modalidad !== 'largo_plazo') {
+        const devuelto = Math.max(0, total);
+        pagoLines = [
+          `Monto reembolsado: -${fmtMonto(devuelto)}`,
+          `REEMBOLSADO`
+        ];
       } else if (modo === 'anticipo') {
         const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
         const resta = Math.max(0, total - anticipo);
@@ -202,10 +217,15 @@ export const billingService = {
         ? 'La seña es no reembolsable en caso de cancelación por parte del huésped.'
         : '';
       const footerLines = [notaSena, pie].filter(Boolean);
-      const titulo = (doc.tipo || 'Comprobante').toUpperCase();
+      const tituloBase = (doc.tipo || 'Comprobante').toUpperCase();
+      const esReembolso = modo === 'reembolso' && doc.modalidad !== 'largo_plazo';
+      const titulo = esReembolso
+        ? (tituloBase === 'TICKET' ? 'COMPROBANTE DE REEMBOLSO' : `${tituloBase} - REEMBOLSO`)
+        : tituloBase;
       const esLP = doc.modalidad === 'largo_plazo';
       const cuotaLine = (doc.cuotaNumero && doc.cuotaTotal) ? `Mes de pago: ${doc.cuotaNumero}/${doc.cuotaTotal}` : null;
       const adminLines = ticketService.obtenerLineasAdminTicket();
+      const estadoLine = esReembolso && doc.estado !== 'Anulado' ? 'Reembolsado' : (doc.estado || 'Emitido');
       return [
         `*RentaRent*`,
         ...(adminLines.length ? adminLines : [``]),
@@ -214,7 +234,7 @@ export const billingService = {
         `----------------------------------------`,
         `${titulo} #${doc.numero || '000001'}`,
         `${doc.fechaHora || ticketService.obtenerFechaHoraTicket()}`,
-        `Estado: ${doc.estado || 'Emitido'}`,
+        `Estado: ${estadoLine}`,
         `----------------------------------------`,
         `${esLP ? 'Inquilino' : 'Cliente'}: ${doc.cliente || 'Consumidor Final'}`,
         doc.clienteDni ? `DNI: ${doc.clienteDni}` : null,
@@ -287,6 +307,9 @@ export const billingService = {
       pieTicket: doc.pieTicket !== undefined ? doc.pieTicket : ticketService.obtenerPieTicket()
     });
     if (doc.tipo && doc.tipo !== 'Ticket') {
+      if (this.isRefund(doc)) {
+        return baseText.replace('COMPROBANTE DE REEMBOLSO', `${doc.tipo.toUpperCase()} - REEMBOLSO`);
+      }
       return baseText.replace('COMPROBANTE DE RESERVA', `${doc.tipo.toUpperCase()}`);
     }
     return baseText;
@@ -299,9 +322,13 @@ export const billingService = {
 
     if (idx !== -1) {
       const prev = list[idx];
+      const nextModalidad = data.modalidad !== undefined ? data.modalidad : (prev.modalidad || '');
+      const rawTipoPago = data.tipoPago || prev.tipoPago || 'total';
+      const safeTipoPago = (nextModalidad === 'largo_plazo' && rawTipoPago === 'reembolso') ? 'total' : rawTipoPago;
       const merged = {
         ...prev,
         ...data,
+        tipoPago: safeTipoPago,
         contabilizarIngreso: (data.tipo || prev.tipo) !== 'Presupuesto' && !(data.bookingId ?? prev.bookingId),
         fechaCreacion: prev.fechaCreacion || nowISO,
         fechaActualizacion: nowISO
@@ -314,6 +341,9 @@ export const billingService = {
     }
 
     const tipo = DOCUMENT_TYPES.includes(data.tipo) ? data.tipo : 'Ticket';
+    const modalidad = data.modalidad || '';
+    const rawTipoPago = data.tipoPago || 'total';
+    const tipoPago = (modalidad === 'largo_plazo' && rawTipoPago === 'reembolso') ? 'total' : rawTipoPago;
     const numero = data.numero || this.getNextNumber(tipo);
     const created = {
       id: data.id || `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -324,7 +354,7 @@ export const billingService = {
       fechaEmision: data.fechaEmision || toLocalISO(),
       bookingId: data.bookingId || '',
       propertyId: data.propertyId || '',
-      modalidad: data.modalidad || '',
+      modalidad,
       cuotaNumero: Number(data.cuotaNumero || 0),
       cuotaTotal: Number(data.cuotaTotal || 0),
       clienteDni: data.clienteDni || '',
@@ -338,7 +368,7 @@ export const billingService = {
       concepto: data.concepto || '',
       importe: Number(data.importe || 0),
       sena: Number(data.sena || 0),
-      tipoPago: data.tipoPago || 'total',
+      tipoPago,
       pieTicket: data.pieTicket !== undefined ? data.pieTicket : ticketService.obtenerPieTicket(),
       contabilizarIngreso: tipo !== 'Presupuesto' && !data.bookingId,
       fechaCreacion: nowISO,
@@ -352,7 +382,7 @@ export const billingService = {
   },
 
   syncBookingPayment(doc) {
-    if (!doc || !doc.bookingId || doc.estado === 'Anulado' || doc.tipo === 'Presupuesto') return;
+    if (!doc || !doc.bookingId || doc.estado === 'Anulado' || doc.tipo === 'Presupuesto' || this.isRefund(doc)) return;
     const b = AppState.bookings.find(x => x.id === doc.bookingId);
     if (!b) return;
 

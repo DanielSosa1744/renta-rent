@@ -1,5 +1,6 @@
 import { AppState } from '../state/appState.js';
 import { propertyService } from '../properties/propertyService.js';
+import { billingService } from '../services/billingService.js';
 import { calcularNoches, formatFechaAR, getRangoFechas, toLocalISO } from '../utils/dateUtils.js';
 import { downloadBlob } from '../utils/domUtils.js';
 
@@ -41,6 +42,17 @@ export function calcularResumenPropiedad(propId, desde, hasta, diasPeriodo = 30)
   res.forEach(b => {
     nochesOcupadas += calcularNoches(b.fechaEntrada, b.fechaSalida);
     ingresosTemporarios += (b.importeCobrado || 0);
+  });
+  (AppState.billingDocuments || []).forEach(d => {
+    if (
+      d.propertyId === propId &&
+      billingService.isRefund(d) &&
+      d.estado !== 'Anulado' &&
+      (!desde || (d.fechaEmision || '') >= desde) &&
+      (!hasta || (d.fechaEmision || '') <= hasta)
+    ) {
+      ingresosTemporarios -= billingService.getRefundAmount(d);
+    }
   });
 
   const prop = propertyService.getById(propId);

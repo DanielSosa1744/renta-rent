@@ -95,7 +95,13 @@ export const ticketService = {
   buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal, tipoPago, pieTicket }) {
     const modo = tipoPago || (total > 0 && senaFinal < total ? 'anticipo' : 'total');
     let pagoLines = [];
-    if (modo === 'anticipo') {
+    if (modo === 'reembolso') {
+      const devuelto = Math.max(0, total || 0);
+      pagoLines = [
+        `Monto reembolsado: -${fmtMonto(devuelto)}`,
+        `REEMBOLSADO`
+      ];
+    } else if (modo === 'anticipo') {
       const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal || 0)) : Math.max(0, senaFinal || 0);
       const restaFinal = Math.max(0, total - anticipo);
       pagoLines = [
@@ -127,6 +133,8 @@ export const ticketService = {
     const footerLines = [notaSena, pie].filter(Boolean);
 
     const adminLines = this.obtenerLineasAdminTicket();
+    const docTitle = modo === 'reembolso' ? `COMPROBANTE DE REEMBOLSO #${compNum}` : `COMPROBANTE DE RESERVA #${compNum}`;
+    const docStatus = modo === 'reembolso' ? `Estado: Reembolsado` : `Estado: Confirmado`;
 
     return [
       `*RentaRent*`,
@@ -134,9 +142,9 @@ export const ticketService = {
       `Alojamiento: ${propNombre || 'Propiedad'}`,
       propDireccion ? `Dirección: ${propDireccion}` : null,
       `----------------------------------------`,
-      `COMPROBANTE DE RESERVA #${compNum}`,
+      docTitle,
       `${fechaHora}`,
-      `Estado: Confirmado`,
+      docStatus,
       `----------------------------------------`,
       `Huésped: ${huesped || 'Sin especificar'}`,
       `Ocupación: ${cantHuespedes || 1} pers.`,

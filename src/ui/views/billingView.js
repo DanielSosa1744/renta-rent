@@ -132,14 +132,20 @@ export function renderBillingHistory() {
       <div class="item-list">
         ${filtered.length === 0
           ? '<div class="empty-state">No hay documentos emitidos aún.</div>'
-          : filtered.map(d => `
+          : filtered.map(d => {
+            const esReembolso = billingService.isRefund(d);
+            const montoTxt = esReembolso ? `-${fmtMonto(d.importe)}` : fmtMonto(d.importe);
+            const badgeHtml = esReembolso
+              ? (d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem; color:var(--color-expense, #ef4444);">Reembolso</span>' : '<span class="status-badge" style="font-size:0.68rem;">Reembolso</span>')
+              : (d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.tipo !== 'Presupuesto' && d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : ''));
+            return `
             <div class="list-card">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; flex-wrap:wrap;">
                 <div>
                   <div class="list-card-title">${d.tipo} #${d.numero} • ${d.cliente}</div>
-                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong> ${d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.tipo !== 'Presupuesto' && d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : '')}</div>
+                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong${esReembolso ? ' style="color:var(--color-expense, #ef4444);"' : ''}>${montoTxt}</strong> ${badgeHtml}</div>
                 </div>
-                <span class="status-badge">${d.estado}</span>
+                <span class="status-badge">${esReembolso && d.estado !== 'Anulado' ? 'Reembolsado' : d.estado}</span>
               </div>
               <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.6rem; justify-content:flex-end;">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="verDocumentoBilling('${d.id}')">Ver</button>
@@ -150,7 +156,8 @@ export function renderBillingHistory() {
                 <button type="button" class="btn btn-danger btn-sm" onclick="eliminarDocumentoBilling('${d.id}')">Eliminar</button>
               </div>
             </div>
-          `).join('')}
+          `;
+          }).join('')}
       </div>
     </div>
   `;
@@ -219,6 +226,7 @@ export function renderBilling() {
                 <button type="button" class="billing-pill" data-bill-mode="anticipo" onclick="seleccionarModoRapidoBilling('anticipo')">Seña</button>
                 <button type="button" class="billing-pill" data-bill-mode="saldo" onclick="seleccionarModoRapidoBilling('saldo')">Saldo</button>
                 <button type="button" class="billing-pill active" data-bill-mode="total" onclick="seleccionarModoRapidoBilling('total')">Pago Total</button>
+                <button type="button" class="billing-pill" data-bill-mode="reembolso" onclick="seleccionarModoRapidoBilling('reembolso')">Reembolso</button>
               </div>
             </div>
             <div id="bill-format-wrap">
@@ -335,15 +343,30 @@ export function switchBillingMobilePane(pane) {
 
 export function syncBillingQuickPills() {
   const tipo = document.getElementById('bill-tipo')?.value || 'Ticket';
-  const tipoPago = document.getElementById('bill-tipo-pago')?.value || 'total';
+  const tipoPagoEl = document.getElementById('bill-tipo-pago');
+  const isLP = document.getElementById('bill-modalidad')?.value === 'largo_plazo';
+  if (isLP && tipoPagoEl && tipoPagoEl.value === 'reembolso') {
+    tipoPagoEl.value = 'total';
+  }
+  const tipoPago = tipoPagoEl?.value || 'total';
   if (tipo === 'Ticket' || tipo === 'Factura') {
     lastNonBudgetFormat = tipo;
   }
   const activeMode = tipo === 'Presupuesto' ? 'presupuesto' : tipoPago;
 
   document.querySelectorAll('[data-bill-mode]').forEach((btn) => {
+    if (btn.dataset.billMode === 'reembolso') {
+      btn.style.display = isLP ? 'none' : '';
+    }
     btn.classList.toggle('active', btn.dataset.billMode === activeMode);
   });
+
+  const importeLabel = document.querySelector('label[for="bill-importe"]');
+  if (importeLabel) {
+    importeLabel.textContent = (tipoPago === 'reembolso' && !isLP && tipo !== 'Presupuesto')
+      ? 'Importe a reembolsar *'
+      : 'Importe Total *';
+  }
 
   const formatWrap = document.getElementById('bill-format-wrap');
   if (formatWrap) {
@@ -358,6 +381,7 @@ export function seleccionarModoRapidoBilling(modo) {
   const tipoEl = document.getElementById('bill-tipo');
   const pagoEl = document.getElementById('bill-tipo-pago');
   if (!tipoEl || !pagoEl) return;
+  const isLP = document.getElementById('bill-modalidad')?.value === 'largo_plazo';
 
   if (modo === 'presupuesto') {
     tipoEl.value = 'Presupuesto';
@@ -366,7 +390,11 @@ export function seleccionarModoRapidoBilling(modo) {
     if (tipoEl.value === 'Presupuesto') {
       tipoEl.value = lastNonBudgetFormat || 'Ticket';
     }
-    pagoEl.value = (modo === 'anticipo' || modo === 'saldo') ? modo : 'total';
+    if (modo === 'reembolso' && !isLP) {
+      pagoEl.value = 'reembolso';
+    } else {
+      pagoEl.value = (modo === 'anticipo' || modo === 'saldo') ? modo : 'total';
+    }
   }
   selectedPreviewDocId = null;
   toggleSenaBillingRow();

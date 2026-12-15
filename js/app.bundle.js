@@ -408,8 +408,14 @@ function buildInvoiceHtml(doc, settings = {}) {
   const total = Number(doc.importe || 0);
   const sena = Number(doc.sena || 0);
   const saldo = Math.max(0, total - sena);
-  const tipoLabel = (doc.tipo || 'Comprobante').toUpperCase();
-  const letra = tipoLabel === 'FACTURA' ? 'C' : tipoLabel.charAt(0);
+  const esReembolso = Boolean(doc.tipoPago === 'reembolso' && doc.modalidad !== 'largo_plazo');
+  const tipoBase = (doc.tipo || 'Comprobante').toUpperCase();
+  const tipoLabel = esReembolso
+    ? (tipoBase === 'TICKET' ? 'REEMBOLSO' : `${tipoBase} - REEMBOLSO`)
+    : tipoBase;
+  const letra = esReembolso ? 'R' : (tipoBase === 'FACTURA' ? 'C' : tipoBase.charAt(0));
+  const estadoLabel = esReembolso && doc.estado !== 'Anulado' ? 'Reembolsado' : (doc.estado || 'Emitido');
+  const montoLinea = esReembolso ? `-${fmtMonto(total)}` : fmtMonto(total);
 
   const stayRow = (doc.bookingId && doc.fechaEntrada && doc.fechaSalida)
     ? `<div><span>Estadía:</span> <strong>${formatFechaAR(doc.fechaEntrada)} al ${formatFechaAR(doc.fechaSalida)}</strong></div>`
@@ -439,7 +445,7 @@ function buildInvoiceHtml(doc, settings = {}) {
 
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px 16px; margin-bottom:20px; display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.85rem;">
         <div><span>${doc.modalidad === 'largo_plazo' ? 'Inquilino:' : 'Cliente / Huésped:'}</span> <strong>${esc(doc.cliente || 'Consumidor Final')}</strong>${doc.clienteDni ? ` <span style="color:#475569;">(DNI ${esc(doc.clienteDni)})</span>` : ''}</div>
-        <div><span>Estado:</span> <strong>${esc(doc.estado || 'Emitido')}</strong></div>
+        <div><span>Estado:</span> <strong>${esc(estadoLabel)}</strong></div>
         ${doc.propiedadNombre ? `<div><span>${doc.modalidad === 'largo_plazo' ? 'Inmueble:' : 'Alojamiento:'}</span> <strong>${esc(doc.propiedadNombre)}</strong></div>` : ''}
         ${(doc.cuotaNumero && doc.cuotaTotal) ? `<div><span>Mes de pago:</span> <strong>${esc(doc.cuotaNumero)}/${esc(doc.cuotaTotal)}</strong></div>` : (doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : '')}
         ${stayRow}
@@ -455,13 +461,13 @@ function buildInvoiceHtml(doc, settings = {}) {
         <tbody>
           <tr style="border-bottom:1px solid #e2e8f0;">
             <td style="padding:12px;">${esc(doc.concepto || (doc.propiedadNombre ? `Servicio de alojamiento — ${doc.propiedadNombre}` : 'Servicio de alojamiento'))}</td>
-            <td style="padding:12px; text-align:right; font-weight:700;">${fmtMonto(total)}</td>
+            <td style="padding:12px; text-align:right; font-weight:700;${esReembolso ? ' color:#dc2626;' : ''}">${montoLinea}</td>
           </tr>
         </tbody>
       </table>
 
       <div style="display:flex; flex-direction:column; align-items:flex-end; gap:5px; font-size:0.9rem; margin-bottom:24px;">
-        <div>${doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:'} <strong>${fmtMonto(total)}</strong></div>
+        <div>${esReembolso ? 'Total Reembolsado:' : (doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:')} <strong${esReembolso ? ' style="color:#dc2626;"' : ''}>${montoLinea}</strong></div>
         ${sena > 0 && sena < total ? `<div>${doc.tipo === 'Presupuesto' ? 'Seña sugerida:' : 'Pagado / Seña:'} <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
         ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo ${doc.tipo === 'Presupuesto' ? 'restante' : 'Pendiente'}: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
         ${doc.tipo !== 'Presupuesto' && doc.tipoPago === 'anticipo' ? '<div style="font-size:0.78rem; color:#475569; margin-top:4px;">La seña es no reembolsable en caso de cancelación por parte del huésped.</div>' : ''}
@@ -2853,7 +2859,13 @@ const ticketService = {
   buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal, tipoPago, pieTicket }) {
     const modo = tipoPago || (total > 0 && senaFinal < total ? 'anticipo' : 'total');
     let pagoLines = [];
-    if (modo === 'anticipo') {
+    if (modo === 'reembolso') {
+      const devuelto = Math.max(0, total || 0);
+      pagoLines = [
+        `Monto reembolsado: -${fmtMonto(devuelto)}`,
+        `REEMBOLSADO`
+      ];
+    } else if (modo === 'anticipo') {
       const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal || 0)) : Math.max(0, senaFinal || 0);
       const restaFinal = Math.max(0, total - anticipo);
       pagoLines = [
@@ -2885,6 +2897,8 @@ const ticketService = {
     const footerLines = [notaSena, pie].filter(Boolean);
 
     const adminLines = this.obtenerLineasAdminTicket();
+    const docTitle = modo === 'reembolso' ? `COMPROBANTE DE REEMBOLSO #${compNum}` : `COMPROBANTE DE RESERVA #${compNum}`;
+    const docStatus = modo === 'reembolso' ? `Estado: Reembolsado` : `Estado: Confirmado`;
 
     return [
       `*RentaRent*`,
@@ -2892,9 +2906,9 @@ const ticketService = {
       `Alojamiento: ${propNombre || 'Propiedad'}`,
       propDireccion ? `Dirección: ${propDireccion}` : null,
       `----------------------------------------`,
-      `COMPROBANTE DE RESERVA #${compNum}`,
+      docTitle,
       `${fechaHora}`,
-      `Estado: Confirmado`,
+      docStatus,
       `----------------------------------------`,
       `Huésped: ${huesped || 'Sin especificar'}`,
       `Ocupación: ${cantHuespedes || 1} pers.`,
@@ -3231,6 +3245,15 @@ const billingService = {
     return this.getAll().find(d => d.id === id) || null;
   },
 
+  isRefund(doc) {
+    return Boolean(doc && doc.tipoPago === 'reembolso' && doc.modalidad !== 'largo_plazo');
+  },
+
+  getRefundAmount(doc) {
+    if (!this.isRefund(doc) || doc.estado === 'Anulado') return 0;
+    return Math.max(0, Number(doc.importe || 0));
+  },
+
   peekNextNumber(tipo = 'Ticket') {
     if (tipo === 'Ticket') {
       const seqRaw = parseInt(storageService.loadRaw(STORAGE_KEYS.TICKET_SEQ, '0'), 10) || 0;
@@ -3383,6 +3406,12 @@ const billingService = {
             `NO IMPLICA RESERVA`
           ];
         }
+      } else if (modo === 'reembolso' && doc.modalidad !== 'largo_plazo') {
+        const devuelto = Math.max(0, total);
+        pagoLines = [
+          `Monto reembolsado: -${fmtMonto(devuelto)}`,
+          `REEMBOLSADO`
+        ];
       } else if (modo === 'anticipo') {
         const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
         const resta = Math.max(0, total - anticipo);
@@ -3415,10 +3444,15 @@ const billingService = {
         ? 'La seña es no reembolsable en caso de cancelación por parte del huésped.'
         : '';
       const footerLines = [notaSena, pie].filter(Boolean);
-      const titulo = (doc.tipo || 'Comprobante').toUpperCase();
+      const tituloBase = (doc.tipo || 'Comprobante').toUpperCase();
+      const esReembolso = modo === 'reembolso' && doc.modalidad !== 'largo_plazo';
+      const titulo = esReembolso
+        ? (tituloBase === 'TICKET' ? 'COMPROBANTE DE REEMBOLSO' : `${tituloBase} - REEMBOLSO`)
+        : tituloBase;
       const esLP = doc.modalidad === 'largo_plazo';
       const cuotaLine = (doc.cuotaNumero && doc.cuotaTotal) ? `Mes de pago: ${doc.cuotaNumero}/${doc.cuotaTotal}` : null;
       const adminLines = ticketService.obtenerLineasAdminTicket();
+      const estadoLine = esReembolso && doc.estado !== 'Anulado' ? 'Reembolsado' : (doc.estado || 'Emitido');
       return [
         `*RentaRent*`,
         ...(adminLines.length ? adminLines : [``]),
@@ -3427,7 +3461,7 @@ const billingService = {
         `----------------------------------------`,
         `${titulo} #${doc.numero || '000001'}`,
         `${doc.fechaHora || ticketService.obtenerFechaHoraTicket()}`,
-        `Estado: ${doc.estado || 'Emitido'}`,
+        `Estado: ${estadoLine}`,
         `----------------------------------------`,
         `${esLP ? 'Inquilino' : 'Cliente'}: ${doc.cliente || 'Consumidor Final'}`,
         doc.clienteDni ? `DNI: ${doc.clienteDni}` : null,
@@ -3500,6 +3534,9 @@ const billingService = {
       pieTicket: doc.pieTicket !== undefined ? doc.pieTicket : ticketService.obtenerPieTicket()
     });
     if (doc.tipo && doc.tipo !== 'Ticket') {
+      if (this.isRefund(doc)) {
+        return baseText.replace('COMPROBANTE DE REEMBOLSO', `${doc.tipo.toUpperCase()} - REEMBOLSO`);
+      }
       return baseText.replace('COMPROBANTE DE RESERVA', `${doc.tipo.toUpperCase()}`);
     }
     return baseText;
@@ -3512,9 +3549,13 @@ const billingService = {
 
     if (idx !== -1) {
       const prev = list[idx];
+      const nextModalidad = data.modalidad !== undefined ? data.modalidad : (prev.modalidad || '');
+      const rawTipoPago = data.tipoPago || prev.tipoPago || 'total';
+      const safeTipoPago = (nextModalidad === 'largo_plazo' && rawTipoPago === 'reembolso') ? 'total' : rawTipoPago;
       const merged = {
         ...prev,
         ...data,
+        tipoPago: safeTipoPago,
         contabilizarIngreso: (data.tipo || prev.tipo) !== 'Presupuesto' && !(data.bookingId ?? prev.bookingId),
         fechaCreacion: prev.fechaCreacion || nowISO,
         fechaActualizacion: nowISO
@@ -3527,6 +3568,9 @@ const billingService = {
     }
 
     const tipo = DOCUMENT_TYPES.includes(data.tipo) ? data.tipo : 'Ticket';
+    const modalidad = data.modalidad || '';
+    const rawTipoPago = data.tipoPago || 'total';
+    const tipoPago = (modalidad === 'largo_plazo' && rawTipoPago === 'reembolso') ? 'total' : rawTipoPago;
     const numero = data.numero || this.getNextNumber(tipo);
     const created = {
       id: data.id || `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -3537,7 +3581,7 @@ const billingService = {
       fechaEmision: data.fechaEmision || toLocalISO(),
       bookingId: data.bookingId || '',
       propertyId: data.propertyId || '',
-      modalidad: data.modalidad || '',
+      modalidad,
       cuotaNumero: Number(data.cuotaNumero || 0),
       cuotaTotal: Number(data.cuotaTotal || 0),
       clienteDni: data.clienteDni || '',
@@ -3551,7 +3595,7 @@ const billingService = {
       concepto: data.concepto || '',
       importe: Number(data.importe || 0),
       sena: Number(data.sena || 0),
-      tipoPago: data.tipoPago || 'total',
+      tipoPago,
       pieTicket: data.pieTicket !== undefined ? data.pieTicket : ticketService.obtenerPieTicket(),
       contabilizarIngreso: tipo !== 'Presupuesto' && !data.bookingId,
       fechaCreacion: nowISO,
@@ -3565,7 +3609,7 @@ const billingService = {
   },
 
   syncBookingPayment(doc) {
-    if (!doc || !doc.bookingId || doc.estado === 'Anulado' || doc.tipo === 'Presupuesto') return;
+    if (!doc || !doc.bookingId || doc.estado === 'Anulado' || doc.tipo === 'Presupuesto' || this.isRefund(doc)) return;
     const b = AppState.bookings.find(x => x.id === doc.bookingId);
     if (!b) return;
 
@@ -3675,6 +3719,17 @@ function calcularResumenPropiedad(propId, desde, hasta, diasPeriodo = 30) {
   res.forEach(b => {
     nochesOcupadas += calcularNoches(b.fechaEntrada, b.fechaSalida);
     ingresosTemporarios += (b.importeCobrado || 0);
+  });
+  (AppState.billingDocuments || []).forEach(d => {
+    if (
+      d.propertyId === propId &&
+      billingService.isRefund(d) &&
+      d.estado !== 'Anulado' &&
+      (!desde || (d.fechaEmision || '') >= desde) &&
+      (!hasta || (d.fechaEmision || '') <= hasta)
+    ) {
+      ingresosTemporarios -= billingService.getRefundAmount(d);
+    }
   });
 
   const prop = propertyService.getById(propId);
@@ -4839,7 +4894,11 @@ function renderGiftcards() {
       `;
     } else {
       const propBookings = AppState.bookings.filter(b => b.propertyId === p.id && b.estado !== 'cancelado' && b.fechaSalida >= hoyG);
-      const totalIng = propBookings.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+      const bookingIds = new Set(propBookings.map(b => b.id));
+      const reembolsosProp = (AppState.billingDocuments || [])
+        .filter(d => d.bookingId && bookingIds.has(d.bookingId) && billingService.isRefund(d) && d.estado !== 'Anulado')
+        .reduce((s, d) => s + billingService.getRefundAmount(d), 0);
+      const totalIng = propBookings.reduce((s, b) => s + (b.importeCobrado || 0), 0) - reembolsosProp;
       const grad = customBg || GIFTCARD_GRADIENTS[idx % GIFTCARD_GRADIENTS.length];
       card.className = 'giftcard' + (isMaint ? ' giftcard-mantenimiento' : '') + customClasses;
       card.style.background = grad;
@@ -5097,25 +5156,32 @@ function renderDashboard(opts) {
 
   let resFiltradas = AppState.bookings.filter(b => b.estado !== 'cancelado');
   let expFiltradas = AppState.expenses.slice();
+  let reembolsosFiltrados = (AppState.billingDocuments || []).filter(
+    d => billingService.isRefund(d) && d.estado !== 'Anulado'
+  );
   let mesesMatch = () => true;
 
   if (periodoFiltro === 'mes') {
     resFiltradas = resFiltradas.filter(b => b.fechaEntrada.startsWith(mesActual));
     expFiltradas = expFiltradas.filter(e => e.fecha.startsWith(mesActual));
+    reembolsosFiltrados = reembolsosFiltrados.filter(d => (d.fechaEmision || '').startsWith(mesActual));
     mesesMatch = (m) => m === mesActual;
   } else if (periodoFiltro === 'anio') {
     resFiltradas = resFiltradas.filter(b => b.fechaEntrada.startsWith(anioActual.toString()));
     expFiltradas = expFiltradas.filter(e => e.fecha.startsWith(anioActual.toString()));
+    reembolsosFiltrados = reembolsosFiltrados.filter(d => (d.fechaEmision || '').startsWith(anioActual.toString()));
     mesesMatch = (m) => m.startsWith(anioActual.toString());
   } else if (periodoFiltro === 'trimestre') {
     const mesNum = hoy.getMonth() + 1;
     const qMeses = mesNum <= 3 ? ['01', '02', '03'] : mesNum <= 6 ? ['04', '05', '06'] : mesNum <= 9 ? ['07', '08', '09'] : ['10', '11', '12'];
     resFiltradas = resFiltradas.filter(b => qMeses.some(m => b.fechaEntrada.startsWith(`${anioActual}-${m}`)));
     expFiltradas = expFiltradas.filter(e => qMeses.some(m => e.fecha.startsWith(`${anioActual}-${m}`)));
+    reembolsosFiltrados = reembolsosFiltrados.filter(d => qMeses.some(m => (d.fechaEmision || '').startsWith(`${anioActual}-${m}`)));
     mesesMatch = (m) => qMeses.some(qm => m === `${anioActual}-${qm}`);
   }
 
-  let totalIngresosTemp = resFiltradas.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  const totalReembolsosTemp = reembolsosFiltrados.reduce((s, d) => s + billingService.getRefundAmount(d), 0);
+  let totalIngresosTemp = resFiltradas.reduce((s, b) => s + (b.importeCobrado || 0), 0) - totalReembolsosTemp;
   let totalIngresosLP = 0;
   AppState.properties.forEach(p => {
     propertyService.getAllMonthlyPayments(p).forEach(pg => {
@@ -5706,6 +5772,13 @@ function renderGraficoDashboard() {
 
   const docsAdicionalesPeriodo = (AppState.billingDocuments || []).filter(
     d => !d.bookingId &&
+      !billingService.isRefund(d) &&
+      d.estado !== 'Anulado' &&
+      d.fechaEmision >= rango.desde &&
+      d.fechaEmision <= rango.hasta
+  );
+  const reembolsosTempPeriodo = (AppState.billingDocuments || []).filter(
+    d => billingService.isRefund(d) &&
       d.estado !== 'Anulado' &&
       d.fechaEmision >= rango.desde &&
       d.fechaEmision <= rango.hasta
@@ -5714,7 +5787,8 @@ function renderGraficoDashboard() {
     ? Number(d.sena || 0)
     : Number(d.importe || 0);
 
-  const ingTemporario = reservasPeriodo.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  const totalReembolsosTemp = reembolsosTempPeriodo.reduce((s, d) => s + billingService.getRefundAmount(d), 0);
+  const ingTemporario = reservasPeriodo.reduce((s, b) => s + (b.importeCobrado || 0), 0) - totalReembolsosTemp;
   const ingContractual = pagosLPPeriodo.reduce((s, pg) => s + (pg.monto || 0), 0);
   const ingAdicionales = docsAdicionalesPeriodo.reduce((s, d) => s + getDocMonto(d), 0);
   const ingTotal = ingTemporario + ingContractual + ingAdicionales;
@@ -5785,6 +5859,10 @@ function renderGraficoDashboard() {
   docsAdicionalesPeriodo.forEach(d => {
     const idx = buckets.findIndex(bk => bk.matchDate(d.fechaEmision));
     if (idx !== -1) ingBuckets[idx] += getDocMonto(d);
+  });
+  reembolsosTempPeriodo.forEach(d => {
+    const idx = buckets.findIndex(bk => bk.matchDate(d.fechaEmision));
+    if (idx !== -1) ingBuckets[idx] -= billingService.getRefundAmount(d);
   });
   gastosPeriodo.forEach(e => {
     const idx = buckets.findIndex(bk => bk.matchDate(e.fecha));
@@ -5923,7 +6001,14 @@ function renderReporte() {
     });
   });
 
-  const ing = bList.reduce((s, b) => s + (b.importeCobrado || 0), 0) + ingLP;
+  const reembolsosAnio = (AppState.billingDocuments || []).filter(
+    d => billingService.isRefund(d) &&
+      d.estado !== 'Anulado' &&
+      (d.fechaEmision || '').startsWith(anio) &&
+      (!propId || d.propertyId === propId)
+  );
+  const totalReembolsosAnio = reembolsosAnio.reduce((s, d) => s + billingService.getRefundAmount(d), 0);
+  const ing = bList.reduce((s, b) => s + (b.importeCobrado || 0), 0) - totalReembolsosAnio + ingLP;
   const gas = eList.reduce((s, e) => s + (e.importe || 0), 0);
   const neto = ing - gas;
 
@@ -9709,14 +9794,20 @@ function renderBillingHistory() {
       <div class="item-list">
         ${filtered.length === 0
           ? '<div class="empty-state">No hay documentos emitidos aún.</div>'
-          : filtered.map(d => `
+          : filtered.map(d => {
+            const esReembolso = billingService.isRefund(d);
+            const montoTxt = esReembolso ? `-${fmtMonto(d.importe)}` : fmtMonto(d.importe);
+            const badgeHtml = esReembolso
+              ? (d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem; color:var(--color-expense, #ef4444);">Reembolso</span>' : '<span class="status-badge" style="font-size:0.68rem;">Reembolso</span>')
+              : (d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.tipo !== 'Presupuesto' && d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : ''));
+            return `
             <div class="list-card">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; flex-wrap:wrap;">
                 <div>
                   <div class="list-card-title">${d.tipo} #${d.numero} • ${d.cliente}</div>
-                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong>${fmtMonto(d.importe)}</strong> ${d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.tipo !== 'Presupuesto' && d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : '')}</div>
+                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong${esReembolso ? ' style="color:var(--color-expense, #ef4444);"' : ''}>${montoTxt}</strong> ${badgeHtml}</div>
                 </div>
-                <span class="status-badge">${d.estado}</span>
+                <span class="status-badge">${esReembolso && d.estado !== 'Anulado' ? 'Reembolsado' : d.estado}</span>
               </div>
               <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.6rem; justify-content:flex-end;">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="verDocumentoBilling('${d.id}')">Ver</button>
@@ -9727,7 +9818,8 @@ function renderBillingHistory() {
                 <button type="button" class="btn btn-danger btn-sm" onclick="eliminarDocumentoBilling('${d.id}')">Eliminar</button>
               </div>
             </div>
-          `).join('')}
+          `;
+          }).join('')}
       </div>
     </div>
   `;
@@ -9796,6 +9888,7 @@ function renderBilling() {
                 <button type="button" class="billing-pill" data-bill-mode="anticipo" onclick="seleccionarModoRapidoBilling('anticipo')">Seña</button>
                 <button type="button" class="billing-pill" data-bill-mode="saldo" onclick="seleccionarModoRapidoBilling('saldo')">Saldo</button>
                 <button type="button" class="billing-pill active" data-bill-mode="total" onclick="seleccionarModoRapidoBilling('total')">Pago Total</button>
+                <button type="button" class="billing-pill" data-bill-mode="reembolso" onclick="seleccionarModoRapidoBilling('reembolso')">Reembolso</button>
               </div>
             </div>
             <div id="bill-format-wrap">
@@ -9912,15 +10005,30 @@ function switchBillingMobilePane(pane) {
 
 function syncBillingQuickPills() {
   const tipo = document.getElementById('bill-tipo')?.value || 'Ticket';
-  const tipoPago = document.getElementById('bill-tipo-pago')?.value || 'total';
+  const tipoPagoEl = document.getElementById('bill-tipo-pago');
+  const isLP = document.getElementById('bill-modalidad')?.value === 'largo_plazo';
+  if (isLP && tipoPagoEl && tipoPagoEl.value === 'reembolso') {
+    tipoPagoEl.value = 'total';
+  }
+  const tipoPago = tipoPagoEl?.value || 'total';
   if (tipo === 'Ticket' || tipo === 'Factura') {
     lastNonBudgetFormat = tipo;
   }
   const activeMode = tipo === 'Presupuesto' ? 'presupuesto' : tipoPago;
 
   document.querySelectorAll('[data-bill-mode]').forEach((btn) => {
+    if (btn.dataset.billMode === 'reembolso') {
+      btn.style.display = isLP ? 'none' : '';
+    }
     btn.classList.toggle('active', btn.dataset.billMode === activeMode);
   });
+
+  const importeLabel = document.querySelector('label[for="bill-importe"]');
+  if (importeLabel) {
+    importeLabel.textContent = (tipoPago === 'reembolso' && !isLP && tipo !== 'Presupuesto')
+      ? 'Importe a reembolsar *'
+      : 'Importe Total *';
+  }
 
   const formatWrap = document.getElementById('bill-format-wrap');
   if (formatWrap) {
@@ -9935,6 +10043,7 @@ function seleccionarModoRapidoBilling(modo) {
   const tipoEl = document.getElementById('bill-tipo');
   const pagoEl = document.getElementById('bill-tipo-pago');
   if (!tipoEl || !pagoEl) return;
+  const isLP = document.getElementById('bill-modalidad')?.value === 'largo_plazo';
 
   if (modo === 'presupuesto') {
     tipoEl.value = 'Presupuesto';
@@ -9943,7 +10052,11 @@ function seleccionarModoRapidoBilling(modo) {
     if (tipoEl.value === 'Presupuesto') {
       tipoEl.value = lastNonBudgetFormat || 'Ticket';
     }
-    pagoEl.value = (modo === 'anticipo' || modo === 'saldo') ? modo : 'total';
+    if (modo === 'reembolso' && !isLP) {
+      pagoEl.value = 'reembolso';
+    } else {
+      pagoEl.value = (modo === 'anticipo' || modo === 'saldo') ? modo : 'total';
+    }
   }
   selectedPreviewDocId = null;
   toggleSenaBillingRow();

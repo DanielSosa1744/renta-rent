@@ -1,6 +1,7 @@
 import { GIFTCARD_GRADIENTS } from '../../config/constants.js';
 import { AppState } from '../../state/appState.js';
 import { propertyService } from '../../properties/propertyService.js';
+import { billingService } from '../../services/billingService.js';
 import { calcularNoches, formatFechaAR, toLocalISO } from '../../utils/dateUtils.js';
 import { fmtMonto } from '../../utils/currencyUtils.js';
 import { cerrarModal } from './modalManager.js';
@@ -283,7 +284,11 @@ export function renderGiftcards() {
       `;
     } else {
       const propBookings = AppState.bookings.filter(b => b.propertyId === p.id && b.estado !== 'cancelado' && b.fechaSalida >= hoyG);
-      const totalIng = propBookings.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+      const bookingIds = new Set(propBookings.map(b => b.id));
+      const reembolsosProp = (AppState.billingDocuments || [])
+        .filter(d => d.bookingId && bookingIds.has(d.bookingId) && billingService.isRefund(d) && d.estado !== 'Anulado')
+        .reduce((s, d) => s + billingService.getRefundAmount(d), 0);
+      const totalIng = propBookings.reduce((s, b) => s + (b.importeCobrado || 0), 0) - reembolsosProp;
       const grad = customBg || GIFTCARD_GRADIENTS[idx % GIFTCARD_GRADIENTS.length];
       card.className = 'giftcard' + (isMaint ? ' giftcard-mantenimiento' : '') + customClasses;
       card.style.background = grad;
@@ -541,25 +546,32 @@ export function renderDashboard(opts) {
 
   let resFiltradas = AppState.bookings.filter(b => b.estado !== 'cancelado');
   let expFiltradas = AppState.expenses.slice();
+  let reembolsosFiltrados = (AppState.billingDocuments || []).filter(
+    d => billingService.isRefund(d) && d.estado !== 'Anulado'
+  );
   let mesesMatch = () => true;
 
   if (periodoFiltro === 'mes') {
     resFiltradas = resFiltradas.filter(b => b.fechaEntrada.startsWith(mesActual));
     expFiltradas = expFiltradas.filter(e => e.fecha.startsWith(mesActual));
+    reembolsosFiltrados = reembolsosFiltrados.filter(d => (d.fechaEmision || '').startsWith(mesActual));
     mesesMatch = (m) => m === mesActual;
   } else if (periodoFiltro === 'anio') {
     resFiltradas = resFiltradas.filter(b => b.fechaEntrada.startsWith(anioActual.toString()));
     expFiltradas = expFiltradas.filter(e => e.fecha.startsWith(anioActual.toString()));
+    reembolsosFiltrados = reembolsosFiltrados.filter(d => (d.fechaEmision || '').startsWith(anioActual.toString()));
     mesesMatch = (m) => m.startsWith(anioActual.toString());
   } else if (periodoFiltro === 'trimestre') {
     const mesNum = hoy.getMonth() + 1;
     const qMeses = mesNum <= 3 ? ['01', '02', '03'] : mesNum <= 6 ? ['04', '05', '06'] : mesNum <= 9 ? ['07', '08', '09'] : ['10', '11', '12'];
     resFiltradas = resFiltradas.filter(b => qMeses.some(m => b.fechaEntrada.startsWith(`${anioActual}-${m}`)));
     expFiltradas = expFiltradas.filter(e => qMeses.some(m => e.fecha.startsWith(`${anioActual}-${m}`)));
+    reembolsosFiltrados = reembolsosFiltrados.filter(d => qMeses.some(m => (d.fechaEmision || '').startsWith(`${anioActual}-${m}`)));
     mesesMatch = (m) => qMeses.some(qm => m === `${anioActual}-${qm}`);
   }
 
-  let totalIngresosTemp = resFiltradas.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  const totalReembolsosTemp = reembolsosFiltrados.reduce((s, d) => s + billingService.getRefundAmount(d), 0);
+  let totalIngresosTemp = resFiltradas.reduce((s, b) => s + (b.importeCobrado || 0), 0) - totalReembolsosTemp;
   let totalIngresosLP = 0;
   AppState.properties.forEach(p => {
     propertyService.getAllMonthlyPayments(p).forEach(pg => {

@@ -1,6 +1,7 @@
 import { AppState } from '../../state/appState.js';
 import { renderBillingHistory } from '../views/billingView.js';
 import { propertyService } from '../../properties/propertyService.js';
+import { billingService } from '../../services/billingService.js';
 import { cargarChartJS, exportarReporteCSV, exportarPDF } from '../../dashboard/reportService.js';
 import { getRangoFechas, parseLocalDate, formatFechaAR } from '../../utils/dateUtils.js';
 import { fmtMonto } from '../../utils/currencyUtils.js';
@@ -128,6 +129,13 @@ export function renderGraficoDashboard() {
 
   const docsAdicionalesPeriodo = (AppState.billingDocuments || []).filter(
     d => !d.bookingId &&
+      !billingService.isRefund(d) &&
+      d.estado !== 'Anulado' &&
+      d.fechaEmision >= rango.desde &&
+      d.fechaEmision <= rango.hasta
+  );
+  const reembolsosTempPeriodo = (AppState.billingDocuments || []).filter(
+    d => billingService.isRefund(d) &&
       d.estado !== 'Anulado' &&
       d.fechaEmision >= rango.desde &&
       d.fechaEmision <= rango.hasta
@@ -136,7 +144,8 @@ export function renderGraficoDashboard() {
     ? Number(d.sena || 0)
     : Number(d.importe || 0);
 
-  const ingTemporario = reservasPeriodo.reduce((s, b) => s + (b.importeCobrado || 0), 0);
+  const totalReembolsosTemp = reembolsosTempPeriodo.reduce((s, d) => s + billingService.getRefundAmount(d), 0);
+  const ingTemporario = reservasPeriodo.reduce((s, b) => s + (b.importeCobrado || 0), 0) - totalReembolsosTemp;
   const ingContractual = pagosLPPeriodo.reduce((s, pg) => s + (pg.monto || 0), 0);
   const ingAdicionales = docsAdicionalesPeriodo.reduce((s, d) => s + getDocMonto(d), 0);
   const ingTotal = ingTemporario + ingContractual + ingAdicionales;
@@ -207,6 +216,10 @@ export function renderGraficoDashboard() {
   docsAdicionalesPeriodo.forEach(d => {
     const idx = buckets.findIndex(bk => bk.matchDate(d.fechaEmision));
     if (idx !== -1) ingBuckets[idx] += getDocMonto(d);
+  });
+  reembolsosTempPeriodo.forEach(d => {
+    const idx = buckets.findIndex(bk => bk.matchDate(d.fechaEmision));
+    if (idx !== -1) ingBuckets[idx] -= billingService.getRefundAmount(d);
   });
   gastosPeriodo.forEach(e => {
     const idx = buckets.findIndex(bk => bk.matchDate(e.fecha));
@@ -345,7 +358,14 @@ export function renderReporte() {
     });
   });
 
-  const ing = bList.reduce((s, b) => s + (b.importeCobrado || 0), 0) + ingLP;
+  const reembolsosAnio = (AppState.billingDocuments || []).filter(
+    d => billingService.isRefund(d) &&
+      d.estado !== 'Anulado' &&
+      (d.fechaEmision || '').startsWith(anio) &&
+      (!propId || d.propertyId === propId)
+  );
+  const totalReembolsosAnio = reembolsosAnio.reduce((s, d) => s + billingService.getRefundAmount(d), 0);
+  const ing = bList.reduce((s, b) => s + (b.importeCobrado || 0), 0) - totalReembolsosAnio + ingLP;
   const gas = eList.reduce((s, e) => s + (e.importe || 0), 0);
   const neto = ing - gas;
 
