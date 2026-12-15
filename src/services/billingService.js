@@ -205,9 +205,10 @@ export const billingService = {
       const titulo = (doc.tipo || 'Comprobante').toUpperCase();
       const esLP = doc.modalidad === 'largo_plazo';
       const cuotaLine = (doc.cuotaNumero && doc.cuotaTotal) ? `Mes de pago: ${doc.cuotaNumero}/${doc.cuotaTotal}` : null;
+      const adminLines = ticketService.obtenerLineasAdminTicket();
       return [
         `*RentaRent*`,
-        ``,
+        ...(adminLines.length ? adminLines : [``]),
         doc.propiedadNombre ? `Alojamiento: ${doc.propiedadNombre}` : null,
         doc.propiedadDireccion ? `Dirección: ${doc.propiedadDireccion}` : null,
         `----------------------------------------`,
@@ -243,9 +244,11 @@ export const billingService = {
       }
       pagoLines.push(`DOCUMENTO NO FISCAL`, `NO IMPLICA RESERVA`);
 
+      const adminLines = ticketService.obtenerLineasAdminTicket();
+
       return [
         `*RentaRent*`,
-        ``,
+        ...(adminLines.length ? adminLines : [``]),
         `Alojamiento: ${doc.propiedadNombre || (AppState.settings?.owner?.nombre || 'RentaRent')}`,
         doc.propiedadDireccion ? `Dirección: ${doc.propiedadDireccion}` : null,
         `----------------------------------------`,

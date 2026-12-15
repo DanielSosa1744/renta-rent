@@ -1,4 +1,5 @@
 import { STORAGE_KEYS } from '../config/constants.js';
+import { AppState } from '../state/appState.js';
 import { storageService } from '../storage/storageService.js';
 import { formatFechaAR } from '../utils/dateUtils.js';
 import { fmtMonto } from '../utils/currencyUtils.js';
@@ -70,6 +71,27 @@ export const ticketService = {
     return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
   },
 
+  obtenerLineasAdminTicket() {
+    const owner = (typeof AppState !== 'undefined' && AppState.settings?.owner) ? AppState.settings.owner : {};
+    const fiscal = (typeof AppState !== 'undefined' && AppState.settings?.fiscal) ? AppState.settings.fiscal : {};
+    const nombre = String(owner.nombre || '').trim();
+    const cuit = String(fiscal.cuit || '').trim();
+    const telefono = String(owner.telefono || '').trim();
+    const email = String(owner.email || '').trim();
+    const lines = [
+      nombre ? `Nombre: ${nombre}` : null,
+      cuit ? `CUIT: ${cuit}` : null,
+      telefono ? `Teléfono: ${telefono}` : null,
+      email ? `Email: ${email}` : null
+    ].filter(Boolean);
+    if (!lines.length) return [];
+    return [
+      `----------------------------------------`,
+      ...lines,
+      `----------------------------------------`
+    ];
+  },
+
   buildTicketText({ compNum, fechaHora, propNombre, propDireccion, huesped, cantHuespedes, noches, fechaEntrada, fechaSalida, canal, total, senaFinal, tipoPago, pieTicket }) {
     const modo = tipoPago || (total > 0 && senaFinal < total ? 'anticipo' : 'total');
     let pagoLines = [];
@@ -104,9 +126,11 @@ export const ticketService = {
     const notaSena = modo === 'anticipo' ? 'La seña es no reembolsable en caso de cancelación por parte del huésped.' : '';
     const footerLines = [notaSena, pie].filter(Boolean);
 
+    const adminLines = this.obtenerLineasAdminTicket();
+
     return [
       `*RentaRent*`,
-      ``,
+      ...(adminLines.length ? adminLines : [``]),
       `Alojamiento: ${propNombre || 'Propiedad'}`,
       propDireccion ? `Dirección: ${propDireccion}` : null,
       `----------------------------------------`,
@@ -134,26 +158,49 @@ export const ticketService = {
     const lineH = 24;
     const zigH = 12;
 
+    const adminPrefixes = ['Nombre:', 'CUIT:', 'Teléfono:', 'Email:'];
+    const adminLines = [];
     let propNombre = '';
     let propDireccion = '';
     const bodyLines = [];
     let skippedFirstSep = false;
+    let inHeaderArea = true;
 
     rawLines.forEach((ln) => {
       const clean = ln.replace(/\*/g, '').trim();
       if (clean === 'RentaRent') return;
-      if (clean.startsWith('Alojamiento:')) {
-        propNombre = clean.substring('Alojamiento:'.length).trim();
-        return;
+
+      if (inHeaderArea) {
+        if (!clean && adminLines.length === 0 && !propNombre && !propDireccion) return;
+        const matchedAdmin = adminPrefixes.find(p => clean.startsWith(p));
+        if (matchedAdmin) {
+          adminLines.push({
+            label: matchedAdmin,
+            value: clean.substring(matchedAdmin.length).trim()
+          });
+          return;
+        }
+        if (clean.startsWith('----')) {
+          if ((adminLines.length === 0 || adminLines.length > 0) && !propNombre && !propDireccion) {
+            return;
+          }
+        }
+        if (clean.startsWith('Alojamiento:')) {
+          propNombre = clean.substring('Alojamiento:'.length).trim();
+          return;
+        }
+        if (clean.startsWith('Dirección:')) {
+          propDireccion = clean.substring('Dirección:'.length).trim();
+          return;
+        }
+        if (!skippedFirstSep && clean.startsWith('----') && (propNombre || propDireccion)) {
+          skippedFirstSep = true;
+          inHeaderArea = false;
+          return;
+        }
+        inHeaderArea = false;
       }
-      if (clean.startsWith('Dirección:')) {
-        propDireccion = clean.substring('Dirección:'.length).trim();
-        return;
-      }
-      if (!skippedFirstSep && clean.startsWith('----') && (propNombre || propDireccion)) {
-        skippedFirstSep = true;
-        return;
-      }
+
       if (bodyLines.length === 0 && !clean) return;
       bodyLines.push(clean);
     });
@@ -175,10 +222,14 @@ export const ticketService = {
       return out;
     };
 
+    const hasAdminBlock = adminLines.length > 0;
+    const adminStartY = 82;
+    const adminSepY = hasAdminBlock ? adminStartY + adminLines.length * 18 - 4 : 64;
+
     const hasPropBlock = Boolean(propNombre || propDireccion);
-    const propBoxY = 78;
+    const propBoxY = hasAdminBlock ? adminSepY + 14 : 78;
     const propBoxH = propDireccion ? 54 : 36;
-    const startY = hasPropBlock ? propBoxY + propBoxH + 26 : 94;
+    const startY = hasPropBlock ? propBoxY + propBoxH + 26 : (hasAdminBlock ? propBoxY + 14 : 94);
 
     const measureCanvas = document.createElement('canvas');
     const mCtx = measureCanvas.getContext('2d');
@@ -294,6 +345,28 @@ export const ticketService = {
     ctx.moveTo(24, 64);
     ctx.lineTo(w - 24, 64);
     ctx.stroke();
+
+    if (hasAdminBlock) {
+      let adminY = adminStartY;
+      adminLines.forEach((item) => {
+        ctx.font = '12.5px sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.textAlign = 'left';
+        ctx.fillText(item.label, 26, adminY);
+
+        ctx.font = 'bold 12.5px sans-serif';
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'right';
+        ctx.fillText(item.value, w - 26, adminY);
+        adminY += 18;
+      });
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(24, adminSepY);
+      ctx.lineTo(w - 24, adminSepY);
+      ctx.stroke();
+    }
 
     // Bloque destacado de propiedad y dirección (sin bordes)
     if (hasPropBlock) {
