@@ -3849,48 +3849,23 @@ function mostrarPromptInstalacionPWA(force = false) {
   if (document.getElementById('cr-license-overlay')) return;
 
   const promptEvt = deferredInstallPrompt || window.__deferredInstallPrompt;
-  const ua = navigator.userAgent || '';
-  const isIOS = /iPhone|iPad|iPod/i.test(ua);
-  const isMobile = /Android|iPhone|iPad|iPod|MiuiBrowser|XiaoMi/i.test(ua);
-  if (!promptEvt && !isMobile && !force) return;
+  if (!promptEvt) return;
 
-  const existing = document.getElementById('pwa-install-prompt-overlay');
-  if (existing) {
-    if (promptEvt && !existing.dataset.hasNativePrompt) {
-      existing.remove();
-    } else {
-      return;
-    }
-  }
+  if (document.getElementById('pwa-install-prompt-overlay')) return;
 
   const overlay = document.createElement('div');
   overlay.id = 'pwa-install-prompt-overlay';
-  if (promptEvt) overlay.dataset.hasNativePrompt = '1';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(10,25,49,0.78);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;';
 
-  const bodyHtml = promptEvt
-    ? `
-      <p style="color:#B3CFE5;font-size:0.9rem;line-height:1.45;margin-bottom:18px;">
-        Instalá <strong>RentaRent</strong> en tu dispositivo para acceder más rápido, usarla en pantalla completa y tenerla siempre a mano.
-      </p>
-      <button type="button" id="pwa-prompt-install-btn" style="width:100%;padding:12px 16px;border-radius:12px;border:none;background:#10b981;color:#fff;font-size:0.95rem;font-weight:700;cursor:pointer;margin-bottom:8px;">Instalar aplicación</button>
-      <button type="button" id="pwa-prompt-later-btn" style="width:100%;padding:10px 16px;border-radius:12px;border:1px solid rgba(179,207,229,0.25);background:transparent;color:#B3CFE5;font-size:0.85rem;cursor:pointer;">Ahora no</button>
-    `
-    : `
-      <p style="color:#B3CFE5;font-size:0.86rem;line-height:1.5;margin-bottom:16px;text-align:left;">
-        Para instalar <strong>RentaRent</strong> en tu dispositivo:<br><br>
-        ${isIOS
-          ? '• En <strong>Safari (iPhone/iPad)</strong>: tocá el botón <strong>Compartir</strong> y elegí <strong>"Agregar a pantalla de inicio"</strong>.'
-          : '• En <strong>Chrome (Android / Xiaomi)</strong>: tocá el menú <strong>⋮</strong> → <strong>"Instalar aplicación"</strong> (o <em>"Agregar a la pantalla principal"</em>).<br>• En <strong>Navegador Mi (MIUI)</strong>: tocá <strong>☰</strong> → <strong>"Agregar a pantalla de inicio"</strong>.<br><span style="display:block;margin-top:8px;font-size:0.78rem;opacity:0.9;">Tip MIUI: si no crea el ícono, habilitá <strong>"Accesos directos de pantalla de inicio"</strong> en los permisos de tu navegador.</span>'}
-      </p>
-      <button type="button" id="pwa-prompt-later-btn" style="width:100%;padding:11px 16px;border-radius:12px;border:none;background:#4A7FA7;color:#fff;font-size:0.9rem;font-weight:700;cursor:pointer;">Entendido</button>
-    `;
-
   overlay.innerHTML = `
-    <div style="background:#1A3D63;border:1px solid rgba(179,207,229,0.24);border-radius:20px;padding:24px 22px;max-width:360px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,0.5);">
-      <img src="./icon-192.png" alt="RentaRent" style="width:60px;height:60px;border-radius:14px;margin:0 auto 12px;display:block;box-shadow:0 6px 16px rgba(0,0,0,0.35);" />
-      <h2 style="color:#F6FAFD;font-size:1.2rem;margin:0 0 8px;font-weight:800;">Instalar RentaRent</h2>
-      ${bodyHtml}
+    <div style="background:#1A3D63;border:1px solid rgba(179,207,229,0.24);border-radius:20px;padding:24px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,0.5);">
+      <img src="./icon-192.png" alt="RentaRent" style="width:56px;height:56px;border-radius:14px;margin:0 auto 12px;display:block;box-shadow:0 6px 16px rgba(0,0,0,0.35);" />
+      <h2 style="color:#F6FAFD;font-size:1.15rem;margin:0 0 8px;font-weight:800;">RentaRent</h2>
+      <p style="color:#B3CFE5;font-size:0.9rem;line-height:1.4;margin-bottom:18px;">
+        ¿Querés agregar el acceso directo a tu pantalla de inicio?
+      </p>
+      <button type="button" id="pwa-prompt-install-btn" style="width:100%;padding:12px 16px;border-radius:12px;border:none;background:#10b981;color:#fff;font-size:0.95rem;font-weight:700;cursor:pointer;margin-bottom:8px;">Agregar acceso directo</button>
+      <button type="button" id="pwa-prompt-later-btn" style="width:100%;padding:10px 16px;border-radius:12px;border:1px solid rgba(179,207,229,0.25);background:transparent;color:#B3CFE5;font-size:0.85rem;cursor:pointer;">Ahora no</button>
     </div>
   `;
 
@@ -3904,7 +3879,7 @@ function mostrarPromptInstalacionPWA(force = false) {
   if (laterBtn) laterBtn.addEventListener('click', dismissPwaPrompt);
 
   const installBtn = document.getElementById('pwa-prompt-install-btn');
-  if (installBtn && promptEvt) {
+  if (installBtn) {
     installBtn.addEventListener('click', () => {
       promptEvt.prompt();
       promptEvt.userChoice.then((choice) => {
@@ -4020,7 +3995,6 @@ function initLicenciaAndPWA() {
     } else {
       showInstallBtn();
     }
-    scheduleDefaultPwaPrompt(isIOS ? 850 : 1400);
   }
 
   if (window.__deferredInstallPrompt) {
@@ -4100,7 +4074,7 @@ function instalarPWA() {
       }
     }).catch(() => {});
   } else {
-    mostrarPromptInstalacionPWA(true);
+    alert('Usá el menú de tu navegador → "Agregar a pantalla de inicio" o "Instalar".');
   }
 }
 
