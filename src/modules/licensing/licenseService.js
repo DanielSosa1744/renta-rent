@@ -11,6 +11,88 @@ function isPwaInstalled() {
   );
 }
 
+function dismissPwaPrompt() {
+  try { sessionStorage.setItem('rr_pwa_prompt_dismissed', '1'); } catch (_) {}
+  const existing = document.getElementById('pwa-install-prompt-overlay');
+  if (existing) existing.remove();
+}
+
+function mostrarPromptInstalacionPWA() {
+  if (isPwaInstalled()) return;
+  try {
+    if (sessionStorage.getItem('rr_pwa_prompt_dismissed') === '1') return;
+  } catch (_) {}
+  if (document.getElementById('cr-license-overlay')) return;
+  if (document.getElementById('pwa-install-prompt-overlay')) return;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'pwa-install-prompt-overlay';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(10,25,49,0.78);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;';
+
+  overlay.innerHTML = `
+    <div style="background:#1A3D63;border:1px solid rgba(179,207,229,0.24);border-radius:20px;padding:24px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,0.5);">
+      <img src="./icon-192.png" alt="RentaRent" style="width:56px;height:56px;border-radius:14px;margin:0 auto 12px;display:block;box-shadow:0 6px 16px rgba(0,0,0,0.35);" />
+      <h2 style="color:#F6FAFD;font-size:1.15rem;margin:0 0 8px;font-weight:800;">RentaRent</h2>
+      <p id="pwa-prompt-msg" style="color:#B3CFE5;font-size:0.92rem;line-height:1.4;margin-bottom:18px;">
+        ¿Deseás agregar RentaRent a la pantalla de inicio?
+      </p>
+      <button type="button" id="pwa-prompt-install-btn" style="width:100%;padding:12px 16px;border-radius:12px;border:none;background:#10b981;color:#fff;font-size:0.95rem;font-weight:700;cursor:pointer;margin-bottom:8px;">Sí, agregar</button>
+      <button type="button" id="pwa-prompt-later-btn" style="width:100%;padding:10px 16px;border-radius:12px;border:1px solid rgba(179,207,229,0.25);background:transparent;color:#B3CFE5;font-size:0.85rem;cursor:pointer;">No, gracias</button>
+    </div>
+  `;
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) dismissPwaPrompt();
+  });
+
+  document.body.appendChild(overlay);
+
+  const laterBtn = document.getElementById('pwa-prompt-later-btn');
+  if (laterBtn) laterBtn.addEventListener('click', dismissPwaPrompt);
+
+  const installBtn = document.getElementById('pwa-prompt-install-btn');
+  if (installBtn) {
+    installBtn.addEventListener('click', () => {
+      const evt = deferredInstallPrompt || window.__deferredInstallPrompt;
+      if (evt) {
+        evt.prompt();
+        evt.userChoice.then((choice) => {
+          deferredInstallPrompt = null;
+          window.__deferredInstallPrompt = null;
+          if (choice && choice.outcome === 'accepted') {
+            const headerBtn = document.getElementById('install-pwa-btn');
+            if (headerBtn) headerBtn.style.display = 'none';
+            const el = document.getElementById('pwa-install-prompt-overlay');
+            if (el) el.remove();
+          } else {
+            dismissPwaPrompt();
+          }
+        }).catch(() => {
+          dismissPwaPrompt();
+        });
+      } else {
+        const msg = document.getElementById('pwa-prompt-msg');
+        if (msg) msg.textContent = 'Este navegador no permite agregarlo automáticamente. Abrilo desde Chrome para agregarlo con un toque.';
+        installBtn.style.display = 'none';
+        if (laterBtn) laterBtn.textContent = 'Cerrar';
+      }
+    });
+  }
+}
+
+function scheduleDefaultPwaPrompt(customDelay) {
+  const delay = typeof customDelay === 'number'
+    ? customDelay
+    : (document.getElementById('app-intro-overlay') ? 900 : 250);
+  setTimeout(() => {
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', mostrarPromptInstalacionPWA, { once: true });
+    } else {
+      mostrarPromptInstalacionPWA();
+    }
+  }, delay);
+}
+
 function mostrarModalLicencia(bloqueado, remainingDays, deviceId) {
   if (document.getElementById('cr-license-overlay')) return;
   const overlay = document.createElement('div');
@@ -84,15 +166,29 @@ export function initLicenciaAndPWA() {
     }
   };
 
-  window.addEventListener('beforeinstallprompt', (e) => {
-    deferredInstallPrompt = e;
+  if (!isStandalone) {
+    scheduleDefaultPwaPrompt(950);
+  }
+
+  if (window.__deferredInstallPrompt) {
+    deferredInstallPrompt = window.__deferredInstallPrompt;
     if (!isStandalone) showInstallBtn();
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    window.__deferredInstallPrompt = e;
+    if (!isPwaInstalled()) showInstallBtn();
   });
 
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
+    window.__deferredInstallPrompt = null;
     const btn = document.getElementById('install-pwa-btn');
     if (btn) btn.style.display = 'none';
+    const overlay = document.getElementById('pwa-install-prompt-overlay');
+    if (overlay) overlay.remove();
   });
 
   if (storageService.loadRaw(STORAGE_KEYS.LICENSE)) return;
@@ -131,14 +227,16 @@ export function initLicenciaAndPWA() {
 }
 
 export function instalarPWA() {
-  if (deferredInstallPrompt) {
-    deferredInstallPrompt.prompt();
-    deferredInstallPrompt.userChoice.then(() => {
+  const evt = deferredInstallPrompt || window.__deferredInstallPrompt;
+  if (evt) {
+    evt.prompt();
+    evt.userChoice.then(() => {
       deferredInstallPrompt = null;
+      window.__deferredInstallPrompt = null;
       const btn = document.getElementById('install-pwa-btn');
       if (btn) btn.style.display = 'none';
     }).catch(() => {});
   } else {
-    alert('Usá el menú de tu navegador → "Agregar a pantalla de inicio" o "Instalar".');
+    alert('Este navegador no permite agregarlo automáticamente. Abrilo desde Chrome para agregarlo.');
   }
 }

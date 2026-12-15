@@ -52,6 +52,28 @@ export function refreshAllViewsAfterCloudSync() {
 }
 
 function updateHeaderCloudButton(status) {
+  const headerBtn = document.getElementById('header-cloud-auth-btn');
+  if (headerBtn) {
+    if (!status.configured) {
+      headerBtn.style.display = 'none';
+    } else if (status.syncing) {
+      headerBtn.style.display = 'inline-flex';
+      headerBtn.textContent = 'Sincronizando...';
+      headerBtn.classList.add('is-syncing');
+    } else if (status.user) {
+      headerBtn.style.display = 'inline-flex';
+      headerBtn.textContent = 'Cuenta ✓';
+      headerBtn.title = status.user.email ? `Conectado: ${status.user.email}` : 'Nube conectada';
+      headerBtn.classList.remove('is-syncing');
+      headerBtn.classList.toggle('is-connected', status.online);
+    } else {
+      headerBtn.style.display = 'inline-flex';
+      headerBtn.textContent = 'Iniciar sesión';
+      headerBtn.title = 'Iniciar sesión para usar en varios dispositivos';
+      headerBtn.classList.remove('is-connected', 'is-syncing');
+    }
+  }
+
   const btn = document.getElementById('cloud-sync-btn');
   if (!btn) return;
   if (!status.configured) {
