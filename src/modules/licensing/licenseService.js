@@ -85,14 +85,21 @@ export function initLicenciaAndPWA() {
     }
   }
 
+  if (window.__deferredInstallPrompt) {
+    deferredInstallPrompt = window.__deferredInstallPrompt;
+    if (!isStandalone) showInstallBtn();
+  }
+
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
+    window.__deferredInstallPrompt = e;
     if (!isStandalone) showInstallBtn();
   });
 
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
+    window.__deferredInstallPrompt = null;
     const btn = document.getElementById('install-pwa-btn');
     if (btn) btn.style.display = 'none';
   });
@@ -133,14 +140,16 @@ export function initLicenciaAndPWA() {
 }
 
 export function instalarPWA() {
-  if (deferredInstallPrompt) {
-    deferredInstallPrompt.prompt();
-    deferredInstallPrompt.userChoice.then(() => {
+  const promptEvt = deferredInstallPrompt || window.__deferredInstallPrompt;
+  if (promptEvt) {
+    promptEvt.prompt();
+    promptEvt.userChoice.then(() => {
       deferredInstallPrompt = null;
+      window.__deferredInstallPrompt = null;
       const btn = document.getElementById('install-pwa-btn');
       if (btn) btn.style.display = 'none';
     });
   } else {
-    alert('Para instalar en tu teléfono:\n\n• En Android (Chrome): Toca el menú ⋮ → "Instalar aplicación".\n• En iPhone (Safari): Toca Compartir → "Agregar a pantalla de inicio".');
+    alert('Para instalar en tu teléfono:\n\n• En Android (Chrome): Toca el menú ⋮ → "Instalar aplicación" (o "Agregar a la pantalla principal").\n• En iPhone (Safari): Toca Compartir → "Agregar a pantalla de inicio".');
   }
 }
