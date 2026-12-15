@@ -874,7 +874,7 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .dash-res-prop {
+    .dash-res-guest {
       color: var(--text-main);
       font-weight: 700;
       flex-shrink: 0;
@@ -892,7 +892,7 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
       cursor: pointer;
       padding: 0.65rem 0.9rem;
     }
-    .dash-res-guest {
+    .dash-res-prop {
       color: var(--text-muted);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -913,7 +913,7 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
       .dash-res-sep {
         display: none;
       }
-      .dash-res-prop {
+      .dash-res-guest {
         flex-shrink: 1;
         min-width: 0;
         overflow: hidden;
@@ -924,7 +924,7 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
         white-space: nowrap;
         font-size: 0.75rem;
       }
-      .dash-res-guest {
+      .dash-res-prop {
         grid-column: 1 / -1;
         min-width: 0;
         font-size: 0.78rem;
@@ -938,7 +938,7 @@ body.light-mode .brand-title { background: none; -webkit-text-fill-color: #20373
         grid-template-columns: 1fr;
         gap: 0.16rem;
       }
-      .dash-res-prop {
+      .dash-res-guest {
         white-space: normal;
         overflow-wrap: anywhere;
       }

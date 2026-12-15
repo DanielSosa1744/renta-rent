@@ -611,11 +611,11 @@ export function renderDashboard(opts) {
       return `
         <div class="list-card dash-res-card" onclick="irAReservaDesdeDashboard('${b.id}')" title="Ver reserva en Reservas">
           <div class="dash-res-line">
-            <strong class="dash-res-prop">${propNombre}</strong>
+            <strong class="dash-res-guest">${nombreOCanal}</strong>
             <span class="dash-res-sep">•</span>
             <span class="dash-res-dates">${fechas}</span>
             <span class="dash-res-sep">•</span>
-            <span class="dash-res-guest">${nombreOCanal}</span>
+            <span class="dash-res-prop">${propNombre}</span>
           </div>
         </div>
       `;
