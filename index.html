@@ -66,11 +66,6 @@
       setTimeout(() => el.remove(), 250);
     }
     if (sessionStorage.getItem('rr_splash_seen')) { const el = document.getElementById('app-intro-overlay'); if (el) el.remove(); } else { sessionStorage.setItem('rr_splash_seen', '1'); setTimeout(cerrarIntro, 450); }
-    window.__deferredInstallPrompt = null;
-    window.addEventListener('beforeinstallprompt', function (e) {
-      e.preventDefault();
-      window.__deferredInstallPrompt = e;
-    });
   </script>
 
   <!-- APP HEADER PROFESIONAL -->
