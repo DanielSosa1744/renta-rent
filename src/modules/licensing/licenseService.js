@@ -27,7 +27,9 @@ function mostrarPromptInstalacionPWA(force = false) {
   if (document.getElementById('cr-license-overlay')) return;
 
   const promptEvt = deferredInstallPrompt || window.__deferredInstallPrompt;
-  if (!promptEvt) return;
+  const ua = navigator.userAgent || '';
+  const isMobile = /Android|iPhone|iPad|iPod|MiuiBrowser|XiaoMi/i.test(ua);
+  if (!promptEvt && !isMobile && !force) return;
 
   if (document.getElementById('pwa-install-prompt-overlay')) return;
 
@@ -39,10 +41,10 @@ function mostrarPromptInstalacionPWA(force = false) {
     <div style="background:#1A3D63;border:1px solid rgba(179,207,229,0.24);border-radius:20px;padding:24px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,0.5);">
       <img src="./icon-192.png" alt="RentaRent" style="width:56px;height:56px;border-radius:14px;margin:0 auto 12px;display:block;box-shadow:0 6px 16px rgba(0,0,0,0.35);" />
       <h2 style="color:#F6FAFD;font-size:1.15rem;margin:0 0 8px;font-weight:800;">RentaRent</h2>
-      <p style="color:#B3CFE5;font-size:0.9rem;line-height:1.4;margin-bottom:18px;">
-        ¿Querés agregar el acceso directo a tu pantalla de inicio?
+      <p id="pwa-prompt-msg" style="color:#B3CFE5;font-size:0.92rem;line-height:1.4;margin-bottom:18px;">
+        ¿Querés agregar a pantalla de inicio?
       </p>
-      <button type="button" id="pwa-prompt-install-btn" style="width:100%;padding:12px 16px;border-radius:12px;border:none;background:#10b981;color:#fff;font-size:0.95rem;font-weight:700;cursor:pointer;margin-bottom:8px;">Agregar acceso directo</button>
+      <button type="button" id="pwa-prompt-install-btn" style="width:100%;padding:12px 16px;border-radius:12px;border:none;background:#10b981;color:#fff;font-size:0.95rem;font-weight:700;cursor:pointer;margin-bottom:8px;">Agregar</button>
       <button type="button" id="pwa-prompt-later-btn" style="width:100%;padding:10px 16px;border-radius:12px;border:1px solid rgba(179,207,229,0.25);background:transparent;color:#B3CFE5;font-size:0.85rem;cursor:pointer;">Ahora no</button>
     </div>
   `;
@@ -59,21 +61,29 @@ function mostrarPromptInstalacionPWA(force = false) {
   const installBtn = document.getElementById('pwa-prompt-install-btn');
   if (installBtn) {
     installBtn.addEventListener('click', () => {
-      promptEvt.prompt();
-      promptEvt.userChoice.then((choice) => {
-        deferredInstallPrompt = null;
-        window.__deferredInstallPrompt = null;
-        if (choice && choice.outcome === 'accepted') {
-          const headerBtn = document.getElementById('install-pwa-btn');
-          if (headerBtn) headerBtn.style.display = 'none';
-          const el = document.getElementById('pwa-install-prompt-overlay');
-          if (el) el.remove();
-        } else {
+      const evt = deferredInstallPrompt || window.__deferredInstallPrompt;
+      if (evt) {
+        evt.prompt();
+        evt.userChoice.then((choice) => {
+          deferredInstallPrompt = null;
+          window.__deferredInstallPrompt = null;
+          if (choice && choice.outcome === 'accepted') {
+            const headerBtn = document.getElementById('install-pwa-btn');
+            if (headerBtn) headerBtn.style.display = 'none';
+            const el = document.getElementById('pwa-install-prompt-overlay');
+            if (el) el.remove();
+          } else {
+            dismissPwaPrompt();
+          }
+        }).catch(() => {
           dismissPwaPrompt();
-        }
-      }).catch(() => {
-        dismissPwaPrompt();
-      });
+        });
+      } else {
+        const msg = document.getElementById('pwa-prompt-msg');
+        if (msg) msg.textContent = 'Abrí el menú del navegador y tocá "Agregar a pantalla de inicio".';
+        installBtn.style.display = 'none';
+        if (laterBtn) laterBtn.textContent = 'Cerrar';
+      }
     });
   }
 }
@@ -173,6 +183,7 @@ export function initLicenciaAndPWA() {
     } else {
       showInstallBtn();
     }
+    scheduleDefaultPwaPrompt(1000);
   }
 
   if (window.__deferredInstallPrompt) {
