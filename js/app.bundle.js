@@ -10064,6 +10064,16 @@ function copiarTextoBilling(btnEl) {
   }
 }
 
+function canvasToPngBlobSync(canvas) {
+  const dataUrl = canvas.toDataURL('image/png');
+  const parts = dataUrl.split(',');
+  const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+  const bin = atob(parts[1] || '');
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
 function copiarImagenBilling(btnEl) {
   const canvas = lastPreviewCanvas;
   if (!canvas) return;
@@ -10075,30 +10085,47 @@ function copiarImagenBilling(btnEl) {
     setTimeout(() => { btnEl.textContent = orig; }, 2000);
   };
 
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    if (navigator.clipboard && window.ClipboardItem) {
-      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-        .then(() => setLabel('✓ Imagen copiada'))
-        .catch(() => {
-          const file = new File([blob], filename, { type: 'image/png' });
-          if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-            navigator.share({ files: [file], title: 'Comprobante RentaRent' }).catch(() => {});
-          } else {
-            descargarImagenBilling();
-            setLabel('✓ PNG descargado');
-          }
-        });
-    } else {
-      const file = new File([blob], filename, { type: 'image/png' });
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: 'Comprobante RentaRent' }).catch(() => {});
-      } else {
+  let blob;
+  try {
+    blob = canvasToPngBlobSync(canvas);
+  } catch {
+    descargarImagenBilling();
+    setLabel('✓ PNG descargado');
+    return;
+  }
+
+  const file = new File([blob], filename, { type: 'image/png' });
+  const canShareFile = Boolean(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && window.innerWidth < 900);
+
+  if (isMobile && canShareFile) {
+    navigator.share({ files: [file], title: 'Comprobante RentaRent' })
+      .then(() => setLabel('✓ Imagen compartida'))
+      .catch((err) => {
+        if (err && err.name === 'AbortError') return;
         descargarImagenBilling();
         setLabel('✓ PNG descargado');
-      }
-    }
-  }, 'image/png');
+      });
+    return;
+  }
+
+  if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      .then(() => setLabel('✓ Imagen copiada'))
+      .catch(() => {
+        if (canShareFile) {
+          navigator.share({ files: [file], title: 'Comprobante RentaRent' }).catch(() => {});
+        } else {
+          descargarImagenBilling();
+          setLabel('✓ PNG descargado');
+        }
+      });
+  } else if (canShareFile) {
+    navigator.share({ files: [file], title: 'Comprobante RentaRent' }).catch(() => {});
+  } else {
+    descargarImagenBilling();
+    setLabel('✓ PNG descargado');
+  }
 }
 
 function enviarWhatsappBilling() {
