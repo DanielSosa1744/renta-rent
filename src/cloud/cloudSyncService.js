@@ -4,6 +4,7 @@ import {
   migrateProperties,
   migrateBookings,
   migrateExpenses,
+  migrateSettings,
   isDemoSeedProperty,
   isDemoSeedBooking,
   isDemoSeedExpense
@@ -290,6 +291,81 @@ function mergeByTimestamp(localList, remoteList, toLocalFn, deletedIds = new Set
   return { merged: Array.from(map.values()), toPush };
 }
 
+function hasOwnerOrFiscalData(s) {
+  if (!s || typeof s !== 'object') return false;
+  const o = s.owner || {};
+  const f = s.fiscal || {};
+  return Boolean(
+    String(o.nombre || '').trim() ||
+    String(o.telefono || '').trim() ||
+    String(o.email || '').trim() ||
+    String(o.direccion || '').trim() ||
+    String(f.cuit || '').trim() ||
+    String(f.ingresosBrutos || '').trim()
+  );
+}
+
+function applyRemoteSettings(remoteSettings) {
+  const migrated = migrateSettings(remoteSettings);
+  _applyingRemote = true;
+  AppState.settings = migrated;
+  storageService.save(STORAGE_KEYS.SETTINGS, migrated);
+  storageService.save(STORAGE_KEYS.TICKET_FOOTER, migrated.print?.defaultFooter || '');
+  storageService.save(STORAGE_KEYS.LOCADOR, {
+    nombre: migrated.owner?.nombre || '',
+    telefono: migrated.owner?.telefono || '',
+    email: migrated.owner?.email || '',
+    domicilio: migrated.owner?.direccion || '',
+    cuit: migrated.fiscal?.cuit || ''
+  });
+  AppState.commit('settings');
+  _applyingRemote = false;
+}
+
+async function syncUserSettings(sb) {
+  if (!sb || !_currentUser) return;
+  try {
+    let remoteUser = _currentUser;
+    try {
+      const { data: userRes } = await sb.auth.getUser();
+      if (userRes?.user) {
+        remoteUser = userRes.user;
+        _currentUser = remoteUser;
+      }
+    } catch (_) {}
+
+    const remoteSettings = remoteUser?.user_metadata?.rentarent_settings || null;
+    const localSettings = AppState.settings || null;
+    const remoteHasData = hasOwnerOrFiscalData(remoteSettings);
+    const localHasData = hasOwnerOrFiscalData(localSettings);
+
+    if (remoteSettings && (!localHasData && remoteHasData)) {
+      applyRemoteSettings(remoteSettings);
+      return;
+    }
+    if (localSettings && (localHasData && !remoteHasData)) {
+      const { data: upRes } = await sb.auth.updateUser({ data: { rentarent_settings: localSettings } });
+      if (upRes?.user) _currentUser = upRes.user;
+      return;
+    }
+    if (remoteSettings && localSettings) {
+      const remoteTs = toTimestamp(remoteSettings.fechaActualizacion);
+      const localTs = toTimestamp(localSettings.fechaActualizacion);
+      if (remoteTs > localTs) {
+        applyRemoteSettings(remoteSettings);
+      } else if (localTs > remoteTs) {
+        const { data: upRes } = await sb.auth.updateUser({ data: { rentarent_settings: localSettings } });
+        if (upRes?.user) _currentUser = upRes.user;
+      }
+      return;
+    }
+    if (!remoteSettings && localSettings && localHasData) {
+      const { data: upRes } = await sb.auth.updateUser({ data: { rentarent_settings: localSettings } });
+      if (upRes?.user) _currentUser = upRes.user;
+    }
+  } catch (_) {}
+}
+
 async function upsertBookingsWithFallback(sb, rows) {
   if (!rows || rows.length === 0) return { error: null, rejectedIds: [] };
   const { error } = await sb.from('bookings').upsert(rows, { onConflict: 'user_id,id' });
@@ -337,8 +413,9 @@ export const cloudSyncService = {
     });
 
     AppState.subscribe((_state, slice) => {
-      if (_applyingRemote || slice !== 'core') return;
-      if (_currentUser) this.pushChangesDebounced();
+      if (_applyingRemote) return;
+      if (slice === 'core' && _currentUser) this.pushChangesDebounced();
+      if (slice === 'settings' && _currentUser) this.pushSettingsDebounced();
     });
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -540,6 +617,8 @@ export const cloudSyncService = {
       AppState.saveCore();
       _applyingRemote = false;
 
+      await syncUserSettings(sb);
+
       meta.everSynced = true;
       meta.lastSyncAt = new Date().toISOString();
       saveMeta(meta);
@@ -566,6 +645,27 @@ export const cloudSyncService = {
   pushChangesDebounced: debounce(function () {
     cloudSyncService.pushLocalSnapshot().catch(() => {});
   }, 1400),
+
+  pushSettingsDebounced: debounce(function () {
+    cloudSyncService.pushSettings().catch(() => {});
+  }, 800),
+
+  async pushSettings() {
+    const sb = getClient();
+    if (!sb || !_currentUser) return { ok: false };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, offline: true };
+    if (!AppState.settings) return { ok: false };
+    try {
+      const { data, error } = await sb.auth.updateUser({
+        data: { rentarent_settings: AppState.settings }
+      });
+      if (error) return { ok: false, message: error.message };
+      if (data?.user) _currentUser = data.user;
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) };
+    }
+  },
 
   async pushLocalSnapshot() {
     const sb = getClient();

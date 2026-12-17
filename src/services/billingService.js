@@ -216,7 +216,8 @@ export const billingService = {
       const notaSena = (!isPresupuesto && modo === 'anticipo')
         ? 'La seña es no reembolsable en caso de cancelación por parte del huésped.'
         : '';
-      const footerLines = [notaSena, pie].filter(Boolean);
+      const leyendaNoFiscal = (!isPresupuesto && doc.tipo !== 'Factura') ? 'Documento no fiscal' : '';
+      const footerLines = [notaSena, pie, leyendaNoFiscal].filter(Boolean);
       const tituloBase = (doc.tipo || 'Comprobante').toUpperCase();
       const esReembolso = modo === 'reembolso' && doc.modalidad !== 'largo_plazo';
       const titulo = esReembolso

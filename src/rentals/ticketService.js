@@ -130,7 +130,7 @@ export const ticketService = {
 
     const pie = (pieTicket !== undefined && pieTicket !== null ? String(pieTicket) : this.obtenerPieTicket()).trim();
     const notaSena = modo === 'anticipo' ? 'La seña es no reembolsable en caso de cancelación por parte del huésped.' : '';
-    const footerLines = [notaSena, pie].filter(Boolean);
+    const footerLines = [notaSena, pie, 'Documento no fiscal'].filter(Boolean);
 
     const adminLines = this.obtenerLineasAdminTicket();
     const docTitle = modo === 'reembolso' ? `COMPROBANTE DE REEMBOLSO #${compNum}` : `COMPROBANTE DE RESERVA #${compNum}`;
