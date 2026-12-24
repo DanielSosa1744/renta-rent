@@ -386,6 +386,8 @@ export function seleccionarModoRapidoBilling(modo) {
   if (modo === 'presupuesto') {
     tipoEl.value = 'Presupuesto';
     pagoEl.value = 'total';
+    const senaEl = document.getElementById('bill-sena');
+    if (senaEl && !editingDocId) senaEl.value = '';
   } else {
     if (tipoEl.value === 'Presupuesto') {
       tipoEl.value = lastNonBudgetFormat || 'Ticket';
@@ -413,9 +415,15 @@ export function seleccionarFormatoBilling(formato) {
 }
 
 export function toggleSenaBillingRow() {
+  const tipo = document.getElementById('bill-tipo')?.value || 'Ticket';
   const tipoPago = document.getElementById('bill-tipo-pago')?.value || 'total';
   const wrap = document.getElementById('bill-sena-wrap');
-  if (wrap) wrap.style.display = (tipoPago === 'anticipo' || tipoPago === 'saldo') ? 'block' : 'none';
+  const label = document.querySelector('label[for="bill-sena"]');
+  const inp = document.getElementById('bill-sena');
+  const isPresupuesto = tipo === 'Presupuesto';
+  if (wrap) wrap.style.display = (isPresupuesto || tipoPago === 'anticipo' || tipoPago === 'saldo') ? 'block' : 'none';
+  if (label) label.textContent = isPresupuesto ? 'Seña / Anticipo (opcional)' : 'Seña / Pagado';
+  if (inp) inp.placeholder = isPresupuesto ? 'Opcional' : '0';
 }
 
 function applyDraftToForm(draft, selectorVal = '') {
@@ -429,7 +437,7 @@ function applyDraftToForm(draft, selectorVal = '') {
   document.getElementById('bill-prop-dir').value = draft.propiedadDireccion;
   document.getElementById('bill-tipo-pago').value = draft.tipoPago;
   document.getElementById('bill-importe').value = draft.importe;
-  document.getElementById('bill-sena').value = draft.sena;
+  document.getElementById('bill-sena').value = (draft.tipo === 'Presupuesto' && !Number(draft.sena || 0)) ? '' : draft.sena;
   document.getElementById('bill-concepto').value = draft.concepto;
   document.getElementById('bill-pie').value = draft.pieTicket;
   document.getElementById('bill-cant-huesp').value = draft.cantHuespedes;

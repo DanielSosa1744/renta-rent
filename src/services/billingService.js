@@ -162,12 +162,12 @@ export const billingService = {
       const modo = doc.tipoPago || 'total';
       let pagoLines = [];
       if (isPresupuesto) {
-        if (modo === 'anticipo' && senaFinal > 0) {
+        if (senaFinal > 0) {
           const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
           const resta = Math.max(0, total - anticipo);
           pagoLines = [
             `Total Presupuestado: ${fmtMonto(total)}`,
-            `Seña sugerida: ${fmtMonto(anticipo)}`,
+            `Seña / Anticipo: ${fmtMonto(anticipo)}`,
             `Saldo restante: ${fmtMonto(resta)}`,
             `DOCUMENTO NO FISCAL`,
             `NO IMPLICA RESERVA`
@@ -255,13 +255,12 @@ export const billingService = {
     if (isPresupuesto) {
       const total = Number(doc.importe || 0);
       const senaFinal = Number(doc.sena || 0);
-      const modo = doc.tipoPago || 'total';
       const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
       let pagoLines = [`Total Presupuestado: ${fmtMonto(total)}`];
-      if (modo === 'anticipo' && senaFinal > 0) {
+      if (senaFinal > 0) {
         const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
         const resta = Math.max(0, total - anticipo);
-        pagoLines.push(`Seña sugerida: ${fmtMonto(anticipo)}`, `Saldo restante: ${fmtMonto(resta)}`);
+        pagoLines.push(`Seña / Anticipo: ${fmtMonto(anticipo)}`, `Saldo restante: ${fmtMonto(resta)}`);
       }
       pagoLines.push(`DOCUMENTO NO FISCAL`, `NO IMPLICA RESERVA`);
 

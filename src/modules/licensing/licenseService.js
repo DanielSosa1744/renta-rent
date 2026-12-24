@@ -1,27 +1,64 @@
 import { STORAGE_KEYS, TRIAL_DAYS } from '../../config/constants.js';
 import { storageService } from '../../storage/storageService.js';
 
-let deferredInstallPrompt = null;
+const PWA_DISMISSED_KEY = 'rentarent_pwa_prompt_dismissed_v1';
+const PWA_INSTALLED_KEY = 'rentarent_pwa_installed_v1';
 
-function isPwaInstalled() {
+let deferredInstallPrompt = null;
+let pwaPromptScheduled = false;
+
+function isNativeOrLocalFile() {
   return (
-    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-    window.navigator.standalone === true ||
-    document.referrer.includes('android-app://')
+    window.location.protocol === 'file:' ||
+    window.location.protocol === 'capacitor:' ||
+    typeof window.AndroidBridge !== 'undefined' ||
+    typeof window.Capacitor !== 'undefined'
   );
 }
 
+function isPwaInstalled() {
+  const displayModes = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'];
+  const inDisplayMode = Boolean(
+    window.matchMedia &&
+    displayModes.some((mode) => window.matchMedia(`(display-mode: ${mode})`).matches)
+  );
+  return (
+    inDisplayMode ||
+    window.navigator.standalone === true ||
+    document.referrer.includes('android-app://') ||
+    isNativeOrLocalFile() ||
+    storageService.loadRaw(PWA_INSTALLED_KEY) === '1'
+  );
+}
+
+function isPwaPromptDismissed() {
+  if (storageService.loadRaw(PWA_DISMISSED_KEY) === '1') return true;
+  try {
+    return sessionStorage.getItem('rr_pwa_prompt_dismissed') === '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function markPwaInstalled() {
+  storageService.save(PWA_INSTALLED_KEY, '1');
+  const btn = document.getElementById('install-pwa-btn');
+  if (btn) btn.style.display = 'none';
+  const overlay = document.getElementById('pwa-install-prompt-overlay');
+  if (overlay) overlay.remove();
+}
+
 function dismissPwaPrompt() {
+  storageService.save(PWA_DISMISSED_KEY, '1');
   try { sessionStorage.setItem('rr_pwa_prompt_dismissed', '1'); } catch (_) {}
   const existing = document.getElementById('pwa-install-prompt-overlay');
   if (existing) existing.remove();
 }
 
 function mostrarPromptInstalacionPWA() {
-  if (isPwaInstalled()) return;
-  try {
-    if (sessionStorage.getItem('rr_pwa_prompt_dismissed') === '1') return;
-  } catch (_) {}
+  if (isPwaInstalled() || isPwaPromptDismissed()) return;
+  const evt = deferredInstallPrompt || window.__deferredInstallPrompt;
+  if (!evt) return;
   if (document.getElementById('cr-license-overlay')) return;
   if (document.getElementById('pwa-install-prompt-overlay')) return;
 
@@ -60,10 +97,7 @@ function mostrarPromptInstalacionPWA() {
           deferredInstallPrompt = null;
           window.__deferredInstallPrompt = null;
           if (choice && choice.outcome === 'accepted') {
-            const headerBtn = document.getElementById('install-pwa-btn');
-            if (headerBtn) headerBtn.style.display = 'none';
-            const el = document.getElementById('pwa-install-prompt-overlay');
-            if (el) el.remove();
+            markPwaInstalled();
           } else {
             dismissPwaPrompt();
           }
@@ -81,6 +115,8 @@ function mostrarPromptInstalacionPWA() {
 }
 
 function scheduleDefaultPwaPrompt(customDelay) {
+  if (pwaPromptScheduled || isPwaInstalled() || isPwaPromptDismissed()) return;
+  pwaPromptScheduled = true;
   const delay = typeof customDelay === 'number'
     ? customDelay
     : (document.getElementById('app-intro-overlay') ? 900 : 250);
@@ -152,11 +188,14 @@ function mostrarModalLicencia(bloqueado, remainingDays, deviceId) {
 }
 
 export function initLicenciaAndPWA() {
-  if ('serviceWorker' in navigator) {
+  if ('serviceWorker' in navigator && !isNativeOrLocalFile()) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-  const isStandalone = isPwaInstalled();
+  if (isPwaInstalled() && storageService.loadRaw(PWA_INSTALLED_KEY) !== '1') {
+    markPwaInstalled();
+  }
+
   const showInstallBtn = () => {
     const btn = document.getElementById('install-pwa-btn');
     const themeBtn = document.getElementById('theme-toggle-btn');
@@ -166,29 +205,38 @@ export function initLicenciaAndPWA() {
     }
   };
 
-  if (!isStandalone) {
-    scheduleDefaultPwaPrompt(950);
+  if (navigator.getInstalledRelatedApps) {
+    navigator.getInstalledRelatedApps()
+      .then((apps) => {
+        if (Array.isArray(apps) && apps.length > 0) {
+          markPwaInstalled();
+        }
+      })
+      .catch(() => {});
   }
 
   if (window.__deferredInstallPrompt) {
     deferredInstallPrompt = window.__deferredInstallPrompt;
-    if (!isStandalone) showInstallBtn();
+    if (!isPwaInstalled()) {
+      showInstallBtn();
+      scheduleDefaultPwaPrompt(950);
+    }
   }
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
     window.__deferredInstallPrompt = e;
-    if (!isPwaInstalled()) showInstallBtn();
+    if (!isPwaInstalled()) {
+      showInstallBtn();
+      scheduleDefaultPwaPrompt(950);
+    }
   });
 
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     window.__deferredInstallPrompt = null;
-    const btn = document.getElementById('install-pwa-btn');
-    if (btn) btn.style.display = 'none';
-    const overlay = document.getElementById('pwa-install-prompt-overlay');
-    if (overlay) overlay.remove();
+    markPwaInstalled();
   });
 
   if (storageService.loadRaw(STORAGE_KEYS.LICENSE)) return;
@@ -230,11 +278,15 @@ export function instalarPWA() {
   const evt = deferredInstallPrompt || window.__deferredInstallPrompt;
   if (evt) {
     evt.prompt();
-    evt.userChoice.then(() => {
+    evt.userChoice.then((choice) => {
       deferredInstallPrompt = null;
       window.__deferredInstallPrompt = null;
-      const btn = document.getElementById('install-pwa-btn');
-      if (btn) btn.style.display = 'none';
+      if (choice && choice.outcome === 'accepted') {
+        markPwaInstalled();
+      } else {
+        const btn = document.getElementById('install-pwa-btn');
+        if (btn) btn.style.display = 'none';
+      }
     }).catch(() => {});
   } else {
     alert('Este navegador no permite agregarlo automáticamente. Abrilo desde Chrome para agregarlo.');

@@ -468,8 +468,8 @@ function buildInvoiceHtml(doc, settings = {}) {
 
       <div style="display:flex; flex-direction:column; align-items:flex-end; gap:5px; font-size:0.9rem; margin-bottom:24px;">
         <div>${esReembolso ? 'Total Reembolsado:' : (doc.tipo === 'Presupuesto' ? 'Total Presupuestado:' : 'Subtotal / Total:')} <strong${esReembolso ? ' style="color:#dc2626;"' : ''}>${montoLinea}</strong></div>
-        ${sena > 0 && sena < total ? `<div>${doc.tipo === 'Presupuesto' ? 'Seña sugerida:' : 'Pagado / Seña:'} <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
-        ${saldo > 0 && doc.tipoPago === 'anticipo' ? `<div>Saldo ${doc.tipo === 'Presupuesto' ? 'restante' : 'Pendiente'}: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
+        ${sena > 0 && sena < total ? `<div>${doc.tipo === 'Presupuesto' ? 'Seña / Anticipo:' : 'Pagado / Seña:'} <strong style="color:#047857;">${fmtMonto(sena)}</strong></div>` : ''}
+        ${saldo > 0 && (doc.tipoPago === 'anticipo' || (doc.tipo === 'Presupuesto' && sena > 0)) ? `<div>Saldo ${doc.tipo === 'Presupuesto' ? 'restante' : 'Pendiente'}: <strong style="color:#b45309;">${fmtMonto(saldo)}</strong></div>` : ''}
         ${doc.tipo !== 'Presupuesto' && doc.tipoPago === 'anticipo' ? '<div style="font-size:0.78rem; color:#475569; margin-top:4px;">La seña es no reembolsable en caso de cancelación por parte del huésped.</div>' : ''}
         ${doc.tipo === 'Presupuesto' ? '<div style="font-size:0.78rem; color:#b45309; font-weight:600; margin-top:4px;">Documento no fiscal — Este presupuesto no implica reserva y está sujeto a disponibilidad.</div>' : ''}
       </div>
@@ -3488,12 +3488,12 @@ const billingService = {
       const modo = doc.tipoPago || 'total';
       let pagoLines = [];
       if (isPresupuesto) {
-        if (modo === 'anticipo' && senaFinal > 0) {
+        if (senaFinal > 0) {
           const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
           const resta = Math.max(0, total - anticipo);
           pagoLines = [
             `Total Presupuestado: ${fmtMonto(total)}`,
-            `Seña sugerida: ${fmtMonto(anticipo)}`,
+            `Seña / Anticipo: ${fmtMonto(anticipo)}`,
             `Saldo restante: ${fmtMonto(resta)}`,
             `DOCUMENTO NO FISCAL`,
             `NO IMPLICA RESERVA`
@@ -3581,13 +3581,12 @@ const billingService = {
     if (isPresupuesto) {
       const total = Number(doc.importe || 0);
       const senaFinal = Number(doc.sena || 0);
-      const modo = doc.tipoPago || 'total';
       const pie = (doc.pieTicket !== undefined ? String(doc.pieTicket) : ticketService.obtenerPieTicket()).trim();
       let pagoLines = [`Total Presupuestado: ${fmtMonto(total)}`];
-      if (modo === 'anticipo' && senaFinal > 0) {
+      if (senaFinal > 0) {
         const anticipo = total > 0 ? Math.max(0, Math.min(total, senaFinal)) : Math.max(0, senaFinal);
         const resta = Math.max(0, total - anticipo);
-        pagoLines.push(`Seña sugerida: ${fmtMonto(anticipo)}`, `Saldo restante: ${fmtMonto(resta)}`);
+        pagoLines.push(`Seña / Anticipo: ${fmtMonto(anticipo)}`, `Saldo restante: ${fmtMonto(resta)}`);
       }
       pagoLines.push(`DOCUMENTO NO FISCAL`, `NO IMPLICA RESERVA`);
 
@@ -3978,27 +3977,64 @@ const expenseService = {
 };
 
 /* === src/modules/licensing/licenseService.js === */
-let deferredInstallPrompt = null;
+const PWA_DISMISSED_KEY = 'rentarent_pwa_prompt_dismissed_v1';
+const PWA_INSTALLED_KEY = 'rentarent_pwa_installed_v1';
 
-function isPwaInstalled() {
+let deferredInstallPrompt = null;
+let pwaPromptScheduled = false;
+
+function isNativeOrLocalFile() {
   return (
-    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-    window.navigator.standalone === true ||
-    document.referrer.includes('android-app://')
+    window.location.protocol === 'file:' ||
+    window.location.protocol === 'capacitor:' ||
+    typeof window.AndroidBridge !== 'undefined' ||
+    typeof window.Capacitor !== 'undefined'
   );
 }
 
+function isPwaInstalled() {
+  const displayModes = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'];
+  const inDisplayMode = Boolean(
+    window.matchMedia &&
+    displayModes.some((mode) => window.matchMedia(`(display-mode: ${mode})`).matches)
+  );
+  return (
+    inDisplayMode ||
+    window.navigator.standalone === true ||
+    document.referrer.includes('android-app://') ||
+    isNativeOrLocalFile() ||
+    storageService.loadRaw(PWA_INSTALLED_KEY) === '1'
+  );
+}
+
+function isPwaPromptDismissed() {
+  if (storageService.loadRaw(PWA_DISMISSED_KEY) === '1') return true;
+  try {
+    return sessionStorage.getItem('rr_pwa_prompt_dismissed') === '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function markPwaInstalled() {
+  storageService.save(PWA_INSTALLED_KEY, '1');
+  const btn = document.getElementById('install-pwa-btn');
+  if (btn) btn.style.display = 'none';
+  const overlay = document.getElementById('pwa-install-prompt-overlay');
+  if (overlay) overlay.remove();
+}
+
 function dismissPwaPrompt() {
+  storageService.save(PWA_DISMISSED_KEY, '1');
   try { sessionStorage.setItem('rr_pwa_prompt_dismissed', '1'); } catch (_) {}
   const existing = document.getElementById('pwa-install-prompt-overlay');
   if (existing) existing.remove();
 }
 
 function mostrarPromptInstalacionPWA() {
-  if (isPwaInstalled()) return;
-  try {
-    if (sessionStorage.getItem('rr_pwa_prompt_dismissed') === '1') return;
-  } catch (_) {}
+  if (isPwaInstalled() || isPwaPromptDismissed()) return;
+  const evt = deferredInstallPrompt || window.__deferredInstallPrompt;
+  if (!evt) return;
   if (document.getElementById('cr-license-overlay')) return;
   if (document.getElementById('pwa-install-prompt-overlay')) return;
 
@@ -4037,10 +4073,7 @@ function mostrarPromptInstalacionPWA() {
           deferredInstallPrompt = null;
           window.__deferredInstallPrompt = null;
           if (choice && choice.outcome === 'accepted') {
-            const headerBtn = document.getElementById('install-pwa-btn');
-            if (headerBtn) headerBtn.style.display = 'none';
-            const el = document.getElementById('pwa-install-prompt-overlay');
-            if (el) el.remove();
+            markPwaInstalled();
           } else {
             dismissPwaPrompt();
           }
@@ -4058,6 +4091,8 @@ function mostrarPromptInstalacionPWA() {
 }
 
 function scheduleDefaultPwaPrompt(customDelay) {
+  if (pwaPromptScheduled || isPwaInstalled() || isPwaPromptDismissed()) return;
+  pwaPromptScheduled = true;
   const delay = typeof customDelay === 'number'
     ? customDelay
     : (document.getElementById('app-intro-overlay') ? 900 : 250);
@@ -4129,11 +4164,14 @@ function mostrarModalLicencia(bloqueado, remainingDays, deviceId) {
 }
 
 function initLicenciaAndPWA() {
-  if ('serviceWorker' in navigator) {
+  if ('serviceWorker' in navigator && !isNativeOrLocalFile()) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-  const isStandalone = isPwaInstalled();
+  if (isPwaInstalled() && storageService.loadRaw(PWA_INSTALLED_KEY) !== '1') {
+    markPwaInstalled();
+  }
+
   const showInstallBtn = () => {
     const btn = document.getElementById('install-pwa-btn');
     const themeBtn = document.getElementById('theme-toggle-btn');
@@ -4143,29 +4181,38 @@ function initLicenciaAndPWA() {
     }
   };
 
-  if (!isStandalone) {
-    scheduleDefaultPwaPrompt(950);
+  if (navigator.getInstalledRelatedApps) {
+    navigator.getInstalledRelatedApps()
+      .then((apps) => {
+        if (Array.isArray(apps) && apps.length > 0) {
+          markPwaInstalled();
+        }
+      })
+      .catch(() => {});
   }
 
   if (window.__deferredInstallPrompt) {
     deferredInstallPrompt = window.__deferredInstallPrompt;
-    if (!isStandalone) showInstallBtn();
+    if (!isPwaInstalled()) {
+      showInstallBtn();
+      scheduleDefaultPwaPrompt(950);
+    }
   }
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
     window.__deferredInstallPrompt = e;
-    if (!isPwaInstalled()) showInstallBtn();
+    if (!isPwaInstalled()) {
+      showInstallBtn();
+      scheduleDefaultPwaPrompt(950);
+    }
   });
 
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     window.__deferredInstallPrompt = null;
-    const btn = document.getElementById('install-pwa-btn');
-    if (btn) btn.style.display = 'none';
-    const overlay = document.getElementById('pwa-install-prompt-overlay');
-    if (overlay) overlay.remove();
+    markPwaInstalled();
   });
 
   if (storageService.loadRaw(STORAGE_KEYS.LICENSE)) return;
@@ -4207,11 +4254,15 @@ function instalarPWA() {
   const evt = deferredInstallPrompt || window.__deferredInstallPrompt;
   if (evt) {
     evt.prompt();
-    evt.userChoice.then(() => {
+    evt.userChoice.then((choice) => {
       deferredInstallPrompt = null;
       window.__deferredInstallPrompt = null;
-      const btn = document.getElementById('install-pwa-btn');
-      if (btn) btn.style.display = 'none';
+      if (choice && choice.outcome === 'accepted') {
+        markPwaInstalled();
+      } else {
+        const btn = document.getElementById('install-pwa-btn');
+        if (btn) btn.style.display = 'none';
+      }
     }).catch(() => {});
   } else {
     alert('Este navegador no permite agregarlo automáticamente. Abrilo desde Chrome para agregarlo.');
@@ -10149,6 +10200,8 @@ function seleccionarModoRapidoBilling(modo) {
   if (modo === 'presupuesto') {
     tipoEl.value = 'Presupuesto';
     pagoEl.value = 'total';
+    const senaEl = document.getElementById('bill-sena');
+    if (senaEl && !editingDocId) senaEl.value = '';
   } else {
     if (tipoEl.value === 'Presupuesto') {
       tipoEl.value = lastNonBudgetFormat || 'Ticket';
@@ -10176,9 +10229,15 @@ function seleccionarFormatoBilling(formato) {
 }
 
 function toggleSenaBillingRow() {
+  const tipo = document.getElementById('bill-tipo')?.value || 'Ticket';
   const tipoPago = document.getElementById('bill-tipo-pago')?.value || 'total';
   const wrap = document.getElementById('bill-sena-wrap');
-  if (wrap) wrap.style.display = (tipoPago === 'anticipo' || tipoPago === 'saldo') ? 'block' : 'none';
+  const label = document.querySelector('label[for="bill-sena"]');
+  const inp = document.getElementById('bill-sena');
+  const isPresupuesto = tipo === 'Presupuesto';
+  if (wrap) wrap.style.display = (isPresupuesto || tipoPago === 'anticipo' || tipoPago === 'saldo') ? 'block' : 'none';
+  if (label) label.textContent = isPresupuesto ? 'Seña / Anticipo (opcional)' : 'Seña / Pagado';
+  if (inp) inp.placeholder = isPresupuesto ? 'Opcional' : '0';
 }
 
 function applyDraftToForm(draft, selectorVal = '') {
@@ -10192,7 +10251,7 @@ function applyDraftToForm(draft, selectorVal = '') {
   document.getElementById('bill-prop-dir').value = draft.propiedadDireccion;
   document.getElementById('bill-tipo-pago').value = draft.tipoPago;
   document.getElementById('bill-importe').value = draft.importe;
-  document.getElementById('bill-sena').value = draft.sena;
+  document.getElementById('bill-sena').value = (draft.tipo === 'Presupuesto' && !Number(draft.sena || 0)) ? '' : draft.sena;
   document.getElementById('bill-concepto').value = draft.concepto;
   document.getElementById('bill-pie').value = draft.pieTicket;
   document.getElementById('bill-cant-huesp').value = draft.cantHuespedes;
