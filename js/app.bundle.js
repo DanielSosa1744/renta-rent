@@ -3417,6 +3417,37 @@ const sharedSpaceService = {
     return !error && Boolean(data);
   },
 
+  async getMyPlan() {
+    const ctx = getAuthenticatedContext();
+    if (!ctx.ok) {
+      return { plan: 'free', maxProperties: 1, expiresAt: null, isAdmin: false, email: '' };
+    }
+    const isAdmin = await this.checkIsAdmin();
+    if (isAdmin) {
+      return { plan: 'ilimitado', maxProperties: 999, expiresAt: null, isAdmin: true, email: ctx.user.email || '' };
+    }
+    const { data, error } = await ctx.sb
+      .from('user_plans')
+      .select('plan, max_properties, expires_at')
+      .eq('user_id', ctx.user.id)
+      .maybeSingle();
+
+    if (error || !data) {
+      return { plan: 'free', maxProperties: 1, expiresAt: null, isAdmin: false, email: ctx.user.email || '' };
+    }
+    const isExpired = Boolean(data.expires_at) && new Date(data.expires_at).getTime() < Date.now();
+    if (isExpired) {
+      return { plan: 'free', maxProperties: 1, expiresAt: data.expires_at, expired: true, isAdmin: false, email: ctx.user.email || '' };
+    }
+    return {
+      plan: data.plan || 'free',
+      maxProperties: Number(data.max_properties) || 1,
+      expiresAt: data.expires_at || null,
+      isAdmin: false,
+      email: ctx.user.email || ''
+    };
+  },
+
   async getPropertyVerification(propertyId) {
     const ctx = getAuthenticatedContext();
     if (!ctx.ok) return { ok: false, message: ctx.message };
@@ -8154,7 +8185,18 @@ function toggleCamposLargoPlazo() {
   }
 }
 
-function abrirModalPropiedad() {
+async function abrirModalPropiedad() {
+  const currentCount = propertyService.getVisibleProperties().length;
+  if (currentCount >= 1 && typeof sharedSpaceService !== 'undefined' && typeof sharedSpaceService.getMyPlan === 'function') {
+    try {
+      const planInfo = await sharedSpaceService.getMyPlan();
+      if (currentCount >= planInfo.maxProperties && typeof window.abrirModalPlanAnual === 'function') {
+        window.abrirModalPlanAnual(currentCount, planInfo.maxProperties, planInfo.email);
+        return;
+      }
+    } catch (_) {}
+  }
+
   clearFormErrors('form-propiedad');
   document.getElementById('prop-id').value = '';
   document.getElementById('prop-nombre').value = '';
@@ -11703,6 +11745,63 @@ async function renderExistingSpaceModal(space, booking, prop) {
   }
 }
 
+// ============================================================================
+// 3. MODAL PLAN ANUAL MULTI-PROPIEDAD (2 O MÁS ALOJAMIENTOS)
+// ============================================================================
+function abrirModalPlanAnual(currentCount = 1, maxAllowed = 1, userEmail = '') {
+  const emailSubject = encodeURIComponent('Activar Plan Anual Multi-Propiedad en RentaRent');
+  const emailBody = encodeURIComponent(
+    `Hola, quiero activar el Plan Anual Multi-Propiedad en RentaRent.\n` +
+    `Cuenta: ${userEmail || '(indicar correo de cuenta)'}\n` +
+    `Plan de interés: Propietario (USD 39/año) / Administrador (USD 99/año)`
+  );
+  const mailtoHref = `mailto:danielsosa15@hotmail.com?subject=${emailSubject}&body=${emailBody}`;
+
+  openSharedModal(`
+    <div class="modal-header">
+      <h3 class="modal-title">${svgIcon('shield')} Plan Anual Multi-Propiedad</h3>
+      <button class="modal-close" onclick="closeSharedModal()">&times;</button>
+    </div>
+
+    <p style="font-size:0.88rem;color:var(--text-muted);line-height:1.5;margin-bottom:0.9rem;">
+      Tu primera propiedad en <strong style="color:var(--text-main);">RentaRent</strong> es gratis y sin comisiones.
+      Actualmente tenés <strong style="color:var(--text-main);">${currentCount} alojamiento(s)</strong> (límite actual: ${maxAllowed}).
+      Para administrar <strong style="color:var(--text-main);">2 o más propiedades</strong> en la misma cuenta, elegí un abono anual:
+    </p>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0.75rem;margin-bottom:0.9rem;">
+      <div class="surface-panel" style="padding:0.95rem;border:1.5px solid var(--accent-primary);">
+        <div style="font-size:0.74rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--accent-primary);">Plan Propietario</div>
+        <div style="font-size:1.3rem;font-weight:900;color:var(--text-main);margin:4px 0;">USD 39 <span style="font-size:0.78rem;font-weight:600;color:var(--text-muted);">/ año</span></div>
+        <div style="font-size:0.8rem;color:var(--text-muted);line-height:1.4;">Hasta <strong>5 propiedades</strong> · Espacios Compartidos, iCal y contabilidad completa.</div>
+      </div>
+      <div class="surface-panel" style="padding:0.95rem;">
+        <div style="font-size:0.74rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--accent-primary);">Plan Administrador</div>
+        <div style="font-size:1.3rem;font-weight:900;color:var(--text-main);margin:4px 0;">USD 99 <span style="font-size:0.78rem;font-weight:600;color:var(--text-muted);">/ año</span></div>
+        <div style="font-size:0.8rem;color:var(--text-muted);line-height:1.4;">Hasta <strong>20 propiedades</strong> · Ideal para gestores e inmobiliarias.</div>
+      </div>
+    </div>
+
+    <div class="surface-panel" style="padding:0.85rem;margin-bottom:0.9rem;font-size:0.82rem;color:var(--text-main);display:flex;flex-direction:column;gap:0.45rem;">
+      <div>${svgIcon('check')} <strong>0% de comisión</strong> en reservas directas y Espacios Compartidos verificados.</div>
+      <div>${svgIcon('check')} <strong>1 solo pago anual</strong> (en dólares o equivalente en pesos por transferencia / Mercado Pago).</div>
+    </div>
+
+    <div style="font-size:0.8rem;color:var(--text-muted);border-left:3px solid var(--accent-primary);padding-left:0.7rem;margin-bottom:1rem;line-height:1.45;">
+      Tu alojamiento actual, sus reservas y tus Espacios Compartidos siguen funcionando normalmente sin cambios.
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:0.55rem;">
+      <a href="${mailtoHref}" class="btn btn-primary btn-full" style="text-decoration:none;">
+        ${svgIcon('send')} Solicitar activación del Plan Anual
+      </a>
+      <button type="button" class="btn btn-secondary btn-full" onclick="closeSharedModal()">
+        Seguir gratis con mi propiedad actual
+      </button>
+    </div>
+  `);
+}
+
 /* === src/ui/legacyBridge.js === */
 function registerLegacyGlobals() {
   const api = {
@@ -11759,7 +11858,7 @@ function registerLegacyGlobals() {
     abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
     agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
     // Shared Spaces & Property Verification
-    abrirVerificacionPropiedad, abrirEspacioCompartido, closeSharedModal,
+    abrirVerificacionPropiedad, abrirEspacioCompartido, closeSharedModal, abrirModalPlanAnual,
     // Settings & Billing
     renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
     renderBilling, renderBillingHistory, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,

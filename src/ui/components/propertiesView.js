@@ -293,7 +293,18 @@ export function toggleCamposLargoPlazo() {
   }
 }
 
-export function abrirModalPropiedad() {
+export async function abrirModalPropiedad() {
+  const currentCount = propertyService.getVisibleProperties().length;
+  if (currentCount >= 1 && typeof sharedSpaceService !== 'undefined' && typeof sharedSpaceService.getMyPlan === 'function') {
+    try {
+      const planInfo = await sharedSpaceService.getMyPlan();
+      if (currentCount >= planInfo.maxProperties && typeof window.abrirModalPlanAnual === 'function') {
+        window.abrirModalPlanAnual(currentCount, planInfo.maxProperties, planInfo.email);
+        return;
+      }
+    } catch (_) {}
+  }
+
   clearFormErrors('form-propiedad');
   document.getElementById('prop-id').value = '';
   document.getElementById('prop-nombre').value = '';

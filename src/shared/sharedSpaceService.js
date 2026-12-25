@@ -87,6 +87,37 @@ export const sharedSpaceService = {
     return !error && Boolean(data);
   },
 
+  async getMyPlan() {
+    const ctx = getAuthenticatedContext();
+    if (!ctx.ok) {
+      return { plan: 'free', maxProperties: 1, expiresAt: null, isAdmin: false, email: '' };
+    }
+    const isAdmin = await this.checkIsAdmin();
+    if (isAdmin) {
+      return { plan: 'ilimitado', maxProperties: 999, expiresAt: null, isAdmin: true, email: ctx.user.email || '' };
+    }
+    const { data, error } = await ctx.sb
+      .from('user_plans')
+      .select('plan, max_properties, expires_at')
+      .eq('user_id', ctx.user.id)
+      .maybeSingle();
+
+    if (error || !data) {
+      return { plan: 'free', maxProperties: 1, expiresAt: null, isAdmin: false, email: ctx.user.email || '' };
+    }
+    const isExpired = Boolean(data.expires_at) && new Date(data.expires_at).getTime() < Date.now();
+    if (isExpired) {
+      return { plan: 'free', maxProperties: 1, expiresAt: data.expires_at, expired: true, isAdmin: false, email: ctx.user.email || '' };
+    }
+    return {
+      plan: data.plan || 'free',
+      maxProperties: Number(data.max_properties) || 1,
+      expiresAt: data.expires_at || null,
+      isAdmin: false,
+      email: ctx.user.email || ''
+    };
+  },
+
   async getPropertyVerification(propertyId) {
     const ctx = getAuthenticatedContext();
     if (!ctx.ok) return { ok: false, message: ctx.message };

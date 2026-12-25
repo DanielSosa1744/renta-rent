@@ -84,7 +84,7 @@ import {
   eliminarDocumentoBilling, imprimirFacturaBilling
 } from './views/billingView.js';
 import {
-  abrirVerificacionPropiedad, abrirEspacioCompartido, closeSharedModal
+  abrirVerificacionPropiedad, abrirEspacioCompartido, closeSharedModal, abrirModalPlanAnual
 } from './components/sharedSpaceView.js';
 import { sharedSpaceService } from '../shared/sharedSpaceService.js';
 
@@ -143,7 +143,7 @@ export function registerLegacyGlobals() {
     abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
     agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
     // Shared Spaces & Property Verification
-    abrirVerificacionPropiedad, abrirEspacioCompartido, closeSharedModal,
+    abrirVerificacionPropiedad, abrirEspacioCompartido, closeSharedModal, abrirModalPlanAnual,
     // Settings & Billing
     renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
     renderBilling, renderBillingHistory, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,

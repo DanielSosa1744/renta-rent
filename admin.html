@@ -105,7 +105,12 @@
       </section>
 
       <section class="card">
-        <h2><span>Propiedades y abonados registrados</span></h2>
+        <h2><span>Abonados y Planes Anuales</span></h2>
+        <div id="subscribersList" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </section>
+
+      <section class="card">
+        <h2><span>Propiedades verificadas y solicitudes</span></h2>
         <div id="allVerifList" style="display:flex;flex-direction:column;gap:10px;"></div>
       </section>
     </div>
@@ -205,10 +210,11 @@
     }
 
     async function loadAll() {
-      const [{ data: verifs }, { data: spaces }, { data: reports }] = await Promise.all([
+      const [{ data: verifs }, { data: spaces }, { data: reports }, { data: subs }] = await Promise.all([
         sb.from('property_verifications').select('*').order('submitted_at', { ascending: false }),
         sb.from('booking_shared_spaces').select('id, status, code, property_id, guest_name, created_at').order('created_at', { ascending: false }),
-        sb.from('shared_space_reports').select('*').order('created_at', { ascending: false })
+        sb.from('shared_space_reports').select('*').order('created_at', { ascending: false }),
+        sb.rpc('admin_list_subscribers')
       ]);
 
       const allVerifs = verifs || [];
@@ -269,6 +275,36 @@
             ` : ''}
           </div>
         `).join('');
+      }
+
+      // Abonados y planes anuales
+      const sEl = document.getElementById('subscribersList');
+      const allSubs = subs || [];
+      if (allSubs.length === 0) {
+        sEl.innerHTML = '<div class="empty">Aún no hay usuarios registrados.</div>';
+      } else {
+        sEl.innerHTML = allSubs.map(u => {
+          const expTxt = u.expires_at ? `Vence: ${fmtDate(u.expires_at)}` : 'Sin vencimiento';
+          const isPaid = u.plan !== 'free';
+          return `
+            <div class="item">
+              <div class="row">
+                <div class="meta">
+                  <div><strong>${esc(u.email)}</strong></div>
+                  <div>Propiedades activas: <strong>${u.properties_count}</strong> (verificadas: ${u.verified_properties_count}) · Límite actual: <strong>${u.max_properties}</strong> · ${esc(expTxt)}</div>
+                  <div>Alta: ${fmtDate(u.created_at)} · Último acceso: ${fmtDate(u.last_sign_in_at)}</div>
+                </div>
+                <span class="pill ${isPaid ? 'approved' : 'pending'}">${esc(u.plan)}</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-primary" style="padding:6px 10px;font-size:0.76rem;" onclick="setUserPlan('${esc(u.user_id)}','propietario',5,365)">Propietario · 1 año (5 props)</button>
+                <button class="btn btn-secondary" style="padding:6px 10px;font-size:0.76rem;" onclick="setUserPlan('${esc(u.user_id)}','administrador',20,365)">Admin · 1 año (20 props)</button>
+                <button class="btn btn-secondary" style="padding:6px 10px;font-size:0.76rem;" onclick="setUserPlan('${esc(u.user_id)}','ilimitado',999,0)">Ilimitado</button>
+                <button class="btn btn-danger" style="padding:6px 10px;font-size:0.76rem;" onclick="setUserPlan('${esc(u.user_id)}','free',1,0)">Gratis (1 prop)</button>
+              </div>
+            </div>
+          `;
+        }).join('');
       }
 
       // Todas las propiedades
@@ -360,6 +396,21 @@
 
     async function resolveReport(reportId) {
       await sb.from('shared_space_reports').update({ status: 'resolved' }).eq('id', reportId);
+      await loadAll();
+    }
+
+    async function setUserPlan(userId, plan, maxProperties, days) {
+      const expiresAt = days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null;
+      const { error } = await sb
+        .from('user_plans')
+        .upsert({
+          user_id: userId,
+          plan,
+          max_properties: maxProperties,
+          expires_at: expiresAt,
+          updated_by: currentUser.id
+        }, { onConflict: 'user_id' });
+      if (error) { alert('No se pudo actualizar el plan: ' + error.message); return; }
       await loadAll();
     }
 
