@@ -4,6 +4,7 @@ import { storageService } from '../../storage/storageService.js';
 import { validarEmail, validarTelefono, validarCuit } from '../../utils/formValidators.js';
 import { mostrarAlerta, mostrarConfirmacion } from '../components/modalManager.js';
 import { poblarSelectsPropiedades } from '../components/tabRouter.js';
+import { sharedSpaceService } from '../../shared/sharedSpaceService.js';
 
 export function applyThemePreference(themePref) {
   const pref = ['light', 'dark', 'auto'].includes(themePref) ? themePref : 'dark';
@@ -158,9 +159,41 @@ export function renderSettings() {
         </label>
       </div>
     </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span style="display:inline-flex;align-items:center;gap:8px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          Accesos de la plataforma
+        </span>
+      </div>
+      <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:0.85rem;">
+        Abrí la portada pública de RentaRent o accedé a herramientas adicionales de tu cuenta.
+      </p>
+      <div style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center;">
+        <a href="index.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          Abrir Landing Page
+        </a>
+        <span id="cfg-admin-access-slot"></span>
+      </div>
+    </div>
   `;
 
   if (typeof window.refreshCustomSelects === 'function') window.refreshCustomSelects();
+
+  if (typeof sharedSpaceService !== 'undefined' && typeof sharedSpaceService.checkIsAdmin === 'function') {
+    sharedSpaceService.checkIsAdmin().then((isAdmin) => {
+      const slot = document.getElementById('cfg-admin-access-slot');
+      if (!slot || !isAdmin) return;
+      slot.innerHTML = `
+        <a href="admin.html" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+          Panel de Administración
+        </a>
+      `;
+    }).catch(() => {});
+  }
 }
 
 export function guardarConfiguracion() {

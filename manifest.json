@@ -2,7 +2,7 @@
   "name": "RentaRent - Gestión de Alquileres",
   "short_name": "RentaRent",
   "description": "Control de alquileres temporarios, reservas, gastos y rentabilidad.",
-  "start_url": "./index.html",
+  "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0A1931",

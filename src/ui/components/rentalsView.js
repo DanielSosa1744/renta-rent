@@ -105,8 +105,8 @@ export function renderReservas() {
           <details class="res-card-details"${isHighlighted ? ' open' : ''}>
             <summary class="res-card-summary">
               <div style="min-width:0; flex:1;">
-                <div class="list-card-title" style="margin-bottom:2px;">${propLabel}</div>
-                <div class="list-card-sub" style="font-weight:600; color:var(--text-main);">${b.huesped || 'Reserva sin nombre'}</div>
+                <div class="list-card-title" style="margin-bottom:2px;">${b.huesped || 'Reserva sin nombre'}</div>
+                <div class="list-card-sub" style="font-weight:600; color:var(--text-main);">${propLabel}</div>
                 <div class="list-card-sub" style="margin-top:2px;">${formatFechaAR(b.fechaEntrada)} a ${formatFechaAR(b.fechaSalida)} (${noches} noches)</div>
               </div>
               <span class="res-card-chevron" aria-hidden="true">▾</span>
@@ -132,6 +132,7 @@ export function renderReservas() {
                 </div>
               </div>
               <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem;">
+                ${b.canal === 'Directo' && b.estado !== 'cancelado' ? `<button class="btn btn-primary btn-sm" onclick="abrirEspacioCompartido('${b.id}')">Espacio Compartido</button>` : ''}
                 <button class="btn btn-secondary btn-sm" onclick="editarReserva('${b.id}')">Editar</button>
                 <button class="btn btn-secondary btn-sm" onclick="generarTicketReserva('${b.id}')">Ticket</button>
                 ${b.estado !== 'cancelado' ? `<button class="btn btn-secondary btn-sm" onclick="cancelarReserva('${b.id}')">Cancelar</button>` : ''}
@@ -641,6 +642,14 @@ export function guardarReserva(e) {
   rentalService.upsert({ id, propertyId, huesped, cantHuespedes, fechaEntrada, fechaSalida, canal, costoTotal, importeCobrado, requiereRevision });
   cerrarModal('modal-reserva');
   refreshViewsAfterBookingChange();
+
+  if (!existing && canal === 'Directo' && cloudSyncService.getUser() && typeof window.abrirEspacioCompartido === 'function') {
+    mostrarConfirmacion(
+      'Reserva directa guardada. ¿Querés abrir ahora la planilla del Espacio Compartido para enviársela al huésped?',
+      () => window.abrirEspacioCompartido(id),
+      'Espacio Compartido'
+    );
+  }
 }
 
 export function editarReserva(id) {

@@ -383,6 +383,7 @@ async function upsertBookingsWithFallback(sb, rows) {
 
 export const cloudSyncService = {
   isConfigured,
+  getClient,
   getUser() {
     return _currentUser;
   },

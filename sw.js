@@ -1,7 +1,8 @@
-const CACHE_NAME = 'rentarent-v2.86';
+const CACHE_NAME = 'rentarent-v2.87';
 const ASSETS = [
   './',
   './index.html',
+  './app.html',
   './manifest.json',
   './favicon.ico',
   './favicon.png',

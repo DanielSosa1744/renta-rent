@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
+  <title>RentaRent — Panel de Administración</title>
+  <style>
+    :root {
+      --bg-dark: #0A1931;
+      --bg-card: rgba(26, 61, 99, 0.56);
+      --bg-input: rgba(10, 25, 49, 0.85);
+      --border: rgba(179, 207, 229, 0.22);
+      --text-main: #F6FAFD;
+      --text-muted: #B3CFE5;
+      --emerald: #10b981;
+      --danger: #ef4444;
+      --gold: #FFC64F;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    body { background: #061021; color: var(--text-main); min-height: 100vh; padding-bottom: 48px; }
+    .topbar { background: rgba(10, 25, 49, 0.95); border-bottom: 1px solid var(--border); padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
+    .wrap { max-width: 1020px; margin: 24px auto; padding: 0 18px; display: flex; flex-direction: column; gap: 20px; }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .card h2 { font-size: 1.1rem; font-weight: 800; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .item { background: rgba(10, 25, 49, 0.72); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .meta { font-size: 0.84rem; color: var(--text-muted); line-height: 1.5; }
+    .meta strong { color: #fff; }
+    .pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
+    .pill.pending { background: rgba(255, 198, 79, 0.18); color: var(--gold); }
+    .pill.approved { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .pill.rejected, .pill.suspended { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 700; cursor: pointer; border: none; }
+    .btn-primary { background: var(--emerald); color: #052e1e; }
+    .btn-secondary { background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--border); }
+    .btn-danger { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .input { width: 100%; background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: #fff; font-size: 0.9rem; }
+    .video-box { background: #000; border-radius: 10px; overflow: hidden; margin-top: 6px; }
+    .video-box video { width: 100%; max-height: 360px; display: block; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .kpi { background: rgba(10, 25, 49, 0.7); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .kpi small { color: var(--text-muted); font-size: 0.76rem; display: block; }
+    .kpi strong { font-size: 1.45rem; color: #fff; display: block; margin-top: 4px; }
+    .empty { color: var(--text-muted); font-size: 0.88rem; padding: 8px 0; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 112 112">
+        <path d="M16 54 L56 18 L96 54" stroke="#B3CFE5" stroke-width="7" fill="none" stroke-linejoin="round" />
+        <path d="M26 48 V92 H86 V48" stroke="#4A7FA7" stroke-width="7" fill="none" stroke-linejoin="round" />
+        <path d="M47 92 V66 H65 V92" stroke="#50A88E" stroke-width="6.5" fill="none" stroke-linejoin="round" />
+        <rect x="49" y="42" width="14" height="14" rx="3" stroke="#FFC64F" stroke-width="5" fill="none" />
+      </svg>
+      <span>RentaRent · Administración</span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span id="adminEmailLabel" style="font-size:0.82rem;color:var(--text-muted);"></span>
+      <button id="btnRefresh" class="btn btn-secondary" style="display:none;" onclick="loadAll()">Actualizar</button>
+      <button id="btnLogout" class="btn btn-secondary" style="display:none;" onclick="doLogout()">Salir</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- LOGIN -->
+    <section id="loginPanel" class="card" style="max-width:420px;margin:40px auto;width:100%;">
+      <h2>Acceso restringido de administración</h2>
+      <p class="meta">Solo cuentas autorizadas en <code>public.admin_users</code> pueden ver verificaciones y reportes.</p>
+      <form id="loginForm" style="display:flex;flex-direction:column;gap:12px;">
+        <input id="loginEmail" type="email" class="input" placeholder="Correo administrador" required />
+        <input id="loginPass" type="password" class="input" placeholder="Contraseña" required />
+        <div id="loginErr" style="color:#fca5a5;font-size:0.83rem;display:none;"></div>
+        <button type="submit" class="btn btn-primary">Ingresar</button>
+      </form>
+    </section>
+
+    <!-- ACCESS DENIED -->
+    <section id="deniedPanel" class="card" style="display:none;max-width:520px;margin:40px auto;width:100%;">
+      <h2>Acceso denegado</h2>
+      <p class="meta">Tu cuenta no tiene permisos de administrador en Supabase.</p>
+      <div><button class="btn btn-secondary" onclick="doLogout()">Cerrar sesión</button></div>
+    </section>
+
+    <!-- DASHBOARD ADMIN -->
+    <div id="adminDashboard" style="display:none;flex-direction:column;gap:20px;">
+      <section class="kpi-grid">
+        <div class="kpi"><small>Verificaciones pendientes</small><strong id="kpiPending">0</strong></div>
+        <div class="kpi"><small>Propiedades aprobadas</small><strong id="kpiApproved">0</strong></div>
+        <div class="kpi"><small>Espacios Compartidos activos</small><strong id="kpiSpaces">0</strong></div>
+        <div class="kpi"><small>Reportes abiertos</small><strong id="kpiReports">0</strong></div>
+      </section>
+
+      <section class="card">
+        <h2><span>Cola de verificaciones pendientes</span></h2>
+        <div id="pendingList" style="display:flex;flex-direction:column;gap:12px;"></div>
+      </section>
+
+      <section class="card">
+        <h2><span>Reportes de irregularidades</span></h2>
+        <div id="reportsList" style="display:flex;flex-direction:column;gap:12px;"></div>
+      </section>
+
+      <section class="card">
+        <h2><span>Propiedades y abonados registrados</span></h2>
+        <div id="allVerifList" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/vendor/supabase.min.js"></script>
+  <script>
+    const SUPABASE_URL = 'https://cabnygodqqqscneqziie.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_hPE9Fr4K_F4aJ6Y6TvQszQ_PcUB3Z68';
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true }
+    });
+
+    let currentUser = null;
+
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function fmtDate(iso) {
+      if (!iso) return '-';
+      try { return new Date(iso).toLocaleString('es-AR'); } catch (_) { return iso; }
+    }
+
+    async function init() {
+      const { data } = await sb.auth.getUser();
+      currentUser = data?.user || null;
+      await evaluateAccess();
+    }
+
+    async function evaluateAccess() {
+      const loginPanel = document.getElementById('loginPanel');
+      const deniedPanel = document.getElementById('deniedPanel');
+      const dash = document.getElementById('adminDashboard');
+      const btnRefresh = document.getElementById('btnRefresh');
+      const btnLogout = document.getElementById('btnLogout');
+      const emailLbl = document.getElementById('adminEmailLabel');
+
+      if (!currentUser) {
+        loginPanel.style.display = 'flex';
+        deniedPanel.style.display = 'none';
+        dash.style.display = 'none';
+        btnRefresh.style.display = 'none';
+        btnLogout.style.display = 'none';
+        emailLbl.textContent = '';
+        return;
+      }
+
+      emailLbl.textContent = currentUser.email || '';
+      btnLogout.style.display = 'inline-flex';
+
+      const { data: adminRow } = await sb
+        .from('admin_users')
+        .select('user_id')
+        .eq('user_id', currentUser.id)
+        .maybeSingle();
+
+      if (!adminRow) {
+        loginPanel.style.display = 'none';
+        deniedPanel.style.display = 'flex';
+        dash.style.display = 'none';
+        btnRefresh.style.display = 'none';
+        return;
+      }
+
+      loginPanel.style.display = 'none';
+      deniedPanel.style.display = 'none';
+      dash.style.display = 'flex';
+      btnRefresh.style.display = 'inline-flex';
+      await loadAll();
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('loginErr');
+      errEl.style.display = 'none';
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: document.getElementById('loginEmail').value.trim(),
+        password: document.getElementById('loginPass').value
+      });
+      if (error) {
+        errEl.textContent = error.message;
+        errEl.style.display = 'block';
+        return;
+      }
+      currentUser = data.user;
+      await evaluateAccess();
+    });
+
+    async function doLogout() {
+      await sb.auth.signOut();
+      currentUser = null;
+      await evaluateAccess();
+    }
+
+    async function loadAll() {
+      const [{ data: verifs }, { data: spaces }, { data: reports }] = await Promise.all([
+        sb.from('property_verifications').select('*').order('submitted_at', { ascending: false }),
+        sb.from('booking_shared_spaces').select('id, status, code, property_id, guest_name, created_at').order('created_at', { ascending: false }),
+        sb.from('shared_space_reports').select('*').order('created_at', { ascending: false })
+      ]);
+
+      const allVerifs = verifs || [];
+      const pending = allVerifs.filter(v => v.status === 'pending');
+      const approved = allVerifs.filter(v => v.status === 'approved');
+      const openReports = (reports || []).filter(r => r.status === 'open');
+
+      document.getElementById('kpiPending').textContent = pending.length;
+      document.getElementById('kpiApproved').textContent = approved.length;
+      document.getElementById('kpiSpaces').textContent = (spaces || []).length;
+      document.getElementById('kpiReports').textContent = openReports.length;
+
+      // Cola pendientes
+      const pEl = document.getElementById('pendingList');
+      if (pending.length === 0) {
+        pEl.innerHTML = '<div class="empty">No hay verificaciones pendientes.</div>';
+      } else {
+        pEl.innerHTML = pending.map((v, idx) => `
+          <div class="item">
+            <div class="row">
+              <div class="meta">
+                <div><strong>${esc(v.owner_full_name)}</strong> · CUIT: <strong>${esc(v.owner_cuit)}</strong> · WA: ${esc(v.owner_whatsapp)}</div>
+                <div>Banco: <strong>${esc(v.bank_name)}</strong> · Alias/CBU: <strong>${esc(v.bank_alias_or_cbu)}</strong></div>
+                <div>Zona: ${esc(v.public_location_label)} · Código del día: <strong style="color:var(--gold);">${esc(v.verification_code)}</strong></div>
+                <div>Enviado: ${fmtDate(v.submitted_at)}</div>
+              </div>
+              <span class="pill pending">Pendiente</span>
+            </div>
+            <div id="vid-slot-${idx}"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${v.verification_video_path ? `<button class="btn btn-secondary" onclick="loadVideo('${esc(v.verification_video_path)}', 'vid-slot-${idx}')">Ver video privado</button>` : '<span class="meta">Sin video adjunto</span>'}
+              <button class="btn btn-primary" onclick="approveVerif('${esc(v.user_id)}','${esc(v.property_id)}','${esc(v.verification_video_path || '')}')">Aprobar y eliminar video</button>
+              <button class="btn btn-danger" onclick="rejectVerif('${esc(v.user_id)}','${esc(v.property_id)}')">Rechazar</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Reportes
+      const rEl = document.getElementById('reportsList');
+      if (!reports || reports.length === 0) {
+        rEl.innerHTML = '<div class="empty">No hay reportes registrados.</div>';
+      } else {
+        rEl.innerHTML = reports.map(r => `
+          <div class="item">
+            <div class="row">
+              <div class="meta">
+                <div><strong>Motivo:</strong> ${esc(r.reason)}</div>
+                <div>Contacto informante: ${esc(r.reporter_contact || 'No indicado')} · Fecha: ${fmtDate(r.created_at)}</div>
+              </div>
+              <span class="pill ${r.status === 'open' ? 'suspended' : 'approved'}">${esc(r.status)}</span>
+            </div>
+            ${r.status === 'open' ? `
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-danger" onclick="suspendSpace('${esc(r.space_id)}','${esc(r.owner_user_id)}','${esc(r.property_id)}',${r.id})">Suspender espacio y propiedad</button>
+                <button class="btn btn-secondary" onclick="resolveReport(${r.id})">Marcar resuelto</button>
+              </div>
+            ` : ''}
+          </div>
+        `).join('');
+      }
+
+      // Todas las propiedades
+      const aEl = document.getElementById('allVerifList');
+      if (allVerifs.length === 0) {
+        aEl.innerHTML = '<div class="empty">Aún no hay propiedades verificadas ni solicitadas.</div>';
+      } else {
+        aEl.innerHTML = allVerifs.map(v => `
+          <div class="item">
+            <div class="row">
+              <div class="meta">
+                <strong>${esc(v.owner_full_name)}</strong> · ${esc(v.public_location_label || v.property_id)} · Alias: <strong>${esc(v.bank_alias_or_cbu)}</strong>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="pill ${esc(v.status)}">${esc(v.status)}</span>
+                ${v.status === 'approved' ? `<button class="btn btn-danger" style="padding:5px 10px;font-size:0.76rem;" onclick="suspendProperty('${esc(v.user_id)}','${esc(v.property_id)}')">Suspender</button>` : ''}
+              </div>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    async function loadVideo(path, slotId) {
+      const slot = document.getElementById(slotId);
+      if (!slot) return;
+      slot.innerHTML = '<div class="meta">Generando enlace temporal...</div>';
+      const { data, error } = await sb.storage.from('verification-videos').createSignedUrl(path, 300);
+      if (error || !data?.signedUrl) {
+        slot.innerHTML = '<div class="meta" style="color:#fca5a5;">No se pudo cargar el video.</div>';
+        return;
+      }
+      slot.innerHTML = `<div class="video-box"><video controls src="${esc(data.signedUrl)}"></video></div>`;
+    }
+
+    async function approveVerif(userId, propId, videoPath) {
+      const nowISO = new Date().toISOString();
+      const { error } = await sb
+        .from('property_verifications')
+        .update({
+          status: 'approved',
+          verified_at: nowISO,
+          reviewed_at: nowISO,
+          reviewed_by: currentUser.id,
+          rejection_reason: '',
+          verification_video_path: null
+        })
+        .eq('user_id', userId)
+        .eq('property_id', propId);
+
+      if (error) { alert('Error al aprobar: ' + error.message); return; }
+      if (videoPath) {
+        await sb.storage.from('verification-videos').remove([videoPath]);
+      }
+      await loadAll();
+    }
+
+    async function rejectVerif(userId, propId) {
+      const reason = prompt('Motivo del rechazo (lo verá el propietario):');
+      if (reason === null) return;
+      const nowISO = new Date().toISOString();
+      const { error } = await sb
+        .from('property_verifications')
+        .update({
+          status: 'rejected',
+          reviewed_at: nowISO,
+          reviewed_by: currentUser.id,
+          rejection_reason: reason.trim() || 'Revisá los datos y volvé a enviar el video.'
+        })
+        .eq('user_id', userId)
+        .eq('property_id', propId);
+      if (error) { alert('Error al rechazar: ' + error.message); return; }
+      await loadAll();
+    }
+
+    async function suspendProperty(userId, propId) {
+      if (!confirm('¿Suspender preventivamente los Espacios Compartidos de esta propiedad?')) return;
+      await sb.from('property_verifications').update({ status: 'suspended', reviewed_at: new Date().toISOString(), reviewed_by: currentUser.id }).eq('user_id', userId).eq('property_id', propId);
+      await loadAll();
+    }
+
+    async function suspendSpace(spaceId, userId, propId, reportId) {
+      if (!confirm('¿Suspender este Espacio Compartido y la propiedad asociada?')) return;
+      await sb.from('booking_shared_spaces').update({ status: 'suspendida', revoked_at: new Date().toISOString() }).eq('id', spaceId);
+      await sb.from('property_verifications').update({ status: 'suspended', reviewed_at: new Date().toISOString(), reviewed_by: currentUser.id }).eq('user_id', userId).eq('property_id', propId);
+      await sb.from('shared_space_reports').update({ status: 'resolved' }).eq('id', reportId);
+      await loadAll();
+    }
+
+    async function resolveReport(reportId) {
+      await sb.from('shared_space_reports').update({ status: 'resolved' }).eq('id', reportId);
+      await loadAll();
+    }
+
+    init();
+  </script>
+</body>
+</html>

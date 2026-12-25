@@ -83,6 +83,10 @@ import {
   descargarImagenBilling, descargarDocumentoBilling, duplicarDocumentoBilling,
   eliminarDocumentoBilling, imprimirFacturaBilling
 } from './views/billingView.js';
+import {
+  abrirVerificacionPropiedad, abrirEspacioCompartido, closeSharedModal
+} from './components/sharedSpaceView.js';
+import { sharedSpaceService } from '../shared/sharedSpaceService.js';
 
 export function registerLegacyGlobals() {
   const api = {
@@ -138,6 +142,8 @@ export function registerLegacyGlobals() {
     sincronizarNubeManual, cerrarSesionCloud,
     abrirModalIcalSync, renderIcalSyncPanel, copiarUrlExportIcal,
     agregarFeedIcal, sincronizarIcalPropiedad, eliminarFeedIcal,
+    // Shared Spaces & Property Verification
+    abrirVerificacionPropiedad, abrirEspacioCompartido, closeSharedModal,
     // Settings & Billing
     renderSettings, applyThemePreference, guardarConfiguracion, exportarBackupOffline, importarBackupOffline,
     renderBilling, renderBillingHistory, refreshBillingLivePreview, toggleSenaBillingRow, precargarDocumentoDesdeReserva,

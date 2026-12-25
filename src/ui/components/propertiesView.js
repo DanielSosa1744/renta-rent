@@ -46,8 +46,9 @@ export function renderReservasPropiedad() {
           <div style="font-weight:700;font-size:0.88rem;color:var(--text-main);">${b.huesped || 'Reserva sin nombre'}</div>
           <div style="font-size:0.75rem;color:var(--text-muted);">${formatFechaAR(b.fechaEntrada)} → ${formatFechaAR(b.fechaSalida)} (${noches}n) • ${b.canal}</div>
         </div>
-        <div style="display:flex; align-items:center; gap:0.45rem;">
+        <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
           <span style="font-weight:800;color:var(--accent-primary);font-size:0.9rem;">${fmtMonto(b.importeCobrado)}</span>
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.55rem; font-size:0.76rem;" onclick="event.stopPropagation(); cerrarModal('modal-prop-detalle'); irAReservaDesdeDashboard('${b.id}');">Ver reserva</button>
           <button type="button" class="btn btn-secondary btn-sm" style="padding:0.15rem 0.45rem;" title="Generar ticket" onclick="event.stopPropagation(); cerrarModal('modal-prop-detalle'); switchTab('billing'); precargarDocumentoDesdeReserva('${b.id}');">🧾</button>
         </div>
       </div>
@@ -100,7 +101,8 @@ export function renderPropiedades() {
           <div class="profit-row"><span>Gastos Acumulados:</span> <span style="color:var(--color-expense);">-${fmtMonto(totalGas)}</span></div>
           <div class="profit-row net"><span>Ganancia Histórica Neta:</span> <span>${fmtMonto(neto)}</span></div>
         </div>
-        <div style="display:flex; justify-content:flex-end; gap:0.4rem; margin-top:0.4rem;">
+        <div style="display:flex; justify-content:flex-end; gap:0.4rem; flex-wrap:wrap; margin-top:0.4rem;">
+          ${p.modalidad !== 'largo_plazo' ? `<button class="btn btn-secondary btn-sm" onclick="abrirVerificacionPropiedad('${p.id}')">Espacio Compartido</button>` : ''}
           <button class="btn btn-secondary btn-sm" onclick="editarPropiedad('${p.id}')">Editar</button>
           <button class="btn btn-danger btn-sm" onclick="eliminarPropiedad('${p.id}')">Archivar</button>
         </div>
