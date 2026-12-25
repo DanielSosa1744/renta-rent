@@ -16,6 +16,21 @@
   <meta property="og:description" content="Espacio compartido con propiedades verificadas, titularidad bancaria clara y gestión completa de alquileres temporarios." />
   <meta property="og:image" content="https://renta-rent-gilt.vercel.app/icon-512.png" />
   <title>RentaRent — La medianera justa. Somos vecinos.</title>
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        if (params.get('landing') === '1') return;
+        var isStandalone =
+          (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+          window.navigator.standalone === true ||
+          document.referrer.indexOf('android-app://') !== -1;
+        if (isStandalone) {
+          window.location.replace('./app.html');
+        }
+      } catch (_) {}
+    })();
+  </script>
   <style>
     :root {
       --bg-dark: #1B446D;

@@ -171,7 +171,7 @@ export function renderSettings() {
         Abrí la portada pública de RentaRent o accedé a herramientas adicionales de tu cuenta.
       </p>
       <div style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center;">
-        <a href="index.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
+        <a href="index.html?landing=1" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           Abrir Landing Page
         </a>
