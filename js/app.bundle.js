@@ -419,9 +419,12 @@ function buildInvoiceHtml(doc, settings = {}) {
 
   const mesPagoHtml = (doc.modalidad === 'largo_plazo' && doc.cuotaNumero && doc.cuotaTotal)
     ? (() => {
+        const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
         const raw = String(doc.mesLabel || (String(doc.concepto || '').match(/\b(\d{4}-\d{2})\b/)?.[1]) || String(doc.fechaEmision || '').substring(0, 7)).trim();
         const m = raw.match(/^(\d{4})-(\d{2})/);
-        return m ? `${m[2]}/${m[1]}` : raw;
+        if (!m) return raw;
+        const nombre = meses[parseInt(m[2], 10) - 1];
+        return nombre ? `${nombre} ${m[1]}` : `${m[2]}/${m[1]}`;
       })()
     : '';
 
@@ -3724,10 +3727,20 @@ const sharedSpaceService = {
 const DOCUMENT_TYPES = ['Ticket', 'Presupuesto', 'Factura', 'Recibo', 'Comprobante interno'];
 const DOCUMENT_STATES = ['Emitido', 'Pagado', 'Pendiente', 'Anulado'];
 
+const MESES_NOMBRES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+];
+
 function formatMesAnio(mesStr) {
   const s = String(mesStr || '').trim();
   const m = s.match(/^(\d{4})-(\d{2})/);
-  if (m) return `${m[2]}/${m[1]}`;
+  if (m) {
+    const idx = parseInt(m[2], 10) - 1;
+    const nombre = MESES_NOMBRES[idx];
+    if (nombre) return `${nombre} ${m[1]}`;
+    return `${m[2]}/${m[1]}`;
+  }
   return s;
 }
 

@@ -9,10 +9,20 @@ import { fmtMonto } from '../utils/currencyUtils.js';
 export const DOCUMENT_TYPES = ['Ticket', 'Presupuesto', 'Factura', 'Recibo', 'Comprobante interno'];
 export const DOCUMENT_STATES = ['Emitido', 'Pagado', 'Pendiente', 'Anulado'];
 
+const MESES_NOMBRES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+];
+
 function formatMesAnio(mesStr) {
   const s = String(mesStr || '').trim();
   const m = s.match(/^(\d{4})-(\d{2})/);
-  if (m) return `${m[2]}/${m[1]}`;
+  if (m) {
+    const idx = parseInt(m[2], 10) - 1;
+    const nombre = MESES_NOMBRES[idx];
+    if (nombre) return `${nombre} ${m[1]}`;
+    return `${m[2]}/${m[1]}`;
+  }
   return s;
 }
 
