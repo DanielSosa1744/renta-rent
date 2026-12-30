@@ -25,6 +25,14 @@ export function buildInvoiceHtml(doc, settings = {}) {
   const estadoLabel = esReembolso && doc.estado !== 'Anulado' ? 'Reembolsado' : (doc.estado || 'Emitido');
   const montoLinea = esReembolso ? `-${fmtMonto(total)}` : fmtMonto(total);
 
+  const mesPagoHtml = (doc.modalidad === 'largo_plazo' && doc.cuotaNumero && doc.cuotaTotal)
+    ? (() => {
+        const raw = String(doc.mesLabel || (String(doc.concepto || '').match(/\b(\d{4}-\d{2})\b/)?.[1]) || String(doc.fechaEmision || '').substring(0, 7)).trim();
+        const m = raw.match(/^(\d{4})-(\d{2})/);
+        return m ? `${m[2]}/${m[1]}` : raw;
+      })()
+    : '';
+
   const stayRow = (doc.bookingId && doc.fechaEntrada && doc.fechaSalida)
     ? `<div><span>Estadía:</span> <strong>${formatFechaAR(doc.fechaEntrada)} al ${formatFechaAR(doc.fechaSalida)}</strong></div>`
     : '';
@@ -55,7 +63,7 @@ export function buildInvoiceHtml(doc, settings = {}) {
         <div><span>${doc.modalidad === 'largo_plazo' ? 'Inquilino:' : 'Cliente / Huésped:'}</span> <strong>${esc(doc.cliente || 'Consumidor Final')}</strong>${doc.clienteDni ? ` <span style="color:#475569;">(DNI ${esc(doc.clienteDni)})</span>` : ''}</div>
         <div><span>Estado:</span> <strong>${esc(estadoLabel)}</strong></div>
         ${doc.propiedadNombre ? `<div><span>${doc.modalidad === 'largo_plazo' ? 'Inmueble:' : 'Alojamiento:'}</span> <strong>${esc(doc.propiedadNombre)}</strong></div>` : ''}
-        ${(doc.cuotaNumero && doc.cuotaTotal) ? `<div><span>Mes de pago:</span> <strong>${esc(doc.cuotaNumero)}/${esc(doc.cuotaTotal)}</strong></div>` : (doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : '')}
+        ${mesPagoHtml ? `<div><span>Pago correspondiente a mes:</span> <strong>${esc(mesPagoHtml)}</strong></div>` : (doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : '')}
         ${stayRow}
       </div>
 

@@ -14,7 +14,7 @@ import { cerrarModal, mostrarAlerta, mostrarConfirmacion } from './modalManager.
 import { switchTab, renderIfActive, poblarSelectsPropiedades } from './tabRouter.js';
 import { renderDashboard } from './dashboardView.js';
 import { renderFinanzasModulo } from './financeTableView.js';
-import { renderGraficoDashboard, renderReporte } from './reportsView.js';
+import { renderGraficoDashboard } from './reportsView.js';
 
 export function renderReservas() {
   const listEl = document.getElementById('reservas-list');
@@ -577,7 +577,6 @@ function refreshViewsAfterBookingChange() {
   renderIfActive('reservas', renderReservas);
   renderIfActive('finanzas', renderFinanzasModulo);
   renderIfActive('graficos', renderGraficoDashboard);
-  renderIfActive('reportes', renderReporte);
 
   const propModal = document.getElementById('modal-prop-detalle');
   if (propModal && propModal.classList.contains('open')) {

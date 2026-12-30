@@ -9,6 +9,13 @@ import { fmtMonto } from '../utils/currencyUtils.js';
 export const DOCUMENT_TYPES = ['Ticket', 'Presupuesto', 'Factura', 'Recibo', 'Comprobante interno'];
 export const DOCUMENT_STATES = ['Emitido', 'Pagado', 'Pendiente', 'Anulado'];
 
+function formatMesAnio(mesStr) {
+  const s = String(mesStr || '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})/);
+  if (m) return `${m[2]}/${m[1]}`;
+  return s;
+}
+
 export const billingService = {
   getAll() {
     return Array.isArray(AppState.billingDocuments) ? AppState.billingDocuments : [];
@@ -93,6 +100,27 @@ export const billingService = {
     };
   },
 
+  isLongTermMonthlyPayment(pg, prop) {
+    if (!pg) return false;
+    const nota = String(pg.nota || '').trim();
+    if (/^(Depósito|Deposito|Adicional|Anticipo|Seña|Sena)/i.test(nota)) {
+      return false;
+    }
+    const valorMensual = Number(prop?.valorMensual || 0);
+    if (valorMensual > 0) {
+      const monto = Number(pg.monto || 0);
+      if (Math.abs(monto - valorMensual) > 0.01) {
+        return false;
+      }
+    }
+    return true;
+  },
+
+  countLongTermMonthlyPayments(prop) {
+    const pagos = Array.isArray(prop?.pagosMensuales) ? prop.pagosMensuales : [];
+    return pagos.filter(pg => this.isLongTermMonthlyPayment(pg, prop)).length;
+  },
+
   buildDraftFromLongTerm(propId, pagoId = null) {
     const p = AppState.properties.find(x => x.id === propId);
     if (!p) return null;
@@ -100,26 +128,28 @@ export const billingService = {
     const cuotaTotal = Math.max(1, Number(p.mesesContrato || ((p.aniosContrato || 2) * 12) || 24));
     const pagos = Array.isArray(p.pagosMensuales) ? [...p.pagosMensuales] : [];
     const sortedAsc = pagos.sort((a, b) => (a.mes || '').localeCompare(b.mes || ''));
+    const pagosMensualesValidos = sortedAsc.filter(pg => this.isLongTermMonthlyPayment(pg, p));
 
-    let cuotaNumero = Math.min(cuotaTotal, sortedAsc.length + 1);
+    let cuotaNumero = Math.min(cuotaTotal, pagosMensualesValidos.length + 1);
     let importe = Number(p.valorMensual || 0);
     let mesLabel = toLocalISO().substring(0, 7);
     let estado = 'Emitido';
-    let concepto = `Alquiler ${mesLabel}`;
+    let concepto = `Alquiler ${cuotaNumero}/${cuotaTotal}`;
 
     if (pagoId) {
-      const idx = sortedAsc.findIndex(pg => pg.id === pagoId);
-      if (idx !== -1) {
-        const pg = sortedAsc[idx];
-        cuotaNumero = Math.min(cuotaTotal, idx + 1);
+      const pg = sortedAsc.find(x => x.id === pagoId);
+      if (pg) {
         importe = Number(pg.monto || p.valorMensual || 0);
         mesLabel = pg.mes || mesLabel;
         estado = 'Pagado';
-        if (pg.nota && /^(Depósito|Adicional)/i.test(pg.nota)) {
-          cuotaNumero = 0;
-          concepto = pg.nota;
+        const esNotaNoMensual = Boolean(pg.nota && /^(Depósito|Deposito|Adicional|Anticipo|Seña|Sena)/i.test(pg.nota.trim()));
+        if (this.isLongTermMonthlyPayment(pg, p)) {
+          const idxMensual = pagosMensualesValidos.findIndex(x => x.id === pagoId);
+          cuotaNumero = Math.min(cuotaTotal, (idxMensual !== -1 ? idxMensual : pagosMensualesValidos.length) + 1);
+          concepto = `Alquiler ${cuotaNumero}/${cuotaTotal}`;
         } else {
-          concepto = `Alquiler ${mesLabel}`;
+          cuotaNumero = 0;
+          concepto = esNotaNoMensual ? pg.nota : `Alquiler ${mesLabel}`;
         }
       }
     }
@@ -224,7 +254,9 @@ export const billingService = {
         ? (tituloBase === 'TICKET' ? 'COMPROBANTE DE REEMBOLSO' : `${tituloBase} - REEMBOLSO`)
         : tituloBase;
       const esLP = doc.modalidad === 'largo_plazo';
-      const cuotaLine = (doc.cuotaNumero && doc.cuotaTotal) ? `Mes de pago: ${doc.cuotaNumero}/${doc.cuotaTotal}` : null;
+      const mesPagoRaw = doc.mesLabel || (String(doc.concepto || '').match(/\b(\d{4}-\d{2})\b/)?.[1]) || String(doc.fechaEmision || '').substring(0, 7);
+      const mesPagoFmt = (esLP && doc.cuotaNumero && doc.cuotaTotal) ? formatMesAnio(mesPagoRaw) : '';
+      const cuotaLine = mesPagoFmt ? `Pago correspondiente a mes: ${mesPagoFmt}` : null;
       const adminLines = ticketService.obtenerLineasAdminTicket();
       const estadoLine = esReembolso && doc.estado !== 'Anulado' ? 'Reembolsado' : (doc.estado || 'Emitido');
       return [
@@ -357,6 +389,7 @@ export const billingService = {
       modalidad,
       cuotaNumero: Number(data.cuotaNumero || 0),
       cuotaTotal: Number(data.cuotaTotal || 0),
+      mesLabel: data.mesLabel || '',
       clienteDni: data.clienteDni || '',
       propiedadNombre: data.propiedadNombre || '',
       propiedadDireccion: data.propiedadDireccion || '',

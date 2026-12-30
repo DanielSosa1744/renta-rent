@@ -8,6 +8,19 @@ import { fmtMonto } from '../../utils/currencyUtils.js';
 
 const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
+let _lastMovimientosEst = [];
+let _movSortCol = 'fecha';
+let _movSortDir = 'desc';
+
+function escHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function destroyCharts() {
   if (AppState.ui.chartDashInstance) {
     AppState.ui.chartDashInstance.destroy();
@@ -122,7 +135,7 @@ export function renderGraficoDashboard() {
   AppState.properties.forEach(p => {
     propertyService.getAllMonthlyPayments(p).forEach(pg => {
       if (isMonthlyPaymentInRange(pg, rango.desde, rango.hasta)) {
-        pagosLPPeriodo.push(pg);
+        pagosLPPeriodo.push({ ...pg, _propertyId: pg.propertyId || p.id, _propertyNombre: p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre });
       }
     });
   });
@@ -174,6 +187,84 @@ export function renderGraficoDashboard() {
     `;
   }
 
+  const propMap = new Map(AppState.properties.map(p => [p.id, p]));
+  const movRows = [];
+
+  reservasPeriodo.forEach(b => {
+    const p = propMap.get(b.propertyId);
+    const propNombre = p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'Propiedad';
+    const huesped = b.huesped || 'Huésped';
+    const fechas = (b.fechaEntrada && b.fechaSalida) ? `${formatFechaAR(b.fechaEntrada)} al ${formatFechaAR(b.fechaSalida)}` : '';
+    movRows.push({
+      fecha: b.fechaEntrada || '',
+      tipo: 'Ingreso',
+      origen: `Reserva (${b.canal || 'Directo'})`,
+      propiedad: propNombre,
+      concepto: fechas ? `${huesped} • ${fechas}` : huesped,
+      monto: Number(b.importeCobrado || 0)
+    });
+  });
+
+  pagosLPPeriodo.forEach(pg => {
+    const p = propMap.get(pg._propertyId);
+    const propNombre = pg._propertyNombre || (p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'Propiedad LP');
+    const effDate = getMonthlyPaymentEffectiveDate(pg);
+    const detalle = [pg.mes ? `Período ${pg.mes}` : '', pg.nota || ''].filter(Boolean).join(' • ') || 'Cobro mensual';
+    movRows.push({
+      fecha: effDate,
+      tipo: 'Ingreso',
+      origen: 'Contrato LP',
+      propiedad: propNombre,
+      concepto: detalle,
+      monto: Number(pg.monto || 0)
+    });
+  });
+
+  docsAdicionalesPeriodo.forEach(d => {
+    const p = d.propertyId ? propMap.get(d.propertyId) : null;
+    const propNombre = d.propiedadNombre || (p ? p.nombre : 'Manual');
+    const detalle = [d.cliente || '', d.concepto || ''].filter(Boolean).join(' • ') || `${d.tipo || 'Comprobante'} #${d.numero || ''}`;
+    movRows.push({
+      fecha: d.fechaEmision || '',
+      tipo: 'Ingreso',
+      origen: `${d.tipo || 'Ticket'} adicional`,
+      propiedad: propNombre,
+      concepto: detalle,
+      monto: getDocMonto(d)
+    });
+  });
+
+  reembolsosTempPeriodo.forEach(d => {
+    const p = d.propertyId ? propMap.get(d.propertyId) : null;
+    const propNombre = d.propiedadNombre || (p ? p.nombre : 'Manual');
+    const detalle = [d.cliente || '', d.concepto || ''].filter(Boolean).join(' • ') || `Reembolso #${d.numero || ''}`;
+    movRows.push({
+      fecha: d.fechaEmision || '',
+      tipo: 'Gasto',
+      origen: 'Reembolso',
+      propiedad: propNombre,
+      concepto: detalle,
+      monto: billingService.getRefundAmount(d)
+    });
+  });
+
+  gastosPeriodo.forEach(e => {
+    const p = e.propertyId ? propMap.get(e.propertyId) : null;
+    const propNombre = p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'General';
+    movRows.push({
+      fecha: e.fecha || '',
+      tipo: 'Gasto',
+      origen: e.categoria || 'Gasto',
+      propiedad: propNombre,
+      concepto: e.descripcion || e.categoria || 'Gasto registrado',
+      monto: Number(e.importe || 0)
+    });
+  });
+
+  _lastMovimientosEst = movRows;
+  renderTablaMovimientosEstadisticas();
+  renderBillingHistory();
+
   const noticeEl = document.getElementById('est-offline-notice');
   if (typeof window.Chart === 'undefined') {
     cargarChartJS()
@@ -184,7 +275,7 @@ export function renderGraficoDashboard() {
       .catch(() => {
         if (noticeEl) {
           noticeEl.style.display = 'block';
-          noticeEl.innerHTML = '<div class="empty-state" style="padding:1rem;">No se pudo cargar la librería gráfica offline en este entorno. Los totales numéricos se muestran arriba.</div>';
+          noticeEl.innerHTML = '<div class="empty-state" style="padding:1rem;">No se pudo cargar la librería gráfica offline en este entorno. Los totales y las tablas se muestran debajo.</div>';
         }
       });
     return;
@@ -198,7 +289,7 @@ export function renderGraficoDashboard() {
   const gridColor = isLight ? 'rgba(32, 55, 59, 0.1)' : 'rgba(255, 255, 255, 0.08)';
   const legendColor = isLight ? '#0f172a' : '#F6FAFD';
 
-  // 1. Ingresos vs Gastos (Barras agrupadas)
+  // Ingresos vs Gastos (Barras agrupadas)
   const buckets = buildTimeBuckets(rango.desde, rango.hasta, rango.dias);
   const ingBuckets = new Array(buckets.length).fill(0);
   const gasBuckets = new Array(buckets.length).fill(0);
@@ -250,97 +341,86 @@ export function renderGraficoDashboard() {
       }
     });
   }
+}
 
-  // 2. Contractuales vs Reservas Temporarias (Pastel / Dona)
-  const ctx2 = document.getElementById('chartModalidad');
-  if (ctx2) {
-    const hasModData = ingContractual > 0 || ingTemporario > 0;
-    AppState.ui.chartInstances.modalidad = new window.Chart(ctx2, {
-      type: 'doughnut',
-      data: {
-        labels: hasModData ? ['Contratos Largo Plazo', 'Reservas Temporarias'] : ['Sin ingresos en el período'],
-        datasets: [{
-          data: hasModData ? [ingContractual, ingTemporario] : [1],
-          backgroundColor: hasModData
-            ? [isLight ? '#d97706' : '#f59e0b', isLight ? '#0284c7' : '#38bdf8']
-            : [isLight ? '#cbd5e1' : 'rgba(148,163,184,0.25)'],
-          borderColor: isLight ? '#ffffff' : '#0A1931',
-          borderWidth: 2
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        plugins: {
-          legend: { position: 'bottom', labels: { color: legendColor, font: { size: 11, weight: '700' } } },
-          tooltip: {
-            callbacks: {
-              label: (ctx) => {
-                if (!hasModData) return 'Sin datos';
-                const val = ctx.raw || 0;
-                const pct = ingTotal > 0 ? ((val / ingTotal) * 100).toFixed(1) : '0.0';
-                return `${ctx.label}: ${fmtMonto(val)} (${pct}%)`;
-              }
-            }
-          }
-        }
-      }
-    });
+export function ordenarMovimientosEstPor(col) {
+  if (_movSortCol === col) {
+    _movSortDir = _movSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    _movSortCol = col;
+    _movSortDir = col === 'fecha' || col === 'monto' ? 'desc' : 'asc';
+  }
+  renderTablaMovimientosEstadisticas();
+}
+
+export function renderTablaMovimientosEstadisticas() {
+  const tbody = document.getElementById('est-movimientos-tbody');
+  const totEl = document.getElementById('est-movimientos-totales');
+  const countEl = document.getElementById('est-movimientos-count');
+  if (!tbody) return;
+
+  const q = (document.getElementById('est-mov-search')?.value || '').trim().toLowerCase();
+  const tipoFiltro = document.getElementById('est-mov-tipo')?.value || '';
+
+  let rows = _lastMovimientosEst.slice();
+  if (tipoFiltro) {
+    rows = rows.filter(r => r.tipo === tipoFiltro);
+  }
+  if (q) {
+    rows = rows.filter(r =>
+      `${r.fecha} ${formatFechaAR(r.fecha)} ${r.tipo} ${r.origen} ${r.propiedad} ${r.concepto}`.toLowerCase().includes(q)
+    );
   }
 
-  // 3. Popularidad por Canal de Reserva (Barras)
-  const ctx3 = document.getElementById('chartCanales');
-  if (ctx3) {
-    const canales = ['Airbnb', 'Booking', 'Vrbo', 'Directo', 'Otro'];
-    const countMap = new Map(canales.map(c => [c, 0]));
-    const amountMap = new Map(canales.map(c => [c, 0]));
-    reservasPeriodo.forEach(b => {
-      const ch = canales.includes(b.canal) ? b.canal : 'Otro';
-      countMap.set(ch, (countMap.get(ch) || 0) + 1);
-      amountMap.set(ch, (amountMap.get(ch) || 0) + (b.importeCobrado || 0));
-    });
+  rows.sort((a, b) => {
+    const va = a[_movSortCol];
+    const vb = b[_movSortCol];
+    const cmp = (typeof va === 'number' && typeof vb === 'number')
+      ? (va - vb)
+      : String(va || '').localeCompare(String(vb || ''));
+    return _movSortDir === 'asc' ? cmp : -cmp;
+  });
 
-    AppState.ui.chartInstances.canales = new window.Chart(ctx3, {
-      type: 'bar',
-      data: {
-        labels: canales,
-        datasets: [{
-          label: 'Cantidad de Reservas',
-          data: canales.map(c => countMap.get(c) || 0),
-          backgroundColor: ['#ff5a5f', '#3b82f6', '#06b6d4', '#8b5cf6', '#64748b'],
-          borderRadius: 6
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        plugins: {
-          legend: { labels: { color: legendColor, font: { size: 11, weight: '700' } } },
-          tooltip: {
-            callbacks: {
-              afterLabel: (ctx) => `Ingresos: ${fmtMonto(amountMap.get(ctx.label) || 0)}`
-            }
-          }
-        },
-        scales: {
-          x: { ticks: { color: tickColor }, grid: { display: false } },
-          y: {
-            beginAtZero: true,
-            ticks: { color: tickColor, precision: 0 },
-            grid: { color: gridColor }
-          }
-        }
-      }
-    });
+  if (countEl) {
+    countEl.textContent = `${rows.length} mov.`;
   }
-  renderBillingHistory();
+
+  const sumIng = rows.filter(r => r.tipo === 'Ingreso').reduce((s, r) => s + r.monto, 0);
+  const sumGas = rows.filter(r => r.tipo === 'Gasto').reduce((s, r) => s + r.monto, 0);
+  const sumNeto = sumIng - sumGas;
+  if (totEl) {
+    totEl.innerHTML = `Movimientos: <strong>${rows.length}</strong> | Ingresos: <strong style="color:var(--color-income);">${fmtMonto(sumIng)}</strong> | Gastos/Reembolsos: <strong style="color:var(--color-expense);">-${fmtMonto(sumGas)}</strong> | Neto: <strong style="color:var(--accent-primary);">${fmtMonto(sumNeto)}</strong>`;
+  }
+
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1rem;">Sin movimientos para el período y filtros seleccionados.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map(r => {
+    const esIngreso = r.tipo === 'Ingreso';
+    const montoColor = esIngreso ? 'var(--color-income)' : 'var(--color-expense)';
+    const montoTxt = esIngreso ? fmtMonto(r.monto) : `-${fmtMonto(r.monto)}`;
+    const badgeColor = esIngreso ? 'var(--color-income)' : 'var(--color-expense)';
+    return `
+      <tr>
+        <td>${escHtml(formatFechaAR(r.fecha))}</td>
+        <td><span class="status-badge" style="font-size:0.68rem; color:${badgeColor};">${escHtml(r.tipo)}</span></td>
+        <td>${escHtml(r.origen)}</td>
+        <td>${escHtml(r.propiedad)}</td>
+        <td>${escHtml(r.concepto)}</td>
+        <td style="text-align:right; font-weight:700; color:${montoColor};">${escHtml(montoTxt)}</td>
+      </tr>
+    `;
+  }).join('');
 }
 
 export function renderReporte() {
-  const anio = document.getElementById('rep-anio').value || new Date().getFullYear().toString();
-  const propId = document.getElementById('rep-prop').value;
+  const anioEl = document.getElementById('rep-anio');
+  const propEl = document.getElementById('rep-prop');
+  if (!anioEl || !propEl) return;
+  const anio = anioEl.value || new Date().getFullYear().toString();
+  const propId = propEl.value;
 
   let bList = AppState.bookings.filter(b => b.estado !== 'cancelado' && b.fechaEntrada.startsWith(anio));
   let eList = AppState.expenses.filter(e => e.fecha.startsWith(anio));

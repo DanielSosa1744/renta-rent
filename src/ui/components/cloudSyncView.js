@@ -10,7 +10,7 @@ import { renderReservas, renderCalendarioPropiedad, onCambioPropiedadReserva, ab
 import { renderContratosTab } from './contractsListView.js';
 import { renderGastos } from './expensesView.js';
 import { renderFinanzasModulo } from './financeTableView.js';
-import { renderGraficoDashboard, renderReporte } from './reportsView.js';
+import { renderGraficoDashboard } from './reportsView.js';
 
 let _authMode = 'login';
 
@@ -25,7 +25,6 @@ export function refreshAllViewsAfterCloudSync() {
   renderIfActive('gastos', renderGastos);
   renderIfActive('finanzas', renderFinanzasModulo);
   renderIfActive('graficos', renderGraficoDashboard);
-  renderIfActive('reportes', renderReporte);
 
   const propModal = document.getElementById('modal-prop-detalle');
   if (propModal && propModal.classList.contains('open')) {

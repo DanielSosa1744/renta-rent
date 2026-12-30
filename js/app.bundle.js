@@ -417,6 +417,14 @@ function buildInvoiceHtml(doc, settings = {}) {
   const estadoLabel = esReembolso && doc.estado !== 'Anulado' ? 'Reembolsado' : (doc.estado || 'Emitido');
   const montoLinea = esReembolso ? `-${fmtMonto(total)}` : fmtMonto(total);
 
+  const mesPagoHtml = (doc.modalidad === 'largo_plazo' && doc.cuotaNumero && doc.cuotaTotal)
+    ? (() => {
+        const raw = String(doc.mesLabel || (String(doc.concepto || '').match(/\b(\d{4}-\d{2})\b/)?.[1]) || String(doc.fechaEmision || '').substring(0, 7)).trim();
+        const m = raw.match(/^(\d{4})-(\d{2})/);
+        return m ? `${m[2]}/${m[1]}` : raw;
+      })()
+    : '';
+
   const stayRow = (doc.bookingId && doc.fechaEntrada && doc.fechaSalida)
     ? `<div><span>Estadía:</span> <strong>${formatFechaAR(doc.fechaEntrada)} al ${formatFechaAR(doc.fechaSalida)}</strong></div>`
     : '';
@@ -447,7 +455,7 @@ function buildInvoiceHtml(doc, settings = {}) {
         <div><span>${doc.modalidad === 'largo_plazo' ? 'Inquilino:' : 'Cliente / Huésped:'}</span> <strong>${esc(doc.cliente || 'Consumidor Final')}</strong>${doc.clienteDni ? ` <span style="color:#475569;">(DNI ${esc(doc.clienteDni)})</span>` : ''}</div>
         <div><span>Estado:</span> <strong>${esc(estadoLabel)}</strong></div>
         ${doc.propiedadNombre ? `<div><span>${doc.modalidad === 'largo_plazo' ? 'Inmueble:' : 'Alojamiento:'}</span> <strong>${esc(doc.propiedadNombre)}</strong></div>` : ''}
-        ${(doc.cuotaNumero && doc.cuotaTotal) ? `<div><span>Mes de pago:</span> <strong>${esc(doc.cuotaNumero)}/${esc(doc.cuotaTotal)}</strong></div>` : (doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : '')}
+        ${mesPagoHtml ? `<div><span>Pago correspondiente a mes:</span> <strong>${esc(mesPagoHtml)}</strong></div>` : (doc.canal ? `<div><span>Canal:</span> <strong>${esc(doc.canal)}</strong></div>` : '')}
         ${stayRow}
       </div>
 
@@ -3716,6 +3724,13 @@ const sharedSpaceService = {
 const DOCUMENT_TYPES = ['Ticket', 'Presupuesto', 'Factura', 'Recibo', 'Comprobante interno'];
 const DOCUMENT_STATES = ['Emitido', 'Pagado', 'Pendiente', 'Anulado'];
 
+function formatMesAnio(mesStr) {
+  const s = String(mesStr || '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})/);
+  if (m) return `${m[2]}/${m[1]}`;
+  return s;
+}
+
 const billingService = {
   getAll() {
     return Array.isArray(AppState.billingDocuments) ? AppState.billingDocuments : [];
@@ -3800,6 +3815,27 @@ const billingService = {
     };
   },
 
+  isLongTermMonthlyPayment(pg, prop) {
+    if (!pg) return false;
+    const nota = String(pg.nota || '').trim();
+    if (/^(Depósito|Deposito|Adicional|Anticipo|Seña|Sena)/i.test(nota)) {
+      return false;
+    }
+    const valorMensual = Number(prop?.valorMensual || 0);
+    if (valorMensual > 0) {
+      const monto = Number(pg.monto || 0);
+      if (Math.abs(monto - valorMensual) > 0.01) {
+        return false;
+      }
+    }
+    return true;
+  },
+
+  countLongTermMonthlyPayments(prop) {
+    const pagos = Array.isArray(prop?.pagosMensuales) ? prop.pagosMensuales : [];
+    return pagos.filter(pg => this.isLongTermMonthlyPayment(pg, prop)).length;
+  },
+
   buildDraftFromLongTerm(propId, pagoId = null) {
     const p = AppState.properties.find(x => x.id === propId);
     if (!p) return null;
@@ -3807,26 +3843,28 @@ const billingService = {
     const cuotaTotal = Math.max(1, Number(p.mesesContrato || ((p.aniosContrato || 2) * 12) || 24));
     const pagos = Array.isArray(p.pagosMensuales) ? [...p.pagosMensuales] : [];
     const sortedAsc = pagos.sort((a, b) => (a.mes || '').localeCompare(b.mes || ''));
+    const pagosMensualesValidos = sortedAsc.filter(pg => this.isLongTermMonthlyPayment(pg, p));
 
-    let cuotaNumero = Math.min(cuotaTotal, sortedAsc.length + 1);
+    let cuotaNumero = Math.min(cuotaTotal, pagosMensualesValidos.length + 1);
     let importe = Number(p.valorMensual || 0);
     let mesLabel = toLocalISO().substring(0, 7);
     let estado = 'Emitido';
-    let concepto = `Alquiler ${mesLabel}`;
+    let concepto = `Alquiler ${cuotaNumero}/${cuotaTotal}`;
 
     if (pagoId) {
-      const idx = sortedAsc.findIndex(pg => pg.id === pagoId);
-      if (idx !== -1) {
-        const pg = sortedAsc[idx];
-        cuotaNumero = Math.min(cuotaTotal, idx + 1);
+      const pg = sortedAsc.find(x => x.id === pagoId);
+      if (pg) {
         importe = Number(pg.monto || p.valorMensual || 0);
         mesLabel = pg.mes || mesLabel;
         estado = 'Pagado';
-        if (pg.nota && /^(Depósito|Adicional)/i.test(pg.nota)) {
-          cuotaNumero = 0;
-          concepto = pg.nota;
+        const esNotaNoMensual = Boolean(pg.nota && /^(Depósito|Deposito|Adicional|Anticipo|Seña|Sena)/i.test(pg.nota.trim()));
+        if (this.isLongTermMonthlyPayment(pg, p)) {
+          const idxMensual = pagosMensualesValidos.findIndex(x => x.id === pagoId);
+          cuotaNumero = Math.min(cuotaTotal, (idxMensual !== -1 ? idxMensual : pagosMensualesValidos.length) + 1);
+          concepto = `Alquiler ${cuotaNumero}/${cuotaTotal}`;
         } else {
-          concepto = `Alquiler ${mesLabel}`;
+          cuotaNumero = 0;
+          concepto = esNotaNoMensual ? pg.nota : `Alquiler ${mesLabel}`;
         }
       }
     }
@@ -3931,7 +3969,9 @@ const billingService = {
         ? (tituloBase === 'TICKET' ? 'COMPROBANTE DE REEMBOLSO' : `${tituloBase} - REEMBOLSO`)
         : tituloBase;
       const esLP = doc.modalidad === 'largo_plazo';
-      const cuotaLine = (doc.cuotaNumero && doc.cuotaTotal) ? `Mes de pago: ${doc.cuotaNumero}/${doc.cuotaTotal}` : null;
+      const mesPagoRaw = doc.mesLabel || (String(doc.concepto || '').match(/\b(\d{4}-\d{2})\b/)?.[1]) || String(doc.fechaEmision || '').substring(0, 7);
+      const mesPagoFmt = (esLP && doc.cuotaNumero && doc.cuotaTotal) ? formatMesAnio(mesPagoRaw) : '';
+      const cuotaLine = mesPagoFmt ? `Pago correspondiente a mes: ${mesPagoFmt}` : null;
       const adminLines = ticketService.obtenerLineasAdminTicket();
       const estadoLine = esReembolso && doc.estado !== 'Anulado' ? 'Reembolsado' : (doc.estado || 'Emitido');
       return [
@@ -4064,6 +4104,7 @@ const billingService = {
       modalidad,
       cuotaNumero: Number(data.cuotaNumero || 0),
       cuotaTotal: Number(data.cuotaTotal || 0),
+      mesLabel: data.mesLabel || '',
       clienteDni: data.clienteDni || '',
       propiedadNombre: data.propiedadNombre || '',
       propiedadDireccion: data.propiedadDireccion || '',
@@ -6183,6 +6224,19 @@ function eliminarGasto(id) {
 /* === src/ui/components/reportsView.js === */
 const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
+let _lastMovimientosEst = [];
+let _movSortCol = 'fecha';
+let _movSortDir = 'desc';
+
+function escHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function destroyCharts() {
   if (AppState.ui.chartDashInstance) {
     AppState.ui.chartDashInstance.destroy();
@@ -6297,7 +6351,7 @@ function renderGraficoDashboard() {
   AppState.properties.forEach(p => {
     propertyService.getAllMonthlyPayments(p).forEach(pg => {
       if (isMonthlyPaymentInRange(pg, rango.desde, rango.hasta)) {
-        pagosLPPeriodo.push(pg);
+        pagosLPPeriodo.push({ ...pg, _propertyId: pg.propertyId || p.id, _propertyNombre: p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre });
       }
     });
   });
@@ -6349,6 +6403,84 @@ function renderGraficoDashboard() {
     `;
   }
 
+  const propMap = new Map(AppState.properties.map(p => [p.id, p]));
+  const movRows = [];
+
+  reservasPeriodo.forEach(b => {
+    const p = propMap.get(b.propertyId);
+    const propNombre = p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'Propiedad';
+    const huesped = b.huesped || 'Huésped';
+    const fechas = (b.fechaEntrada && b.fechaSalida) ? `${formatFechaAR(b.fechaEntrada)} al ${formatFechaAR(b.fechaSalida)}` : '';
+    movRows.push({
+      fecha: b.fechaEntrada || '',
+      tipo: 'Ingreso',
+      origen: `Reserva (${b.canal || 'Directo'})`,
+      propiedad: propNombre,
+      concepto: fechas ? `${huesped} • ${fechas}` : huesped,
+      monto: Number(b.importeCobrado || 0)
+    });
+  });
+
+  pagosLPPeriodo.forEach(pg => {
+    const p = propMap.get(pg._propertyId);
+    const propNombre = pg._propertyNombre || (p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'Propiedad LP');
+    const effDate = getMonthlyPaymentEffectiveDate(pg);
+    const detalle = [pg.mes ? `Período ${pg.mes}` : '', pg.nota || ''].filter(Boolean).join(' • ') || 'Cobro mensual';
+    movRows.push({
+      fecha: effDate,
+      tipo: 'Ingreso',
+      origen: 'Contrato LP',
+      propiedad: propNombre,
+      concepto: detalle,
+      monto: Number(pg.monto || 0)
+    });
+  });
+
+  docsAdicionalesPeriodo.forEach(d => {
+    const p = d.propertyId ? propMap.get(d.propertyId) : null;
+    const propNombre = d.propiedadNombre || (p ? p.nombre : 'Manual');
+    const detalle = [d.cliente || '', d.concepto || ''].filter(Boolean).join(' • ') || `${d.tipo || 'Comprobante'} #${d.numero || ''}`;
+    movRows.push({
+      fecha: d.fechaEmision || '',
+      tipo: 'Ingreso',
+      origen: `${d.tipo || 'Ticket'} adicional`,
+      propiedad: propNombre,
+      concepto: detalle,
+      monto: getDocMonto(d)
+    });
+  });
+
+  reembolsosTempPeriodo.forEach(d => {
+    const p = d.propertyId ? propMap.get(d.propertyId) : null;
+    const propNombre = d.propiedadNombre || (p ? p.nombre : 'Manual');
+    const detalle = [d.cliente || '', d.concepto || ''].filter(Boolean).join(' • ') || `Reembolso #${d.numero || ''}`;
+    movRows.push({
+      fecha: d.fechaEmision || '',
+      tipo: 'Gasto',
+      origen: 'Reembolso',
+      propiedad: propNombre,
+      concepto: detalle,
+      monto: billingService.getRefundAmount(d)
+    });
+  });
+
+  gastosPeriodo.forEach(e => {
+    const p = e.propertyId ? propMap.get(e.propertyId) : null;
+    const propNombre = p ? (p.estadoOperativo === 'archivado' ? `${p.nombre} (Archivado)` : p.nombre) : 'General';
+    movRows.push({
+      fecha: e.fecha || '',
+      tipo: 'Gasto',
+      origen: e.categoria || 'Gasto',
+      propiedad: propNombre,
+      concepto: e.descripcion || e.categoria || 'Gasto registrado',
+      monto: Number(e.importe || 0)
+    });
+  });
+
+  _lastMovimientosEst = movRows;
+  renderTablaMovimientosEstadisticas();
+  renderBillingHistory();
+
   const noticeEl = document.getElementById('est-offline-notice');
   if (typeof window.Chart === 'undefined') {
     cargarChartJS()
@@ -6359,7 +6491,7 @@ function renderGraficoDashboard() {
       .catch(() => {
         if (noticeEl) {
           noticeEl.style.display = 'block';
-          noticeEl.innerHTML = '<div class="empty-state" style="padding:1rem;">No se pudo cargar la librería gráfica offline en este entorno. Los totales numéricos se muestran arriba.</div>';
+          noticeEl.innerHTML = '<div class="empty-state" style="padding:1rem;">No se pudo cargar la librería gráfica offline en este entorno. Los totales y las tablas se muestran debajo.</div>';
         }
       });
     return;
@@ -6373,7 +6505,7 @@ function renderGraficoDashboard() {
   const gridColor = isLight ? 'rgba(32, 55, 59, 0.1)' : 'rgba(255, 255, 255, 0.08)';
   const legendColor = isLight ? '#0f172a' : '#F6FAFD';
 
-  // 1. Ingresos vs Gastos (Barras agrupadas)
+  // Ingresos vs Gastos (Barras agrupadas)
   const buckets = buildTimeBuckets(rango.desde, rango.hasta, rango.dias);
   const ingBuckets = new Array(buckets.length).fill(0);
   const gasBuckets = new Array(buckets.length).fill(0);
@@ -6425,97 +6557,86 @@ function renderGraficoDashboard() {
       }
     });
   }
+}
 
-  // 2. Contractuales vs Reservas Temporarias (Pastel / Dona)
-  const ctx2 = document.getElementById('chartModalidad');
-  if (ctx2) {
-    const hasModData = ingContractual > 0 || ingTemporario > 0;
-    AppState.ui.chartInstances.modalidad = new window.Chart(ctx2, {
-      type: 'doughnut',
-      data: {
-        labels: hasModData ? ['Contratos Largo Plazo', 'Reservas Temporarias'] : ['Sin ingresos en el período'],
-        datasets: [{
-          data: hasModData ? [ingContractual, ingTemporario] : [1],
-          backgroundColor: hasModData
-            ? [isLight ? '#d97706' : '#f59e0b', isLight ? '#0284c7' : '#38bdf8']
-            : [isLight ? '#cbd5e1' : 'rgba(148,163,184,0.25)'],
-          borderColor: isLight ? '#ffffff' : '#0A1931',
-          borderWidth: 2
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        plugins: {
-          legend: { position: 'bottom', labels: { color: legendColor, font: { size: 11, weight: '700' } } },
-          tooltip: {
-            callbacks: {
-              label: (ctx) => {
-                if (!hasModData) return 'Sin datos';
-                const val = ctx.raw || 0;
-                const pct = ingTotal > 0 ? ((val / ingTotal) * 100).toFixed(1) : '0.0';
-                return `${ctx.label}: ${fmtMonto(val)} (${pct}%)`;
-              }
-            }
-          }
-        }
-      }
-    });
+function ordenarMovimientosEstPor(col) {
+  if (_movSortCol === col) {
+    _movSortDir = _movSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    _movSortCol = col;
+    _movSortDir = col === 'fecha' || col === 'monto' ? 'desc' : 'asc';
+  }
+  renderTablaMovimientosEstadisticas();
+}
+
+function renderTablaMovimientosEstadisticas() {
+  const tbody = document.getElementById('est-movimientos-tbody');
+  const totEl = document.getElementById('est-movimientos-totales');
+  const countEl = document.getElementById('est-movimientos-count');
+  if (!tbody) return;
+
+  const q = (document.getElementById('est-mov-search')?.value || '').trim().toLowerCase();
+  const tipoFiltro = document.getElementById('est-mov-tipo')?.value || '';
+
+  let rows = _lastMovimientosEst.slice();
+  if (tipoFiltro) {
+    rows = rows.filter(r => r.tipo === tipoFiltro);
+  }
+  if (q) {
+    rows = rows.filter(r =>
+      `${r.fecha} ${formatFechaAR(r.fecha)} ${r.tipo} ${r.origen} ${r.propiedad} ${r.concepto}`.toLowerCase().includes(q)
+    );
   }
 
-  // 3. Popularidad por Canal de Reserva (Barras)
-  const ctx3 = document.getElementById('chartCanales');
-  if (ctx3) {
-    const canales = ['Airbnb', 'Booking', 'Vrbo', 'Directo', 'Otro'];
-    const countMap = new Map(canales.map(c => [c, 0]));
-    const amountMap = new Map(canales.map(c => [c, 0]));
-    reservasPeriodo.forEach(b => {
-      const ch = canales.includes(b.canal) ? b.canal : 'Otro';
-      countMap.set(ch, (countMap.get(ch) || 0) + 1);
-      amountMap.set(ch, (amountMap.get(ch) || 0) + (b.importeCobrado || 0));
-    });
+  rows.sort((a, b) => {
+    const va = a[_movSortCol];
+    const vb = b[_movSortCol];
+    const cmp = (typeof va === 'number' && typeof vb === 'number')
+      ? (va - vb)
+      : String(va || '').localeCompare(String(vb || ''));
+    return _movSortDir === 'asc' ? cmp : -cmp;
+  });
 
-    AppState.ui.chartInstances.canales = new window.Chart(ctx3, {
-      type: 'bar',
-      data: {
-        labels: canales,
-        datasets: [{
-          label: 'Cantidad de Reservas',
-          data: canales.map(c => countMap.get(c) || 0),
-          backgroundColor: ['#ff5a5f', '#3b82f6', '#06b6d4', '#8b5cf6', '#64748b'],
-          borderRadius: 6
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        plugins: {
-          legend: { labels: { color: legendColor, font: { size: 11, weight: '700' } } },
-          tooltip: {
-            callbacks: {
-              afterLabel: (ctx) => `Ingresos: ${fmtMonto(amountMap.get(ctx.label) || 0)}`
-            }
-          }
-        },
-        scales: {
-          x: { ticks: { color: tickColor }, grid: { display: false } },
-          y: {
-            beginAtZero: true,
-            ticks: { color: tickColor, precision: 0 },
-            grid: { color: gridColor }
-          }
-        }
-      }
-    });
+  if (countEl) {
+    countEl.textContent = `${rows.length} mov.`;
   }
-  renderBillingHistory();
+
+  const sumIng = rows.filter(r => r.tipo === 'Ingreso').reduce((s, r) => s + r.monto, 0);
+  const sumGas = rows.filter(r => r.tipo === 'Gasto').reduce((s, r) => s + r.monto, 0);
+  const sumNeto = sumIng - sumGas;
+  if (totEl) {
+    totEl.innerHTML = `Movimientos: <strong>${rows.length}</strong> | Ingresos: <strong style="color:var(--color-income);">${fmtMonto(sumIng)}</strong> | Gastos/Reembolsos: <strong style="color:var(--color-expense);">-${fmtMonto(sumGas)}</strong> | Neto: <strong style="color:var(--accent-primary);">${fmtMonto(sumNeto)}</strong>`;
+  }
+
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1rem;">Sin movimientos para el período y filtros seleccionados.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map(r => {
+    const esIngreso = r.tipo === 'Ingreso';
+    const montoColor = esIngreso ? 'var(--color-income)' : 'var(--color-expense)';
+    const montoTxt = esIngreso ? fmtMonto(r.monto) : `-${fmtMonto(r.monto)}`;
+    const badgeColor = esIngreso ? 'var(--color-income)' : 'var(--color-expense)';
+    return `
+      <tr>
+        <td>${escHtml(formatFechaAR(r.fecha))}</td>
+        <td><span class="status-badge" style="font-size:0.68rem; color:${badgeColor};">${escHtml(r.tipo)}</span></td>
+        <td>${escHtml(r.origen)}</td>
+        <td>${escHtml(r.propiedad)}</td>
+        <td>${escHtml(r.concepto)}</td>
+        <td style="text-align:right; font-weight:700; color:${montoColor};">${escHtml(montoTxt)}</td>
+      </tr>
+    `;
+  }).join('');
 }
 
 function renderReporte() {
-  const anio = document.getElementById('rep-anio').value || new Date().getFullYear().toString();
-  const propId = document.getElementById('rep-prop').value;
+  const anioEl = document.getElementById('rep-anio');
+  const propEl = document.getElementById('rep-prop');
+  if (!anioEl || !propEl) return;
+  const anio = anioEl.value || new Date().getFullYear().toString();
+  const propId = propEl.value;
 
   let bList = AppState.bookings.filter(b => b.estado !== 'cancelado' && b.fechaEntrada.startsWith(anio));
   let eList = AppState.expenses.filter(e => e.fecha.startsWith(anio));
@@ -7141,7 +7262,6 @@ function refreshViewsAfterBookingChange() {
   renderIfActive('reservas', renderReservas);
   renderIfActive('finanzas', renderFinanzasModulo);
   renderIfActive('graficos', renderGraficoDashboard);
-  renderIfActive('reportes', renderReporte);
 
   const propModal = document.getElementById('modal-prop-detalle');
   if (propModal && propModal.classList.contains('open')) {
@@ -9544,7 +9664,6 @@ function refreshAllViewsAfterCloudSync() {
   renderIfActive('gastos', renderGastos);
   renderIfActive('finanzas', renderFinanzasModulo);
   renderIfActive('graficos', renderGraficoDashboard);
-  renderIfActive('reportes', renderReporte);
 
   const propModal = document.getElementById('modal-prop-detalle');
   if (propModal && propModal.classList.contains('open')) {
@@ -10298,6 +10417,7 @@ function readFormDraft() {
     modalidad: document.getElementById('bill-modalidad')?.value || '',
     cuotaNumero: Number(document.getElementById('bill-cuota-num')?.value || 0),
     cuotaTotal: Number(document.getElementById('bill-cuota-total')?.value || 0),
+    mesLabel: document.getElementById('bill-lp-mes-label')?.value || '',
     clienteDni: document.getElementById('bill-cliente-dni')?.value || ''
   };
 }
@@ -10336,9 +10456,65 @@ function abrirModalTicketBilling(docId, lpContext = null) {
   if (modal) modal.classList.add('open');
 }
 
+function escBillingHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderBillingHistory() {
   const histRoot = document.getElementById('billing-history-root');
   if (!histRoot) return;
+
+  if (!document.getElementById('billing-history-pane')) {
+    histRoot.innerHTML = `
+      <div id="billing-history-pane" class="card">
+        <div class="card-title">
+          <span id="bill-history-title">🧾 Historial de Tickets y Comprobantes</span>
+        </div>
+        <div class="form-row" style="margin-bottom:0.75rem;">
+          <div class="form-group" style="margin-bottom:0; flex:2;">
+            <input type="text" id="bill-filter-search" class="form-control" placeholder="Buscar por número, cliente, alojamiento o concepto..." oninput="renderBillingHistory()" />
+          </div>
+          <div class="form-group" style="margin-bottom:0; flex:1; min-width:130px;">
+            <select id="bill-filter-tipo" class="form-control" onchange="renderBillingHistory()">
+              <option value="">Todos los tipos</option>
+              ${DOCUMENT_TYPES.map(t => `<option value="${escBillingHtml(t)}">${escBillingHtml(t)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0; flex:1; min-width:130px;">
+            <select id="bill-filter-estado" class="form-control" onchange="renderBillingHistory()">
+              <option value="">Todos los estados</option>
+              ${DOCUMENT_STATES.map(s => `<option value="${escBillingHtml(s)}">${escBillingHtml(s)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div id="bill-history-summary" style="font-size:0.82rem; margin-bottom:0.65rem; color:var(--text-muted);"></div>
+        <div class="excel-table-wrap">
+          <table class="excel-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>N°</th>
+                <th>Tipo</th>
+                <th>Estado</th>
+                <th>Cliente</th>
+                <th>Alojamiento</th>
+                <th>Concepto</th>
+                <th>Origen</th>
+                <th style="text-align:right;">Importe</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="bill-history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
 
   const docs = billingService.getAll();
   const fTipo = document.getElementById('bill-filter-tipo')?.value || '';
@@ -10349,67 +10525,69 @@ function renderBillingHistory() {
     if (fTipo && d.tipo !== fTipo) return false;
     if (fEstado && d.estado !== fEstado) return false;
     if (fSearch) {
-      const hay = `${d.numero} ${d.cliente} ${d.propiedadNombre} ${d.concepto || ''}`.toLowerCase();
+      const hay = `${d.numero || ''} ${d.cliente || ''} ${d.propiedadNombre || ''} ${d.concepto || ''} ${d.tipo || ''} ${d.estado || ''}`.toLowerCase();
       if (!hay.includes(fSearch)) return false;
     }
     return true;
   });
 
-  histRoot.innerHTML = `
-    <div id="billing-history-pane" class="card">
-      <div class="card-title">
-        <span>🧾 Historial Documental (${filtered.length})</span>
-      </div>
-      <div class="form-row" style="margin-bottom:0.85rem;">
-        <div class="form-group">
-          <input type="text" id="bill-filter-search" class="form-control" placeholder="Buscar por número, cliente o alojamiento..." value="${fSearch.replace(/"/g, '&quot;')}" oninput="renderBillingHistory()" />
-        </div>
-        <div class="form-group">
-          <select id="bill-filter-tipo" class="form-control" onchange="renderBillingHistory()">
-            <option value="">Todos los tipos</option>
-            ${DOCUMENT_TYPES.map(t => `<option value="${t}" ${fTipo === t ? 'selected' : ''}>${t}</option>`).join('')}
-          </select>
-        </div>
-        <div class="form-group">
-          <select id="bill-filter-estado" class="form-control" onchange="renderBillingHistory()">
-            <option value="">Todos los estados</option>
-            ${DOCUMENT_STATES.map(s => `<option value="${s}" ${fEstado === s ? 'selected' : ''}>${s}</option>`).join('')}
-          </select>
-        </div>
-      </div>
+  const titleEl = document.getElementById('bill-history-title');
+  if (titleEl) {
+    titleEl.textContent = `🧾 Historial de Tickets y Comprobantes (${filtered.length})`;
+  }
 
-      <div class="item-list">
-        ${filtered.length === 0
-          ? '<div class="empty-state">No hay documentos emitidos aún.</div>'
-          : filtered.map(d => {
-            const esReembolso = billingService.isRefund(d);
-            const montoTxt = esReembolso ? `-${fmtMonto(d.importe)}` : fmtMonto(d.importe);
-            const badgeHtml = esReembolso
-              ? (d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem; color:var(--color-expense, #ef4444);">Reembolso</span>' : '<span class="status-badge" style="font-size:0.68rem;">Reembolso</span>')
-              : (d.bookingId ? '<span class="status-badge" style="font-size:0.68rem;">Reserva</span>' : (d.tipo !== 'Presupuesto' && d.estado !== 'Anulado' ? '<span class="status-badge" style="font-size:0.68rem;">Contabilizado</span>' : ''));
-            return `
-            <div class="list-card">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; flex-wrap:wrap;">
-                <div>
-                  <div class="list-card-title">${d.tipo} #${d.numero} • ${d.cliente}</div>
-                  <div class="list-card-sub">${formatFechaAR(d.fechaEmision)} • ${d.propiedadNombre || 'Manual'} • <strong${esReembolso ? ' style="color:var(--color-expense, #ef4444);"' : ''}>${montoTxt}</strong> ${badgeHtml}</div>
-                </div>
-                <span class="status-badge">${esReembolso && d.estado !== 'Anulado' ? 'Reembolsado' : d.estado}</span>
-              </div>
-              <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.6rem; justify-content:flex-end;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="verDocumentoBilling('${d.id}')">Ver</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="imprimirFacturaBilling('${d.id}')">🖨️ Factura</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="editarDocumentoBilling('${d.id}')">Editar</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="duplicarDocumentoBilling('${d.id}')">Duplicar</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="descargarDocumentoBilling('${d.id}')">Descargar</button>
-                <button type="button" class="btn btn-danger btn-sm" onclick="eliminarDocumentoBilling('${d.id}')">Eliminar</button>
-              </div>
-            </div>
-          `;
-          }).join('')}
-      </div>
-    </div>
-  `;
+  const summaryEl = document.getElementById('bill-history-summary');
+  if (summaryEl) {
+    const totalComprobantes = filtered
+      .filter(d => !billingService.isRefund(d) && d.estado !== 'Anulado')
+      .reduce((s, d) => s + Number(d.importe || 0), 0);
+    const totalReembolsos = filtered
+      .filter(d => billingService.isRefund(d) && d.estado !== 'Anulado')
+      .reduce((s, d) => s + Number(d.importe || 0), 0);
+    summaryEl.innerHTML = `Documentos: <strong>${filtered.length}</strong> | Total emitido: <strong style="color:var(--color-income);">${fmtMonto(totalComprobantes)}</strong>${totalReembolsos > 0 ? ` | Reembolsos: <strong style="color:var(--color-expense);">-${fmtMonto(totalReembolsos)}</strong>` : ''}`;
+  }
+
+  const tbody = document.getElementById('bill-history-tbody');
+  if (!tbody) return;
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:1rem;">No hay documentos emitidos para los filtros seleccionados.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(d => {
+    const esReembolso = billingService.isRefund(d);
+    const montoTxt = esReembolso ? `-${fmtMonto(d.importe)}` : fmtMonto(d.importe);
+    const montoStyle = esReembolso ? 'color:var(--color-expense, #ef4444); font-weight:700;' : 'font-weight:700;';
+    const estadoTxt = esReembolso && d.estado !== 'Anulado' ? 'Reembolsado' : (d.estado || '-');
+    const origenTxt = esReembolso
+      ? 'Reembolso'
+      : (d.bookingId ? 'Reserva' : (d.tipo !== 'Presupuesto' && d.estado !== 'Anulado' ? 'Contabilizado' : 'Manual'));
+    const safeId = escBillingHtml(d.id);
+    return `
+      <tr>
+        <td>${escBillingHtml(formatFechaAR(d.fechaEmision))}</td>
+        <td>#${escBillingHtml(d.numero || '')}</td>
+        <td>${escBillingHtml(d.tipo || '-')}</td>
+        <td><span class="status-badge" style="font-size:0.68rem;${esReembolso && d.estado !== 'Anulado' ? ' color:var(--color-expense, #ef4444);' : ''}">${escBillingHtml(estadoTxt)}</span></td>
+        <td>${escBillingHtml(d.cliente || '-')}</td>
+        <td>${escBillingHtml(d.propiedadNombre || 'Manual')}</td>
+        <td style="max-width:220px; overflow:hidden; text-overflow:ellipsis;" title="${escBillingHtml(d.concepto || '')}">${escBillingHtml(d.concepto || '-')}</td>
+        <td><span class="status-badge" style="font-size:0.68rem;${esReembolso ? ' color:var(--color-expense, #ef4444);' : ''}">${escBillingHtml(origenTxt)}</span></td>
+        <td style="text-align:right; ${montoStyle}">${escBillingHtml(montoTxt)}</td>
+        <td>
+          <div style="display:flex; gap:0.25rem; flex-wrap:nowrap;">
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem; font-size:0.7rem;" onclick="verDocumentoBilling('${safeId}')" title="Ver comprobante">Ver</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem; font-size:0.7rem;" onclick="imprimirFacturaBilling('${safeId}')" title="Imprimir factura">🖨️</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem; font-size:0.7rem;" onclick="editarDocumentoBilling('${safeId}')" title="Editar">Editar</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem; font-size:0.7rem;" onclick="duplicarDocumentoBilling('${safeId}')" title="Duplicar">Dup.</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:0.2rem 0.45rem; font-size:0.7rem;" onclick="descargarDocumentoBilling('${safeId}')" title="Descargar PNG">⬇️</button>
+            <button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem; font-size:0.7rem;" onclick="eliminarDocumentoBilling('${safeId}')" title="Eliminar">X</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
 function renderBilling() {
@@ -10445,7 +10623,7 @@ function renderBilling() {
               ${propertiesLP.length > 0 ? `<optgroup label="Alquileres Largo Plazo">
                 ${propertiesLP.map(p => {
                   const totalM = p.mesesContrato || ((p.aniosContrato || 2) * 12) || 24;
-                  const proxM = Math.min(totalM, (Array.isArray(p.pagosMensuales) ? p.pagosMensuales.length : 0) + 1);
+                  const proxM = Math.min(totalM, billingService.countLongTermMonthlyPayments(p) + 1);
                   return `<option value="lp:${p.id}">${p.inquilinoNombre || 'Inquilino'} • ${p.nombre} (Mes ${proxM}/${totalM})</option>`;
                 }).join('')}
               </optgroup>` : ''}
@@ -10771,10 +10949,11 @@ function onCambioTipoConceptoLP() {
 
   if (mesCol) mesCol.style.display = tipo === 'mensual' ? 'block' : 'none';
   if (tipo === 'mensual') {
-    const num = Math.max(1, parseInt(numInp?.value || '1', 10) || 1);
+    const tot = Math.max(1, Number(document.getElementById('bill-cuota-total')?.value || 24));
+    const num = Math.max(1, Math.min(tot, parseInt(numInp?.value || '1', 10) || 1));
     if (cuotaNumEl) cuotaNumEl.value = String(num);
     if (importeEl && men > 0) importeEl.value = men;
-    if (conceptoEl) conceptoEl.value = `Alquiler ${mesLbl}`;
+    if (conceptoEl) conceptoEl.value = `Alquiler ${num}/${tot}`;
   } else if (tipo === 'deposito') {
     if (cuotaNumEl) cuotaNumEl.value = '0';
     if (importeEl && dep > 0) importeEl.value = dep;
@@ -10795,6 +10974,10 @@ function onCambioCuotaLargoPlazo() {
   const tot = Math.max(1, Number(document.getElementById('bill-cuota-total')?.value || 24));
   const num = Math.max(1, Math.min(tot, parseInt(numInp?.value || '1', 10) || 1));
   document.getElementById('bill-cuota-num').value = String(num);
+  const conceptoEl = document.getElementById('bill-concepto');
+  if (conceptoEl && /^Alquiler\s+\d+\/\d+$/i.test(conceptoEl.value.trim())) {
+    conceptoEl.value = `Alquiler ${num}/${tot}`;
+  }
   selectedPreviewDocId = null;
   refreshBillingLivePreview();
 }
@@ -11850,7 +12033,7 @@ function registerLegacyGlobals() {
     // Finance & Reports
     aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
     renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV,
-    renderGraficoDashboard, aplicarFiltroEstadisticas, renderReporte, exportarCSV, exportarPDF,
+    renderGraficoDashboard, aplicarFiltroEstadisticas, renderTablaMovimientosEstadisticas, ordenarMovimientosEstPor, renderReporte, exportarCSV, exportarPDF,
     // Licensing & Cloud Sync
     instalarPWA,
     abrirModalCloudAuth, switchCloudAuthMode, submitCloudAuth,
@@ -11904,7 +12087,6 @@ registerTabRenderers({
   },
   gastos: renderGastos,
   propiedades: renderPropiedades,
-  reportes: renderReporte,
   graficos: renderGraficoDashboard,
   finanzas: renderFinanzasModulo,
   billing: nuevoDocumentoManual,

@@ -62,7 +62,7 @@ import {
   aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
   renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV
 } from './components/financeTableView.js';
-import { renderGraficoDashboard, aplicarFiltroEstadisticas, renderReporte, exportarCSV, exportarPDF } from './components/reportsView.js';
+import { renderGraficoDashboard, aplicarFiltroEstadisticas, renderTablaMovimientosEstadisticas, ordenarMovimientosEstPor, renderReporte, exportarCSV, exportarPDF } from './components/reportsView.js';
 import { cloudSyncService } from '../cloud/cloudSyncService.js';
 import {
   abrirModalCloudAuth, switchCloudAuthMode, submitCloudAuth,
@@ -135,7 +135,7 @@ export function registerLegacyGlobals() {
     // Finance & Reports
     aplicarFiltroGlobalFinanzas, ordenarExcelPor, renderFinanzasModulo,
     renderGrillaExcel, debouncedRenderGrillaExcel, exportarExcelCSV,
-    renderGraficoDashboard, aplicarFiltroEstadisticas, renderReporte, exportarCSV, exportarPDF,
+    renderGraficoDashboard, aplicarFiltroEstadisticas, renderTablaMovimientosEstadisticas, ordenarMovimientosEstPor, renderReporte, exportarCSV, exportarPDF,
     // Licensing & Cloud Sync
     instalarPWA,
     abrirModalCloudAuth, switchCloudAuthMode, submitCloudAuth,

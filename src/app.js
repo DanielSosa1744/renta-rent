@@ -10,7 +10,7 @@ import { renderReservas } from './ui/components/rentalsView.js';
 import { renderContratosTab } from './ui/components/contractsListView.js';
 import { renderGastos } from './ui/components/expensesView.js';
 import { renderFinanzasModulo } from './ui/components/financeTableView.js';
-import { renderGraficoDashboard, renderReporte } from './ui/components/reportsView.js';
+import { renderGraficoDashboard } from './ui/components/reportsView.js';
 import { renderSettings, applyThemePreference } from './ui/views/settingsView.js';
 import { renderBilling, nuevoDocumentoManual } from './ui/views/billingView.js';
 import { registerLegacyGlobals } from './ui/legacyBridge.js';
@@ -23,7 +23,6 @@ registerTabRenderers({
   },
   gastos: renderGastos,
   propiedades: renderPropiedades,
-  reportes: renderReporte,
   graficos: renderGraficoDashboard,
   finanzas: renderFinanzasModulo,
   billing: nuevoDocumentoManual,

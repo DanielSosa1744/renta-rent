@@ -328,49 +328,7 @@
       </div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- TAB 5: REPORTES & EXPORT -->
-    <!-- ========================================== -->
-    <div id="tab-reportes" class="tab-content">
-      <div class="card">
-        <div class="card-title">Reporte de Rentabilidad</div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Año</label>
-            <select class="form-control" id="rep-anio" onchange="renderReporte()"></select>
-          </div>
-          <div class="form-group">
-            <label>Propiedad</label>
-            <select class="form-control" id="rep-prop" onchange="renderReporte()"></select>
-          </div>
-        </div>
-
-        <div class="metrics-grid">
-          <div class="metric-card">
-            <div class="metric-label">Facturación Bruta</div>
-            <div class="metric-value gross" id="rep-total-ingres"> $0</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">Gastos Totales</div>
-            <div class="metric-value expense" id="rep-total-gastos">$0</div>
-          </div>
-          <div class="metric-card highlight" style="grid-column: span 2;">
-            <div class="metric-label">Ganancia Real Neta</div>
-            <div class="metric-value net" id="rep-total-neto">$0</div>
-          </div>
-        </div>
-
-        <div style="margin-top: 1rem; display: flex; gap: 0.5rem;">
-          <button class="btn btn-secondary btn-full" onclick="exportarCSV()">Exportar CSV</button>
-          <button class="btn btn-primary btn-full" onclick="exportarPDF()">Exportar PDF</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">Desglose de Gastos por Categoría</div>
-        <div id="rep-cat-desglose" class="item-list"></div>
-      </div>
-    </div>
+    <!-- Reporte de Rentabilidad consolidado dentro de Estadísticas -->
 
   </main>
 
@@ -384,7 +342,6 @@
         <span>Estadísticas</span>
         <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
           <button class="btn btn-primary btn-sm" onclick="switchTab('finanzas')">Finanzas & Planilla Excel</button>
-          <button class="btn btn-secondary btn-sm" onclick="switchTab('reportes')">Reportes & Exportar</button>
         </div>
       </div>
       <div class="global-filter-bar" id="est-filter-bar">
@@ -411,25 +368,52 @@
       </div>
     </div>
 
-    <div class="form-row">
-      <div class="card" style="margin-bottom:0;">
-        <div class="card-title">
-          <span>Ingresos: Contractuales vs. Reservas</span>
+    <div class="card">
+      <div class="card-title">
+        <span>Origen de Ingresos y Gastos</span>
+        <span id="est-movimientos-count" style="font-size:0.78rem; color:var(--text-muted); font-weight:600;"></span>
+      </div>
+      <div class="form-row" style="margin-bottom:0.75rem;">
+        <div class="form-group" style="margin-bottom:0; flex:2;">
+          <input type="text" id="est-mov-search" class="form-control" placeholder="Buscar por origen, propiedad, concepto o fecha..." oninput="renderTablaMovimientosEstadisticas()" />
         </div>
-        <div class="chart-container" style="height: 260px;">
-          <canvas id="chartModalidad"></canvas>
+        <div class="form-group" style="margin-bottom:0; flex:1; min-width:140px;">
+          <select id="est-mov-tipo" class="form-control" onchange="renderTablaMovimientosEstadisticas()">
+            <option value="">Todos los tipos</option>
+            <option value="Ingreso">Ingresos</option>
+            <option value="Gasto">Gastos / Reembolsos</option>
+          </select>
         </div>
       </div>
-      <div class="card" style="margin-bottom:0;">
-        <div class="card-title">
-          <span>Popularidad por Canal</span>
-        </div>
-        <div class="chart-container" style="height: 260px;">
-          <canvas id="chartCanales"></canvas>
-        </div>
+      <div id="est-movimientos-totales" style="font-size:0.82rem; margin-bottom:0.65rem; color:var(--text-muted);"></div>
+      <div class="excel-table-wrap">
+        <table class="excel-table">
+          <thead>
+            <tr>
+              <th onclick="ordenarMovimientosEstPor('fecha')">Fecha ↕</th>
+              <th onclick="ordenarMovimientosEstPor('tipo')">Tipo ↕</th>
+              <th onclick="ordenarMovimientosEstPor('origen')">Origen ↕</th>
+              <th onclick="ordenarMovimientosEstPor('propiedad')">Propiedad ↕</th>
+              <th onclick="ordenarMovimientosEstPor('concepto')">Detalle / Concepto ↕</th>
+              <th onclick="ordenarMovimientosEstPor('monto')" style="text-align:right;">Monto ↕</th>
+            </tr>
+          </thead>
+          <tbody id="est-movimientos-tbody"></tbody>
+        </table>
       </div>
     </div>
+
     <div id="billing-history-root" style="margin-top:1rem;"></div>
+
+    <div class="card" style="margin-top:1rem;">
+      <div class="card-title">
+        <span>Exportar Reporte</span>
+      </div>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-full" style="flex:1; min-width:160px;" onclick="exportarCSV()">Exportar CSV</button>
+        <button type="button" class="btn btn-primary btn-full" style="flex:1; min-width:160px;" onclick="exportarPDF()">Exportar PDF</button>
+      </div>
+    </div>
   </div>
 
   <!-- ========================================== -->
@@ -1463,7 +1447,7 @@
   <!-- JAVASCRIPT LOGIC MVP -->
   <!-- ========================================== -->
   <script defer src="js/vendor/supabase.min.js"></script>
-  <script defer src="js/app.bundle.js?v=2.87"></script>
+  <script defer src="js/app.bundle.js?v=2.92"></script>
 </body>
 </html>
 
